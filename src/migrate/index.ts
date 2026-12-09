@@ -33,7 +33,7 @@ import {
   WEBHOOK_ID_PREFIX,
   WebhookIds,
 } from "./analysis";
-import { buildCliConfig, type ExistingCliConfig, existingWebhooks } from "./cli-config";
+import { buildCliConfig, cliRange, type ExistingCliConfig, existingWebhooks } from "./cli-config";
 import { type ConfigMigration, MigrationError, migrateConfigFile } from "./config";
 import { migrateEventFile } from "./events";
 import { type FileChange, type FileKind, type Finding, Findings } from "./report";
@@ -90,7 +90,7 @@ export interface MigrateResult {
 
 export const NEXT_STEPS = [
   'Run "opentp validate" and fix what it reports (the manual items, if any).',
-  "Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to 0.10.x in the same commit.",
+  `Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to "${cliRange()}" in the same commit.`,
 ];
 
 const CONFIG_FILENAMES = ["opentp.yaml", "opentp.yml"];

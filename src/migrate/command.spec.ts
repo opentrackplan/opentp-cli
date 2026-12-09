@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, main, parseCliArgs, UsageError } from "../cli";
 import { setLogLevel } from "../util/logger";
+import { cliRange } from "./cli-config";
 
 const FIXTURE = path.join(process.cwd(), "tests", "data", "migrate-2026-01");
 
@@ -88,7 +89,7 @@ describe("main: migrate", () => {
     const log = stderr.join("\n");
     expect(log).toContain("✓ Migrated to 2026-09 changed=7 created=1 warnings=7 manual=0");
     expect(log).toContain("Next steps:");
-    expect(log).toContain("to 0.10.x in the same commit");
+    expect(log).toContain(`to "${cliRange()}" in the same commit`);
     expect(log).toContain(
       "Migrated outside the events and dictionaries roots: templates/event.yaml",
     );

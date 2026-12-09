@@ -15,6 +15,7 @@ import {
 } from "../util";
 import { getKeygenProblems } from "./config";
 import { walkEventDocument } from "./document";
+import { didYouMean, suggestNames } from "./fields";
 
 /**
  * A file that could not be loaded. `file` is the path relative to the events root, or
@@ -178,6 +179,15 @@ export function loadEventDocument(
   // One walk of the raw document: removed keywords, field definitions that are not mappings, and
   // every written check id and dictionary reference (checked once per file by validateEvents)
   const walk = walkEventDocument(document);
+  walk.issues.unshift(
+    ...unknownKeyIssues(document, FILE_KEYS, "", "an event file has opentp and event"),
+    ...unknownKeyIssues(
+      document.event,
+      EVENT_KEYS,
+      "event.",
+      "an event has key, lifecycle, taxonomy, aliases, ignore and payload",
+    ),
+  );
 
   // Extract taxonomy from path and file
   let taxonomy: Record<string, unknown>;
@@ -217,6 +227,33 @@ export function loadEventDocument(
       dictRefs: walk.dicts,
     },
   };
+}
+
+const FILE_KEYS = ["opentp", "event"];
+const EVENT_KEYS = ["key", "lifecycle", "taxonomy", "aliases", "ignore", "payload"];
+/** Keys with their own errors: merge keys and the removed x-opentp (an x- key) */
+const MERGE_KEY = "<<";
+
+/**
+ * Keys of the event file or of `event` that the 2026-09 schema does not allow (`x-*` keys are open):
+ * usually a typo, or text such as `description` that would otherwise be dropped without a word.
+ */
+function unknownKeyIssues(
+  mapping: Record<string, unknown>,
+  known: string[],
+  prefix: string,
+  allowed: string,
+): Array<{ path: string; message: string }> {
+  return Object.keys(mapping)
+    .filter((key) => !key.startsWith("x-") && key !== MERGE_KEY && !known.includes(key))
+    .map((key) => {
+      const suggestion = didYouMean(suggestNames(key, known));
+      const hint = key === "description" ? " (describe an event with a taxonomy field)" : "";
+      return {
+        path: `${prefix}${key}`,
+        message: `Unknown key '${key}'${suggestion || `: ${allowed}`}${hint}`,
+      };
+    });
 }
 
 /**

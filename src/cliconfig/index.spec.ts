@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { cliRange } from "../migrate/cli-config";
 import {
   CliConfigError,
   checkCliConfig,
@@ -49,7 +50,7 @@ function errorLines(run: () => unknown): string[] {
 
 const FULL = `# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.10 <0.11"
+cli: "${cliRange()}"
 keygen:
   template: "{area | slug}::{event | slug}"
   transforms: { slug: [lower, trim, { replace: { from: " ", to: "_" } }, { truncate: 160 }] }

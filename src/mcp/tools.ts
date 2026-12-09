@@ -398,7 +398,7 @@ export function getDictionary(plan: PlanSnapshot, args: { name: string }) {
 // --- validate_event_draft ------------------------------------------------------------------------
 
 /** Loads a document as if it were the event file at `file` (relative to the events or project root) */
-function loadDraft(plan: PlanSnapshot, file: string, readDocument: () => unknown) {
+export function loadDraft(plan: PlanSnapshot, file: string, readDocument: () => unknown) {
   requireUsableTemplate(plan);
   const relativePath = plan.eventsRelativePath(file);
   checkRelativePath(relativePath);
@@ -833,6 +833,7 @@ function runEntry(plan: PlanSnapshot, index: number) {
   const options: GeneratorOptions = {
     ...(entry.file !== undefined ? { file: resolveCliPath(plan.cli, entry.file) } : {}),
     ...(entry.pretty !== undefined ? { pretty: entry.pretty } : {}),
+    ...(entry.target !== undefined ? { target: entry.target } : {}),
   };
   return { entry, options, events: filterEvents(plan.events, plan.config, entry) };
 }

@@ -284,11 +284,13 @@ event's own data, `event.auth_method`. On `ios`, `device_is_webview` and `os_ver
 |---|---|
 | `type` | Required: `snowplow`, `ga4`, `amplitude`, `segment` or `generic`. Decides the path grammar, the containers and where fields without an entry go |
 | `event` | `snowplow` only: the Iglu URI of the event schema (with another type: a validation error) |
+| `structured` | `snowplow` only: `true` sends structured events. They have no event data: every field must be mapped to `atomic.<column>` (`se_category`, `se_action`, `se_label`, `se_property`, `se_value`, ...) or `contexts.<alias>`. Not together with `event` |
 | `contexts` | `snowplow` only: context (entity) schemas by alias, `<alias>: <Iglu URI>` (with another type: a validation error) |
 | `map` | `<field or glob>: <path>`. Needed only where a field does not go to the default place |
 | `setBy.app` | Fields (names or globs) that the application sets once, for example a user or application id |
 | `setBy.tracker` | Fields (names or globs) that the tracker or the collector fills, for example the platform |
 | `targets.<id>` | Overrides for one target: `map`, and for `snowplow` also `contexts`. `<id>` is a target id from `spec.events.payload.targets.all`; selector groups such as `mobile` are not accepted |
+| `events.<key>.map` | Paths for the fields of one event, on every target: `<field>: <path>` with exact field names (no globs, no `*` in the path). For slots that mean different things in different events, such as numbered custom dimensions: a field keeps one name in the plan and travels in another slot in this event |
 
 Map keys and `setBy` entries are field names or globs. In a glob, `*` matches any text, including
 none (`dimension_*` matches `dimension_1` and `dimension_10`); every other character, `?` and `[`
@@ -307,8 +309,10 @@ target.
 
 ### Paths
 
-A path written in `map` is a list of segments separated by `.`; every segment matches
-`[A-Za-z_][A-Za-z0-9_-]*`. Each type allows these forms (`<name>`, `<column>` and `<alias>` are one segment, `<path>` is one or more):
+A path written in `map` is a list of segments separated by `.`. The root, a `<name>`, a `<column>` and an
+`<alias>` match `[A-Za-z_][A-Za-z0-9_-]*`; the other segments of a `<path>` (and of a `generic` path)
+may also start with a digit, `[A-Za-z0-9_][A-Za-z0-9_-]*`, so `contexts.dims.3` puts a field under the
+key `"3"` of the context. Each type allows these forms (`<name>`, `<column>` and `<alias>` are one segment, `<path>` is one or more):
 
 | Type | Paths | Containers | Field `f` without an entry |
 |---|---|---|---|
@@ -320,6 +324,15 @@ A path written in `map` is a list of segments separated by `.`; every segment ma
 
 A `contexts.<alias>` path needs the alias in `contexts`, or in `targets.<id>.contexts` of every target
 where the path is used.
+
+### `*` in a path
+
+When the key is a glob with exactly one `*`, its path may contain `*` too: the text that the key's `*`
+matches in a field name replaces every `*` of the path. `"dimension_*": contexts.dims.*` sends
+`dimension_3` as `contexts.dims.3` and `dimension_21` as `contexts.dims.21`, one entry for all of them.
+The root and a context alias cannot contain `*`, and the path of each field after the replacement must
+fit the grammar (`params.*` with `dim_*` fails for `dim_1`, since a GA4 `<name>` cannot start with a
+digit).
 
 ### Containers
 
@@ -345,8 +358,26 @@ For every target `T` and every catalog field and common field `f` of `T`, the fi
 4. a glob in `map` that matches `f`;
 5. no match: the default place of the type (table above).
 
+An entry in `events.<key>.map` places the field for that event on every target, over all of the
+steps above:
+
+```yaml
+tracker:
+  map:
+    chart_name: contexts.cd.9          # where chart_name goes in most events
+  events:
+    crm::panel_toggle:
+      map:
+        chart_name: contexts.cd.3      # this event sends it in dimension 3
+```
+
+The key must be the key of an event of the plan, and every field one of that event's fields (on any
+target). A `setBy` field has one path for every event and cannot be placed per event. Two fields of
+one event at the same path are an error, as with the global map.
+
 So a name in the global `map` wins over a glob in `targets.T.map`. Two globs of the same step that
-match `f` and give different paths are an error; globs that give the same path are fine.
+match `f` and give different paths are an error; globs that give the same path (after the `*`
+replacement) are fine.
 
 ### Problems
 
@@ -360,16 +391,29 @@ at a `tracker.<...>` path: `opentp validate` lists them and exits 1, `opentp fix
 - a map key or `setBy` entry that names no catalog or common field (in `targets.<id>.map`: no field of
   that target), or a glob that matches none;
 - a field in both `setBy.app` and `setBy.tracker`;
-- `event`, `contexts` or `targets.<id>.contexts` with a type other than `snowplow`;
-- a path written in a map that does not fit the grammar of the type;
+- `event`, `structured`, `contexts` or `targets.<id>.contexts` with a type other than `snowplow`;
+- `structured` together with `event`, and with `structured`, a field that travels in `event.*`
+  (mapped there or without an entry);
+- a path written in a map that does not fit the grammar of the type; a path with `*` whose key does not
+  have exactly one `*`, or whose root or context alias contains `*`; a path with `*` that does not fit
+  the grammar after the replacement for some field;
 - an `event` or context URI that is not an Iglu URI, and a context alias that is not a valid segment;
 - a context alias that is not declared for a target where it is used;
 - a `targets` key that is not a target id from `spec.events.payload.targets.all`;
 - two globs of the same resolution step that give one field different paths;
-- two fields with the same path on a target, or a field whose path lies inside another field's path
-  (`user` and `user.id`), because one of them would have to be an object. Paths are compared by
-  segments: a field `page.url` (one segment) does not collide with a field mapped to `page.url`
-  (two segments).
+- a common field (`spec.targets`) with the same path as another field on a target, or a path inside
+  the other's path (`user` and `user.id`), because one of them would have to be an object. Paths are
+  compared by segments: a field `page.url` (one segment) does not collide with a field mapped to
+  `page.url` (two segments).
+
+Two catalog fields may share a path: slots such as numbered custom dimensions carry different
+fields in different events (`dimension_6` and `first_visit` both in `contexts.cd.6`). An event that
+lists both (in some version, on some target) is an error of that event file, at the later field:
+
+```
+[crm/guide_link_click.yaml]
+  ✗ payload.web.schema.first_visit: Fields 'dimension_6' and 'first_visit' map to the same path 'contexts.cd.6' of the tracker binding
+```
 
 ```
 [opentp.cli.yaml]

@@ -19,13 +19,15 @@
  * `map`; else the unmapped default of the type. A path that ends at a container gets the field name
  * as its last segment. Paths written in a map follow the segment grammar; an appended field name is
  * one segment whatever it contains (`Item Name`, `page.url`), so a binding keeps its `segments`.
+ * A path with `*` under a key with one `*` gets the text that `*` matches (`dimension_*:
+ * contexts.cd.*`: `dimension_3` → `contexts.cd.3`).
  */
 
 import type { ConfigIssue } from "../core/config";
 import { didYouMean, naturalCompare, suggestNames, targetIds } from "../core/fields";
 import { baseLayers } from "../core/payload";
 import type { OpenTPConfig } from "../types";
-import { isYamlMapping, setOwn } from "../util";
+import { getOwn, isYamlMapping, setOwn } from "../util";
 import type { CliTracker, TrackerType } from "./schema";
 
 export type { CliTracker } from "./schema";
@@ -52,10 +54,14 @@ export interface TrackerTargetBinding {
   type: TrackerType;
   /** Snowplow: Iglu URI of the event schema (`tracker.event`) */
   event?: string;
+  /** Snowplow: structured events (`tracker.structured`): fields travel in atomic.se_* and contexts */
+  structured?: true;
   /** Snowplow: context schemas by alias (`tracker.contexts` and `tracker.targets.<T>.contexts`) */
   contexts: Record<string, string>;
   /** Every catalog field and every common field of the target, in natural order */
   fields: Record<string, TrackerFieldBinding>;
+  /** Per event key, the fields of that event that travel elsewhere than in `fields` (`tracker.events`) */
+  events?: Record<string, Record<string, TrackerFieldBinding>>;
 }
 
 /** The resolved binding per target id (in `spec.events.payload.targets.all` order) */
@@ -84,9 +90,15 @@ export interface TrackerOrigin {
 
 // --- Path grammar --------------------------------------------------------------------------------
 
-/** One segment of a tracker path */
+/** One segment of a tracker path, and a context alias */
 export const TRACKER_SEGMENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const SEGMENT_TEXT = "[A-Za-z_][A-Za-z0-9_-]*";
+/**
+ * A segment after the root (and after the alias): it may also start with a digit, since JSON keys
+ * such as `{"3": ...}` inside an event or a context are valid
+ */
+export const TRACKER_INNER_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
+const INNER_SEGMENT_TEXT = "[A-Za-z0-9_][A-Za-z0-9_-]*";
 
 /** An Iglu schema URI: iglu:<vendor>/<name>/jsonschema/<model>-<revision>-<addition> */
 export const IGLU_URI = /^iglu:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/jsonschema\/[0-9]+-[0-9]+-[0-9]+$/;
@@ -180,15 +192,23 @@ export interface TrackerPathShape {
   alias?: string;
 }
 
+function strictProblem(path: string, what: "name" | "column" | "alias"): string {
+  return `Invalid path '${path}': the ${what} after the root matches ${SEGMENT_TEXT}`;
+}
+
 /** Checks a path written in a map against the grammar of the tracker type */
 export function analyzeTrackerPath(
   type: TrackerType,
   path: string,
 ): { shape: TrackerPathShape; problem?: undefined } | { shape?: undefined; problem: string } {
   const segments = path.split(".");
-  if (!segments.every((segment) => TRACKER_SEGMENT.test(segment))) {
+  if (
+    !segments.every((segment, index) =>
+      (index === 0 ? TRACKER_SEGMENT : TRACKER_INNER_SEGMENT).test(segment),
+    )
+  ) {
     return {
-      problem: `Invalid path '${path}': segments are separated by '.' and match ${SEGMENT_TEXT}`,
+      problem: `Invalid path '${path}': segments are separated by '.'; the first matches ${SEGMENT_TEXT}, the others ${INNER_SEGMENT_TEXT}`,
     };
   }
   const grammar = GRAMMAR[type];
@@ -200,15 +220,25 @@ export function analyzeTrackerPath(
       if (count === 1) return { shape: { container: false } };
       break;
     case "name":
-      if (count <= 2) return { shape: { container: count === 1 } };
+      if (count === 1) return { shape: { container: true } };
+      if (count === 2) {
+        if (!TRACKER_SEGMENT.test(segments[1])) return { problem: strictProblem(path, "name") };
+        return { shape: { container: false } };
+      }
       break;
     case "path":
       return { shape: { container: count === 1 } };
     case "column":
-      if (count === 2) return { shape: { container: false } };
+      if (count === 2) {
+        if (!TRACKER_SEGMENT.test(segments[1])) return { problem: strictProblem(path, "column") };
+        return { shape: { container: false } };
+      }
       break;
     case "alias":
-      if (count >= 2) return { shape: { container: count === 2, alias: segments[1] } };
+      if (count >= 2) {
+        if (!TRACKER_SEGMENT.test(segments[1])) return { problem: strictProblem(path, "alias") };
+        return { shape: { container: count === 2, alias: segments[1] } };
+      }
       break;
   }
   return {
@@ -287,6 +317,8 @@ interface MapEntry {
   targetId: string | null;
   /** The key is a glob */
   glob: boolean;
+  /** The path has `*`: the text the key's one `*` matches replaces it (`dimension_*: contexts.cd.*`) */
+  capture: boolean;
   /** null: the path does not fit the grammar (reported) */
   shape: TrackerPathShape | null;
 }
@@ -311,18 +343,42 @@ function mapEntries(
   for (const [key, path] of Object.entries(map ?? {})) {
     const where = `${base}.${key}`;
     checkFieldPattern(key, where, candidates, targetId, problems);
-    const analyzed = analyzeTrackerPath(type, path);
-    if (analyzed.problem !== undefined) problems.add(where, analyzed.problem);
+    const capture = path.includes("*");
+    const captureProblem = capture ? checkCapturePath(type, key, path) : undefined;
+    const analyzed = analyzeTrackerPath(type, capture ? path.replaceAll("*", "a") : path);
+    const problem = captureProblem ?? analyzed.problem;
+    if (problem !== undefined) problems.add(where, problem);
     entries.push({
       key,
       path,
       where,
       targetId,
       glob: isTrackerGlob(key),
-      shape: analyzed.shape ?? null,
+      capture: capture && captureProblem === undefined,
+      shape: problem === undefined ? (analyzed.shape ?? null) : null,
     });
   }
   return entries;
+}
+
+/** A path with `*`: the key has exactly one `*`, and the root and a context alias have none */
+function checkCapturePath(type: TrackerType, key: string, path: string): string | undefined {
+  if (key.split("*").length !== 2) {
+    return `The path '${path}' has '*', so the key must have exactly one '*' (the text it matches replaces every '*' of the path)`;
+  }
+  const segments = path.split(".");
+  if (segments[0].includes("*")) return `Invalid path '${path}': the root cannot contain '*'`;
+  if (GRAMMAR[type]?.get(segments[0]) === "alias" && segments[1]?.includes("*")) {
+    return `Invalid path '${path}': the context alias cannot contain '*'`;
+  }
+  return undefined;
+}
+
+/** The path of an entry for a field: with `*`, the text the key's `*` matches in the name */
+function entryPath(entry: MapEntry, field: string): string {
+  if (!entry.capture) return entry.path;
+  const [prefix, suffix] = entry.key.split("*");
+  return entry.path.replaceAll("*", field.slice(prefix.length, field.length - suffix.length));
 }
 
 /** A map key or setBy entry must name a field, or be a glob that matches at least one */
@@ -350,7 +406,7 @@ function checkFieldPattern(
   return [];
 }
 
-function onlySnowplow(key: "event" | "contexts"): string {
+function onlySnowplow(key: "event" | "structured" | "contexts"): string {
   return `'${key}' is only allowed for tracker type snowplow`;
 }
 
@@ -394,11 +450,13 @@ function findEntry(
     const matching = entries.filter((entry) => entry.glob && trackerGlobMatches(entry.key, field));
     if (matching.length === 0) continue;
     const [first, ...others] = matching;
+    const firstPath = entryPath(first, field);
     for (const other of others) {
-      if (other.path === first.path) continue;
+      const otherPath = entryPath(other, field);
+      if (otherPath === firstPath) continue;
       problems.add(
         where,
-        `Field '${field}' matches the globs '${first.key}' (${first.path}) and '${other.key}' (${other.path}): add an exact entry for it or make the globs disjoint`,
+        `Field '${field}' matches the globs '${first.key}' (${firstPath}) and '${other.key}' (${otherPath}): add an exact entry for it or make the globs disjoint`,
       );
     }
     return first;
@@ -466,7 +524,7 @@ function trackerKeyPaths(value: unknown, at = "tracker", out = new Set<string>()
  * a key that both files write, or that comes from both sections together (`tracker.setBy`,
  * `tracker`), stays the application's.
  */
-function labelPlanProblems(
+export function labelPlanProblems(
   problems: ConfigIssue[],
   origin: TrackerOrigin | undefined,
 ): ConfigIssue[] {
@@ -503,9 +561,18 @@ export function resolveTracker(
   // both keys for every type, so a binding written for snowplow is a validation error elsewhere.
   if (snowplow) {
     if (tracker.event !== undefined) checkIgluUri(tracker.event, "tracker.event", problems);
+    if (tracker.structured === true && tracker.event !== undefined) {
+      problems.add(
+        "tracker.structured",
+        "A structured event has no event schema: remove tracker.event or tracker.structured",
+      );
+    }
     checkContexts(tracker.contexts, "tracker.contexts", problems);
   } else {
     if (tracker.event !== undefined) problems.add("tracker.event", onlySnowplow("event"));
+    if (tracker.structured !== undefined) {
+      problems.add("tracker.structured", onlySnowplow("structured"));
+    }
     if (tracker.contexts !== undefined) problems.add("tracker.contexts", onlySnowplow("contexts"));
   }
   const globalContexts: Record<string, string> = snowplow ? { ...tracker.contexts } : {};
@@ -586,6 +653,10 @@ export function resolveTracker(
   const binding: TrackerBinding = {};
   const sharedPaths = new PerTarget();
   const missingAliases = new PerTarget();
+  // Structured Snowplow events have no event data: nothing can travel in `event`
+  const structured = snowplow && tracker.structured === true;
+  const outsideStructured = new PerTarget();
+  const capturedPaths = new PerTarget();
   const unusedGlobalAliases = new Set<MapEntry>(
     globalEntries.filter(
       (entry) =>
@@ -621,15 +692,32 @@ export function resolveTracker(
             );
           }
         }
-        placed = entry.shape.container
-          ? appendLeaf(entry.path, field)
-          : { path: entry.path, segments: entry.path.split(".") };
+        let shape = entry.shape;
+        const entryFieldPath = entryPath(entry, field);
+        if (entry.capture) {
+          const analyzed = analyzeTrackerPath(type, entryFieldPath);
+          if (analyzed.problem !== undefined) {
+            capturedPaths.add(entry.where, `Field '${field}': ${analyzed.problem}`, targetId);
+            continue;
+          }
+          shape = analyzed.shape;
+        }
+        placed = shape.container
+          ? appendLeaf(entryFieldPath, field)
+          : { path: entryFieldPath, segments: entryFieldPath.split(".") };
       } else {
         where = "tracker";
         placed = appendLeaf(UNMAPPED_CONTAINER[type], field);
       }
 
       const { path, segments } = placed;
+      if (structured && segments[0] === "event") {
+        outsideStructured.add(
+          where,
+          `Field '${field}' travels in '${path}', but a structured event (tracker.structured) has no event data: map it to atomic.<column> (se_category, se_action, se_label, se_property, se_value, ...) or contexts.<alias>`,
+          targetId,
+        );
+      }
       const placement = { field, path, segments, where };
       const id = segmentsKey(segments);
       const shared = placements.get(id);
@@ -643,9 +731,15 @@ export function resolveTracker(
       );
     }
 
+    // Two catalog fields at one path collide only in an event that lists both (eventPathConflicts);
+    // a common field is part of every event, so a path it shares is a problem of the binding
+    const common = commonFieldNames(config, targetId);
     for (const [first, ...others] of placements.values()) {
       // Two fields at one path: reported at the first map entry involved (unmapped: `tracker`)
-      if (others.length > 0) {
+      if (
+        others.length > 0 &&
+        [first, ...others].some((placement) => common.has(placement.field))
+      ) {
         const names = [first, ...others].map((placement) => `'${placement.field}'`);
         const mapped = [...others, first].find((placement) => placement.where !== "tracker");
         sharedPaths.add(
@@ -657,7 +751,7 @@ export function resolveTracker(
       // A path inside another field's path: one of them would have to be an object
       for (let length = 1; length < first.segments.length; length += 1) {
         const outer = placements.get(segmentsKey(first.segments.slice(0, length)))?.[0];
-        if (!outer) continue;
+        if (!outer || !(common.has(outer.field) || common.has(first.field))) continue;
         sharedPaths.add(
           first.where,
           `Field '${first.field}' maps to '${first.path}', inside the path '${outer.path}' of field '${outer.field}'`,
@@ -669,9 +763,67 @@ export function resolveTracker(
     binding[targetId] = {
       type,
       ...(snowplow && tracker.event !== undefined ? { event: tracker.event } : {}),
+      ...(structured ? { structured: true as const } : {}),
       contexts: snowplow ? contexts : {},
       fields,
     };
+  }
+
+  // Per-event maps: exact field names, one path on every target
+  const eventPlacements: Record<string, Record<string, TrackerFieldBinding>> = {};
+  for (const [key, override] of Object.entries(tracker.events ?? {})) {
+    const placed: Record<string, TrackerFieldBinding> = {};
+    for (const [field, path] of Object.entries(override.map ?? {})) {
+      const where = `tracker.events.${key}.map.${field}`;
+      if (isTrackerGlob(field) || path.includes("*")) {
+        problems.add(
+          where,
+          "A per-event map names fields exactly: globs and '*' in paths are not allowed",
+        );
+        continue;
+      }
+      if (checkFieldPattern(field, where, planFields, null, problems).length === 0) continue;
+      const who = setBy.get(field);
+      if (who !== undefined) {
+        problems.add(
+          where,
+          `Field '${field}' is set by the ${who === "app" ? "application" : "tracker"} (setBy): it has one path for every event`,
+        );
+        continue;
+      }
+      const analyzed = analyzeTrackerPath(type, path);
+      if (analyzed.problem !== undefined || analyzed.shape === undefined) {
+        problems.add(where, analyzed.problem ?? `Invalid path '${path}'`);
+        continue;
+      }
+      const alias = analyzed.shape.alias;
+      if (
+        alias !== undefined &&
+        !Object.hasOwn(globalContexts, alias) &&
+        !targets.every((id) => Object.hasOwn(overrides.get(id)?.contexts ?? {}, alias))
+      ) {
+        problems.add(
+          where,
+          `Context alias '${alias}' is not declared in tracker.contexts or tracker.targets.<id>.contexts`,
+        );
+        continue;
+      }
+      const { path: finalPath, segments } = analyzed.shape.container
+        ? appendLeaf(path, field)
+        : { path, segments: path.split(".") };
+      if (structured && segments[0] === "event") {
+        problems.add(
+          where,
+          `Field '${field}' travels in '${finalPath}', but a structured event (tracker.structured) has no event data: map it to atomic.<column> (se_category, se_action, se_label, se_property, se_value, ...) or contexts.<alias>`,
+        );
+        continue;
+      }
+      setOwn(placed, field, { path: finalPath, segments });
+    }
+    if (Object.keys(placed).length > 0) setOwn(eventPlacements, key, placed);
+  }
+  if (Object.keys(eventPlacements).length > 0) {
+    for (const targetBinding of Object.values(binding)) targetBinding.events = eventPlacements;
   }
 
   // A global entry through an alias that no target declares, even where it places no field
@@ -685,9 +837,66 @@ export function resolveTracker(
     }
   }
   missingAliases.report(problems);
+  capturedPaths.report(problems);
   sharedPaths.report(problems);
+  outsideStructured.report(problems);
 
   return { binding, problems: labelPlanProblems(problems.items, origin) };
+}
+
+/** The common fields of a target (spec.targets.all and spec.targets.<T>): part of every event */
+export function commonFieldNames(config: OpenTPConfig, targetId: string): Set<string> {
+  const names = new Set<string>();
+  for (const layer of baseLayers(config, targetId)) {
+    if (layer.common) for (const name of Object.keys(layer.fields)) names.add(name);
+  }
+  return names;
+}
+
+/** Two fields of one event payload whose binding paths collide */
+export interface EventPathConflict {
+  /** The fields, in the order of the payload */
+  fields: [string, string];
+  message: string;
+}
+
+/**
+ * The fields of one event payload (on one target) that travel at the same path, or one inside the
+ * other's path. Catalog fields may share a path (slots such as numbered custom dimensions mean
+ * different things in different events) as long as no event has both. Pairs of common fields are
+ * left out: resolveTracker reports them.
+ */
+export function eventPathConflicts(
+  fields: readonly string[],
+  target: TrackerTargetBinding,
+  common: ReadonlySet<string>,
+): EventPathConflict[] {
+  const placed = fields.flatMap((field) => {
+    const binding = getOwn(target.fields, field);
+    return binding === undefined ? [] : [{ field, binding }];
+  });
+  const conflicts: EventPathConflict[] = [];
+  for (let i = 0; i < placed.length; i += 1) {
+    for (let j = i + 1; j < placed.length; j += 1) {
+      const a = placed[i];
+      const b = placed[j];
+      if (common.has(a.field) && common.has(b.field)) continue;
+      const [shorter, longer] =
+        a.binding.segments.length <= b.binding.segments.length ? [a, b] : [b, a];
+      const prefix = shorter.binding.segments.every(
+        (segment, index) => longer.binding.segments[index] === segment,
+      );
+      if (!prefix) continue;
+      conflicts.push({
+        fields: [a.field, b.field],
+        message:
+          shorter.binding.segments.length === longer.binding.segments.length
+            ? `Fields '${a.field}' and '${b.field}' map to the same path '${a.binding.path}' of the tracker binding`
+            : `Field '${longer.field}' maps to '${longer.binding.path}', inside the path '${shorter.binding.path}' of field '${shorter.field}' (tracker binding)`,
+      });
+    }
+  }
+  return conflicts;
 }
 
 /** The problems of the tracker section (none without one); see resolveTracker for `origin` */

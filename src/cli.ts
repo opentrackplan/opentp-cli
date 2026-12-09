@@ -49,7 +49,7 @@ import type { DictionaryIssue } from "./core/dict";
 import { loadDictionaries } from "./core/dict";
 import { loadEvents } from "./core/event";
 import { setEventKey } from "./core/fix";
-import { filterEvents } from "./core/select";
+import { filterEvents, getEventFilterProblems } from "./core/select";
 import {
   cliConfigIssuesToErrors,
   configIssuesToErrors,
@@ -64,7 +64,8 @@ import {
 import type { GeneratorOptions } from "./generators";
 import { getGenerator, getGeneratorNames, loadExternalGenerators } from "./generators";
 import { generatorContext } from "./generators/context";
-import { PlanStore } from "./mcp/plan";
+import { type ImportProblem, planImport, writeImport } from "./import";
+import { type PlanSnapshot, PlanStore } from "./mcp/plan";
 import { reserveStdoutForProtocol, serveMcpStdio } from "./mcp/server";
 import { SPEC_SCHEMAS_URL, SPEC_VERSION, VERSION } from "./meta";
 import { runMigrateCommand } from "./migrate/command";
@@ -84,7 +85,16 @@ export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;
 export const EXIT_USAGE = 2;
 
-const COMMANDS = ["validate", "fix", "generate", "mcp", "migrate", "help", "version"] as const;
+const COMMANDS = [
+  "validate",
+  "fix",
+  "generate",
+  "mcp",
+  "migrate",
+  "import",
+  "help",
+  "version",
+] as const;
 type Command = (typeof COMMANDS)[number];
 
 export interface CliOptions {
@@ -106,6 +116,8 @@ export interface CliOptions {
   check: boolean;
   /** migrate --dry-run: write nothing */
   dryRun: boolean;
+  /** import: the file with the event documents (relative to the current directory) */
+  importFile?: string;
   // Generate command options
   generatorName?: string;
   generatorOptions: GeneratorOptions;
@@ -131,6 +143,7 @@ const OPTIONS = {
   file: { type: "string" },
   pretty: { type: "boolean" },
   "no-pretty": { type: "boolean" },
+  target: { type: "string" },
   check: { type: "boolean" },
   "dry-run": { type: "boolean" },
 } satisfies ParseArgsConfig["options"];
@@ -142,7 +155,7 @@ const GLOBAL_OPTIONS: readonly OptionName[] = ["root", "verbose", "help", "versi
 
 /** Command-specific options; any other option is a usage error for that command */
 const COMMAND_OPTIONS: Record<
-  "validate" | "fix" | "generate" | "mcp" | "migrate",
+  "validate" | "fix" | "generate" | "mcp" | "migrate" | "import",
   readonly OptionName[]
 > = {
   validate: ["fix", "json", "allow-plugins", "fail-on", "external-rules", "external-transforms"],
@@ -152,6 +165,7 @@ const COMMAND_OPTIONS: Record<
     "file",
     "pretty",
     "no-pretty",
+    "target",
     "allow-plugins",
     "external-generators",
     // Keygen pipelines are checked when the plan is loaded, so custom steps must be loadable here
@@ -159,10 +173,17 @@ const COMMAND_OPTIONS: Record<
   ],
   mcp: ["allow-plugins", "fail-on", "external-rules", "external-transforms"],
   migrate: ["check", "dry-run", "json"],
+  import: ["dry-run", "json", "allow-plugins", "external-rules", "external-transforms"],
 };
 
 /** Generate options that only make sense with a generator name */
-const NAMED_GENERATE_OPTIONS: readonly OptionName[] = ["output", "file", "pretty", "no-pretty"];
+const NAMED_GENERATE_OPTIONS: readonly OptionName[] = [
+  "output",
+  "file",
+  "pretty",
+  "no-pretty",
+  "target",
+];
 
 function tokenize(args: string[]) {
   return parseArgs({ args, options: OPTIONS, allowPositionals: true, strict: true, tokens: true });
@@ -232,7 +253,7 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
     return options;
   }
 
-  const command = options.command as "validate" | "fix" | "generate" | "mcp" | "migrate";
+  const command = options.command as "validate" | "fix" | "generate" | "mcp" | "migrate" | "import";
   const accepted = new Set<string>([...GLOBAL_OPTIONS, ...COMMAND_OPTIONS[command]]);
   const generateNamedOnly: string[] = [];
 
@@ -299,6 +320,9 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
       case "no-pretty":
         options.generatorOptions.pretty = false;
         break;
+      case "target":
+        options.generatorOptions.target = value;
+        break;
       case "check":
         options.check = true;
         break;
@@ -317,11 +341,17 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
       options.generatorName = rest[0];
       rest.shift();
     } else if (generateNamedOnly.length > 0) {
-      // Without a name, generate.run entries in opentp.cli.yaml set output, file and pretty
+      // Without a name, generate.run entries in opentp.cli.yaml set output, file, pretty and target
       throw new UsageError(
         `Option '${generateNamedOnly[0]}' needs a generator name: opentp generate <name> (generate.run entries in opentp.cli.yaml set their own)`,
       );
     }
+  }
+  if (command === "import") {
+    if (rest.length === 0) {
+      throw new UsageError("import needs a file: opentp import <file>");
+    }
+    options.importFile = rest.shift();
   }
   if (rest.length > 0) {
     throw new UsageError(`Unexpected argument '${rest[0]}'`);
@@ -331,7 +361,7 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
 }
 
 const USAGE =
-  "Usage: opentp [validate | fix | generate [<name>] | mcp | migrate | help | version] [options]";
+  "Usage: opentp [validate | fix | generate [<name>] | mcp | migrate | import <file> | help | version] [options]";
 
 function printUsageError(message: string): void {
   console.error(`✗ ${message}`);
@@ -354,6 +384,9 @@ Commands:
   mcp                    Serve the tracking plan to AI agents over MCP (stdio, read-only tools)
   migrate                Upgrade a 2026-01 tracking plan to 2026-09 (rewrites only what changes;
                          plan repositories only)
+  import <file>          Write the events of one YAML file (documents separated by ---) to their
+                         own files at the path of the events template, after validating them
+                         (nothing is written when any document has an error; plan repositories only)
   help                   Show this help message
   version                Show version
 
@@ -361,6 +394,8 @@ Generators:
   json                   Export events as JSON
   yaml                   Export events as YAML
   template               Render events using a template file
+  ts                     TypeScript module for @opentp/sdk (one target)
+  ts-checks              Field rules for the dev-time validator of @opentp/sdk (one target)
 
 Options (all commands):
   -r, --root <path>                Project root (default: $OPENTP_ROOT, else the current directory)
@@ -383,16 +418,25 @@ Options (generate):
   -o, --output <path>              Output file, relative to --root (default: stdout)
   --file <path>                    Template file, relative to the current directory (template)
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
+  --target <id>                    Only events that cover this target; the ts and ts-checks
+                                   generators write the module of this target
   --allow-plugins                  Load the plugins named in opentp.cli.yaml
   --external-generators <dir>      Load custom generators from <dir> (repeatable)
   --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
-  (-o, --file and --pretty need a generator name; generate.run entries set their own,
+  (-o, --file, --pretty and --target need a generator name; generate.run entries set their own,
   inside the directory of opentp.cli.yaml)
 
 Options (mcp):
   --fail-on <id>[,<id>...]         Report these tool rules as errors (see validate)
   --allow-plugins                  Load the plugins named in opentp.cli.yaml
   --external-rules <dir>           Load custom checks used by the validation tools (repeatable)
+  --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
+
+Options (import):
+  --dry-run                        Validate and show the files; write nothing
+  --json                           Print the result as one JSON document on stdout
+  --allow-plugins                  Load the plugins named in opentp.cli.yaml
+  --external-rules <dir>           Load custom checks (repeatable)
   --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
 
 Options (migrate):
@@ -440,6 +484,8 @@ Examples:
   opentp generate
   opentp generate json
   opentp generate json --output ./events.json
+  opentp generate ts --target web --output ./src/events.gen.ts
+  opentp generate ts-checks --target web --output ./src/events.checks.gen.ts
   opentp generate yaml -o ./events.yaml
   opentp generate template --file ./template.hbs -o ./EVENTS.md
   opentp mcp --root ./my-plan
@@ -941,6 +987,7 @@ async function runGenerate(options: CliOptions): Promise<number> {
         output: resolveCliPath(cli, entry.output),
         ...(entry.file !== undefined ? { file: resolveCliPath(cli, entry.file) } : {}),
         ...(entry.pretty !== undefined ? { pretty: entry.pretty } : {}),
+        ...(entry.target !== undefined ? { target: entry.target } : {}),
       },
     }));
   }
@@ -965,6 +1012,10 @@ async function runGenerate(options: CliOptions): Promise<number> {
       );
       return EXIT_USAGE;
     }
+    const target = generatorOptions.target as string | undefined;
+    const problems = target !== undefined ? getEventFilterProblems({ target }, config) : [];
+    for (const problem of problems) logger.error(`--${problem}`);
+    if (problems.length > 0) return EXIT_USAGE;
   } else if (cli) {
     const problems = (cli.config.generate?.run ?? []).flatMap((entry, index) =>
       getRunEntryProblems(entry, index, cli.dir, config),
@@ -1025,7 +1076,12 @@ async function runGenerate(options: CliOptions): Promise<number> {
   for (const run of runs) {
     const generator = getGenerator(run.generator);
     if (!generator) return EXIT_USAGE;
-    const selected = run.entry ? filterEvents(events, config, run.entry) : events;
+    const target = run.entry ? undefined : (run.options.target as string | undefined);
+    const selected = run.entry
+      ? filterEvents(events, config, run.entry)
+      : target !== undefined
+        ? filterEvents(events, config, { target })
+        : events;
     logger.debug({ generator: run.generator, events: selected.length }, "Running generator");
 
     try {
@@ -1158,6 +1214,65 @@ async function runMcp(options: CliOptions): Promise<number> {
   return EXIT_OK;
 }
 
+async function runImport(options: CliOptions): Promise<number> {
+  if (options.verbose) setLogLevel("debug");
+  if (refusesApplicationRepository(options, "import")) return EXIT_USAGE;
+  const project = loadProject(options);
+  if (typeof project === "number") return project;
+  const plugins = await loadPlugins(project.cli, options, { transforms: true, rules: true });
+  if (!plugins.ok) return EXIT_USAGE;
+  if (!checkBindings(project, plugins.checksPluginsSkipped)) return EXIT_USAGE;
+
+  const file = path.resolve(options.importFile ?? "");
+  let source: string;
+  try {
+    source = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    logger.error(`Cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    return EXIT_USAGE;
+  }
+
+  let plan: PlanSnapshot;
+  try {
+    plan = await new PlanStore(path.resolve(options.root), {
+      cliConfigPath: options.cliConfig === undefined ? undefined : path.resolve(options.cliConfig),
+      failOn: options.failOn,
+      checksPluginsSkipped: plugins.checksPluginsSkipped,
+    }).current();
+  } catch (error) {
+    logger.error(error instanceof Error ? error.message : String(error));
+    return EXIT_USAGE;
+  }
+
+  const result = await planImport(plan, source);
+  const written = result.errors.length === 0 && !options.dryRun;
+  if (written) writeImport(plan, result.events);
+
+  if (options.json) {
+    console.log(JSON.stringify({ ...result, written }, null, 2));
+    return result.errors.length > 0 ? EXIT_FAILURE : EXIT_OK;
+  }
+  const where = (problem: ImportProblem) =>
+    `document ${problem.document}${problem.key ? ` (${problem.key})` : ""}${problem.path ? ` ${problem.path}` : ""}`;
+  for (const problem of result.errors) console.error(`  ✗ ${where(problem)}: ${problem.message}`);
+  for (const problem of result.warnings) console.error(`  ⚠ ${where(problem)}: ${problem.message}`);
+  if (result.errors.length > 0) {
+    console.error(
+      `✗ Nothing imported: ${result.errors.length} error(s) in ${new Set(result.errors.map((problem) => problem.document)).size} of ${result.documents} document(s)`,
+    );
+    return EXIT_FAILURE;
+  }
+  for (const event of result.events) {
+    console.log(`  ${event.replaces ? "~" : "+"} ${event.file}  ${event.key}`);
+  }
+  const created = result.events.filter((event) => !event.replaces).length;
+  const replaced = result.events.length - created;
+  console.log(
+    `${options.dryRun ? "Dry run: would write" : "✓ Wrote"} ${result.events.length} event(s): ${created} new, ${replaced} replaced`,
+  );
+  return EXIT_OK;
+}
+
 /**
  * Checks that every --external-* directory exists (resolved against the current directory).
  * @throws UsageError for a missing directory
@@ -1217,6 +1332,9 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<numb
 
     case "mcp":
       return runMcp(options);
+
+    case "import":
+      return runImport(options);
 
     case "migrate":
       return runMigrateCommand({

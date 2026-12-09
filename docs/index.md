@@ -44,6 +44,7 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 | [`generate`](/cli/generate) | Export the plan with a generator, or run the `generate.run` entries of `opentp.cli.yaml` |
 | [`migrate`](/cli/migrate) | Upgrade a `2026-01` plan to `2026-09` (plan repositories only) |
 | [`mcp`](/cli/mcp) | Serve the plan to AI agents over MCP (stdio, read-only tools) |
+| [`import`](/cli/import) | Validate the events of one YAML file and write each to its own file (plan repositories only) |
 
 ## Quick Examples
 
@@ -63,6 +64,7 @@ opentp fix
 # Export to JSON or YAML
 opentp generate json
 opentp generate yaml -o events.yaml
+opentp generate ts --target web -o src/events.gen.ts
 
 # Run the generate.run entries of opentp.cli.yaml
 opentp generate
@@ -108,5 +110,5 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 | Code | Description |
 |------|-------------|
 | `0` | Success (also for `--help` and `--version`). Warnings do not change the exit code |
-| `1` | The tracking plan has errors: validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, or a generator that fails. `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
-| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, an `--external-*` directory that does not exist, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix` or `migrate` in an application repository |
+| `1` | The tracking plan has errors: validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, a generator that fails, or an `import` file with errors (nothing is written). `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
+| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, an `--external-*` directory that does not exist, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |

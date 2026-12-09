@@ -5,7 +5,15 @@ import {
   invalidCheckIdMessage,
   type Severities,
 } from "../checks";
-import { type CliTracker, getTrackerProblems, type TrackerOrigin } from "../cliconfig/tracker";
+import {
+  type CliTracker,
+  commonFieldNames,
+  eventPathConflicts,
+  labelPlanProblems,
+  resolveTracker,
+  type TrackerBinding,
+  type TrackerOrigin,
+} from "../cliconfig/tracker";
 import type { RuleContext } from "../rules";
 import type {
   ChecksMap,
@@ -44,6 +52,7 @@ import {
   targetIds,
   typedKeywordProblems,
   unknownFieldMessage,
+  unknownKeywordProblems,
   type ValueProblem,
   valueProblems,
 } from "./fields";
@@ -86,6 +95,8 @@ export interface ValidationSettings {
    * version asks for another plan ref instead of `opentp migrate` (default false)
    */
   pinnedPlan?: boolean;
+  /** The events that `tracker.events` keys must name (default: `events`; drafts: the plan's events) */
+  trackerEvents?: ResolvedEvent[];
 }
 
 interface ResolvedSettings {
@@ -104,6 +115,95 @@ function resolveSettings(config: OpenTPConfig, settings: ValidationSettings): Re
     keyChecks: settings.keyChecks ?? true,
     pinnedPlan: settings.pinnedPlan ?? false,
   };
+}
+
+/**
+ * Fields of one event payload (per target and version) that the tracker binding puts at the same
+ * path, or one inside the other's: reported at the later field of the pair
+ */
+function trackerPathErrors(
+  event: ResolvedEvent,
+  config: OpenTPConfig,
+  binding: TrackerBinding,
+  baseFields: BaseFieldCache,
+  lookup: DictionaryLookup,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const { payload } = resolveEventPayload(event.payload, config, { dictionaryValues: lookup });
+  for (const [targetId, targetPayload] of Object.entries(payload.targets)) {
+    const target = getOwn(binding, targetId);
+    if (target === undefined) continue;
+    const common = commonFieldNames(config, targetId);
+    const base = baseFields.forTarget(targetId);
+    const placed = getOwn(target.events ?? {}, event.key);
+    const eventTarget =
+      placed === undefined ? target : { ...target, fields: { ...target.fields, ...placed } };
+    for (const [versionKey, version] of Object.entries(targetPayload.versions)) {
+      const schemaPrefix =
+        versionKey === UNVERSIONED_VERSION_KEY
+          ? `payload.${targetId}.schema`
+          : `payload.${targetId}.${versionKey}.schema`;
+      const fields = [...effectiveFields(version.schema, base, lookup).keys()];
+      for (const conflict of eventPathConflicts(fields, eventTarget, common)) {
+        errors.push({
+          event: event.relativePath,
+          path: `${schemaPrefix}.${conflict.fields[1]}`,
+          message: conflict.message,
+          severity: "error",
+        });
+      }
+    }
+  }
+  return errors;
+}
+
+/** The fields of an event on any target and version */
+function eventFieldNames(
+  event: ResolvedEvent,
+  config: OpenTPConfig,
+  baseFields: BaseFieldCache,
+  lookup: DictionaryLookup,
+): Set<string> {
+  const names = new Set<string>();
+  const { payload } = resolveEventPayload(event.payload, config, { dictionaryValues: lookup });
+  for (const [targetId, targetPayload] of Object.entries(payload.targets)) {
+    const base = baseFields.forTarget(targetId);
+    for (const version of Object.values(targetPayload.versions)) {
+      for (const name of effectiveFields(version.schema, base, lookup).keys()) names.add(name);
+    }
+  }
+  return names;
+}
+
+/** `tracker.events` against the events: every key names an event, every field is one of its fields */
+function trackerEventIssues(
+  tracker: CliTracker | undefined,
+  events: ResolvedEvent[],
+  config: OpenTPConfig,
+  baseFields: BaseFieldCache,
+  lookup: DictionaryLookup,
+): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+  const byKey = new Map(events.map((event) => [event.key, event]));
+  for (const [key, override] of Object.entries(tracker?.events ?? {})) {
+    const event = byKey.get(key);
+    if (event === undefined) {
+      issues.push({
+        path: `tracker.events.${key}`,
+        message: `Unknown event '${key}': no event of the plan has this key`,
+      });
+      continue;
+    }
+    const names = eventFieldNames(event, config, baseFields, lookup);
+    for (const field of Object.keys(override.map ?? {})) {
+      if (names.has(field)) continue;
+      issues.push({
+        path: `tracker.events.${key}.map.${field}`,
+        message: `Event '${key}' has no field '${field}' on any target`,
+      });
+    }
+  }
+  return issues;
 }
 
 /**
@@ -271,11 +371,18 @@ export async function validateEvents(
   // Config-level problems, reported once
   errors.push(...configIssuesToErrors(validateConfig(config)));
   errors.push(...cliConfigIssuesToErrors(getKeygenProblems(resolved.keygen, config)));
-  errors.push(
-    ...cliConfigIssuesToErrors(
-      getTrackerProblems(settings.tracker, config, settings.trackerOrigin),
-    ),
-  );
+  const tracker = resolveTracker(settings.tracker, config, settings.trackerOrigin);
+  errors.push(...cliConfigIssuesToErrors(tracker?.problems ?? []));
+  if (tracker) {
+    const issues = trackerEventIssues(
+      settings.tracker ?? undefined,
+      settings.trackerEvents ?? events,
+      config,
+      new BaseFieldCache(config, lookup),
+      lookup,
+    );
+    errors.push(...cliConfigIssuesToErrors(labelPlanProblems(issues, settings.trackerOrigin)));
+  }
   for (const ref of configWalk.dicts) {
     if (!isKnownDictionary(ref, dictionaries)) {
       errors.push({
@@ -328,6 +435,11 @@ export async function validateEvents(
   for (const event of events) {
     const eventErrors = await validateEvent(event, config, dictionaries, resolved, baseFields);
     errors.push(...eventErrors);
+  }
+  if (tracker) {
+    for (const event of events) {
+      errors.push(...trackerPathErrors(event, config, tracker.binding, baseFields, lookup));
+    }
   }
 
   // Events whose predicates can match the same hit (tool rule `overlap`; off skips the computation)
@@ -1133,7 +1245,10 @@ async function validatePayload(
         const own = version.ownSchema ? getOwn(version.ownSchema, name) : written;
         if (own !== undefined) {
           const ownPath = version.writtenPath ? `${version.writtenPath}.${name}` : fieldPath;
-          for (const problem of typedKeywordProblems(name, own, entry.field)) {
+          for (const problem of [
+            ...unknownKeywordProblems(own),
+            ...typedKeywordProblems(name, own, entry.field),
+          ]) {
             pushOnce(`${ownPath}${problem.suffix}`, problem.message);
           }
         }

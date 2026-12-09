@@ -318,6 +318,27 @@ describe("loadEvents", () => {
     ]);
   });
 
+  it("reports unknown keys of the file and of the event, with a suggestion", () => {
+    write(
+      "auth/extra.yaml",
+      eventYaml(
+        "auth::extra::click",
+        "{ verb: Click }",
+        '  description: "Clicks"\n  lifecylce: { status: active }\n  x-note: ok\n',
+      ).replace("event:", "opentpp: 1\nevent:"),
+    );
+    const { events } = loadEvents(eventsPath, "{area}/{event}.yaml", makeConfig());
+    expect(events[0].fileIssues).toEqual([
+      { path: "opentpp", message: "Unknown key 'opentpp'. Did you mean 'opentp'?" },
+      {
+        path: "event.description",
+        message:
+          "Unknown key 'description': an event has key, lifecycle, taxonomy, aliases, ignore and payload (describe an event with a taxonomy field)",
+      },
+      { path: "event.lifecylce", message: "Unknown key 'lifecylce'. Did you mean 'lifecycle'?" },
+    ]);
+  });
+
   it("adds the migrate hint to an event file still on 2026-01", async () => {
     write("auth/old.yaml", eventYaml("auth::old::x", "{ verb: X }", "", "2026-01"));
     write("auth/other.yaml", eventYaml("auth::other::x", "{ verb: X }", "", "2025-12"));

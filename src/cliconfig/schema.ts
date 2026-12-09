@@ -156,6 +156,12 @@ export const trackerSchema = z
   .strictObject({
     type: z.enum(TRACKER_TYPES, { error: `Expected type ${trackerTypeText}` }),
     event: nonEmpty.optional().describe("snowplow only: Iglu URI of the event schema"),
+    structured: z
+      .literal(true)
+      .optional()
+      .describe(
+        "snowplow only: send structured events (fields in atomic.se_* and contexts), no event schema",
+      ),
     contexts: trackerContexts.optional().describe("snowplow only: context schemas by alias"),
     map: trackerMap.optional(),
     setBy: trackerSetBy.optional(),
@@ -171,6 +177,22 @@ export const trackerSchema = z
       )
       .optional()
       .describe("Overrides per target id (spec.events.payload.targets.all)"),
+    events: z
+      .record(
+        z.string(),
+        z.strictObject({
+          map: z
+            .record(z.string(), nonEmpty)
+            .optional()
+            .describe(
+              "Field name (exact) -> path in the tracker payload, for this event on every target",
+            ),
+        }),
+      )
+      .optional()
+      .describe(
+        "Per event key: fields of that event at their own path on every target (exact field names)",
+      ),
   })
   .describe(
     "Tracker binding: where each plan field travels inside the tracker payload (used by generators)",

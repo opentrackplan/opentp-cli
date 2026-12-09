@@ -25,6 +25,8 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 | `json` | The plan as JSON: header, field catalog, `spec.targets`, `spec.checks`, every event with its raw and effective payload, dictionaries |
 | `yaml` | The same data as YAML |
 | `template` | A text file rendered from a template (`--file`) |
+| `ts` | A TypeScript module for [`@opentp/sdk`](https://github.com/opentrackplan/opentp-sdk): one typed definition per event and the tracker binding of one target (`--target`) |
+| `ts-checks` | The field rules of one target (`--target`) for the dev-time validator of `@opentp/sdk` |
 | a plugin | Whatever it returns (see [Custom Generators](#custom-generators)) |
 
 ## Options
@@ -36,12 +38,13 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 | `--output <path>`, `-o <path>` | Output file path, relative to `--root` (default: stdout) |
 | `--pretty` / `--no-pretty` | Pretty print output (JSON generator; default: `--pretty`; the last one wins) |
 | `--file <path>` | Template file path, relative to the current directory (template generator) |
+| `--target <id>` | Only the events whose payload covers this target; the `ts` generator writes the module of this target. An unknown id exits with code `2` |
 | `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` (`generate.plugins`, `keygen.plugins`) |
 | `--external-generators <dir>` | Load custom generators (repeatable) |
 | `--external-transforms <dir>` | Load custom transform steps used by `keygen` (repeatable). Needed when the keygen pipelines use custom steps, because an unknown step is a configuration problem and `generate` refuses to export the plan |
 | `--verbose`, `-v` | Debug logs (on stderr) |
 
-`--output`, `--file` and `--pretty` need a generator name: the `generate.run` entries set their own. `--external-*` directories are resolved against the current directory. Options of other commands (`--json`, `--fix`, `--external-rules`) are rejected with exit code `2`.
+`--output`, `--file`, `--pretty` and `--target` need a generator name: the `generate.run` entries set their own. `--external-*` directories are resolved against the current directory. Options of other commands (`--json`, `--fix`, `--external-rules`) are rejected with exit code `2`.
 
 ## Output
 
@@ -215,6 +218,118 @@ Per target:
 | Versioned | `{ fields, current, aliases, versions: { <version>: { fields, deprecated? } } }`: `fields` are those of the current version, `aliases` map an alias to a version, `deprecated: true` marks versions with `meta.deprecated` |
 
 A target the event does not cover is not listed. A field the catalog defines but the event does not list is not part of the event. The YAML export writes the same data; a definition that appears twice is written twice (no YAML anchors).
+
+### TypeScript (`ts`)
+
+```bash
+opentp generate ts --target web -o src/analytics/events.gen.ts
+```
+
+One module per target (`--target`, or `target` of a `generate.run` entry; it may be left out when the plan has one target). The module imports only types from `@opentp/sdk`. Every event is its own export, and `createAnalytics(tracker)` returns every event as a method:
+
+```ts
+import type { Binding, EventDefinition, ParamsOf, Tracker, TrackOptions } from "@opentp/sdk";
+
+/** Fields the application sets once (setBy.app in opentp.cli.yaml) */
+export type AppFields = {
+  application_id?: string;
+  user_id?: string;
+};
+
+/** Where every field travels on target web (tracker binding of opentp.cli.yaml) */
+export const binding: Binding<AppFields> = {
+  target: "web",
+  planVersion: "1.4.0",
+  type: "snowplow",
+  event: "iglu:com.acme/event/jsonschema/1-0-0",
+  contexts: {
+    dimensions: "iglu:com.acme/dimensions/jsonschema/1-0-0",
+  },
+  fields: {
+    application_id: { path: ["atomic", "app_id"], setBy: "app" },
+    auth_method: { path: ["event", "auth_method"] },
+    dimension_1: { path: ["contexts", "dimensions", "dimension_1"] },
+    // ...
+  },
+};
+
+/**
+ * `auth::login`
+ *
+ * - Area: auth
+ */
+export const authLogin: EventDefinition<{
+  auth_method?: "email" | "google";
+  /** Organization type */
+  dimension_1?: string;
+}> = {
+  key: "auth::login",
+  values: {
+    event_name: "login",
+  },
+};
+
+/** Every event as a method: `analytics.<segment>.<segment>(params, options)` */
+export function createAnalytics(tracker: Tracker<AppFields>) {
+  return {
+    auth: {
+      /** `auth::login` */
+      login: (
+        params: {
+          authMethod?: "email" | "google";
+          /** Organization type */
+          dimension_1?: string;
+        } = {},
+        options?: TrackOptions,
+      ) =>
+        tracker.track(
+          authLogin,
+          { auth_method: params.authMethod, dimension_1: params.dimension_1 } as ParamsOf<typeof authLogin>,
+          options,
+        ),
+    },
+  };
+}
+```
+
+```ts
+const analytics = createAnalytics(tracker);
+analytics.auth.login({ authMethod: "email" });
+```
+
+- **Analytics object**: `createAnalytics(tracker)` nests a method per event under the segments of its key (split at `::`, each segment in camelCase): `catalog::sort_column` → `analytics.catalog.sortColumn(params, options)`. Params take the field names in camelCase (`auth_method` → `authMethod`) and the method passes them to `tracker.track` under the plan names. `params` is optional when no param is required. A segment that is both a method and a group, or two fields of one event with the same camelCase name, stop the generator with an error (exit code `1`). Every event stays its own export too, for `tracker.track(definition, params)`.
+- **Fields per event**: an event with entries in [`tracker.events.<key>.map`](/cli/config#tracker) carries them as `fields` (paths as segments); the SDK places those fields there instead of at the binding's path.
+- **Export names**: every segment of the key in camelCase (`app::catalog::sort_column` → `appCatalogSortColumn`). A name that does not start with a letter gets a leading `_`, a reserved word or `binding` / `AppFields` / `createAnalytics` a trailing `_`. Two events with the same name stop the generator with an error that names both keys (exit code `1`).
+- **`values`**: the fields with a fixed `value`. **Params** (the type argument): the other fields, except those in `setBy` of the [tracker binding](/cli/config#tracker). A param is required when the field is always present (`required: true`, or a `restricted` / `fixed` policy in a version that is not deprecated).
+- **Types**: `enum` and `dict` become a union of the values of this field in this event (never shared between events); `string`, `number` / `integer`, `boolean` and `array` (`T[]` from `items`) map to their TypeScript types; a field without a type is `string | number | boolean`.
+- **Versions**: a versioned payload uses its current version and carries `version`.
+- **JSDoc**: the key, the taxonomy values under the titles of their taxonomy fields, `@deprecated` for a deprecated event (with `deprecatedReason` and `replacedBy`); params get `title`, `description` and `@example`.
+- **Binding**: the resolved [tracker binding](/cli/config#tracker) of the target: every catalog and common field with its path as segments and its `setBy`, and `planVersion` (`info.version` of the plan). Without a `tracker` section the binding is `type: "generic"` and every field travels under its own name. A `snowplow` binding needs `tracker.event` (self-describing events) or `tracker.structured: true` (structured events); with `structured`, every event must always send a field mapped to `atomic.se_category` and one mapped to `atomic.se_action`.
+
+The contract between this module and the SDK is described in the SDK's `docs/generated-code.md`.
+
+### Field rules (`ts-checks`)
+
+```bash
+opentp generate ts-checks --target web -o src/analytics/events.checks.gen.ts
+```
+
+The rules of the same target for `validator` of `@opentp/sdk/validate`, a dev-time check of the events an application actually sends (values from dynamic data that types do not see). Per event key: every field that the code or the application sends (`setBy.tracker` fields are left out), with its `type`, the values of `enum` or `dict`, `required: true` when the field is always present, a fixed `value`, and the constraint keywords (`minLength`, `maxLength`, `pattern`, `format`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`; for arrays `items`, `minItems`, `maxItems`, `uniqueItems`). Portable checks (`checks`) are not included.
+
+```ts
+import type { EventRules } from "@opentp/sdk/validate";
+
+export const rules: EventRules = {
+  "auth::login": {
+    fields: {
+      user_id: { type: "string" },
+      auth_method: { type: "string", enum: ["email", "google"], required: true },
+    },
+  },
+};
+```
+
+A separate module, so that a production build that does not use it carries none of it: pass `validator(rules)` only in development builds (see the SDK's README).
 
 ### Template
 

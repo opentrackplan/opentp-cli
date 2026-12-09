@@ -341,6 +341,54 @@ export function typedKeywordProblems(
   return problems;
 }
 
+const ITEM_KEYWORDS = [
+  "type",
+  "enum",
+  "dict",
+  ...STRING_KEYWORDS,
+  ...NUMBER_KEYWORDS,
+  "checks",
+] as const;
+const FIELD_KEYWORDS = [
+  "name",
+  "title",
+  "description",
+  "example",
+  "pii",
+  "required",
+  "policy",
+  "value",
+  ...ITEM_KEYWORDS,
+  ...ARRAY_KEYWORDS,
+] as const;
+
+const REPORTED_ELSEWHERE = new Set(["<<", "valueRequired"]);
+
+function unknownIn(definition: object, known: readonly string[], prefix: string): ValueProblem[] {
+  return Object.keys(definition)
+    .filter(
+      (keyword) =>
+        !keyword.startsWith("x-") && !REPORTED_ELSEWHERE.has(keyword) && !known.includes(keyword),
+    )
+    .map((keyword) => ({
+      suffix: `${prefix}.${keyword}`,
+      message: `Unknown keyword '${keyword}'${didYouMean(suggestNames(keyword, known))}`,
+    }));
+}
+
+/**
+ * The keywords of a written field definition (and of its `items`) that no field allows: usually a
+ * typo such as `requried`, which would otherwise be dropped without a word. `x-*` keys are open;
+ * merge keys (`<<`) and removed keywords (`valueRequired`) have their own errors.
+ */
+export function unknownKeywordProblems(written: Field): ValueProblem[] {
+  if (!isYamlMapping(written)) return [];
+  const problems = unknownIn(written, FIELD_KEYWORDS, "");
+  if (isYamlMapping(written.items))
+    problems.push(...unknownIn(written.items, ITEM_KEYWORDS, ".items"));
+  return problems;
+}
+
 export interface PiiOptions extends ValueOptions {
   /** Check that `pii.kind`, `pii.masker` and pii meta fields marked required are present */
   required: boolean;
@@ -564,6 +612,7 @@ export function analyzeBaseLayers(config: OpenTPConfig, lookup?: DictionaryLooku
       if (checkedSites.has(site.path)) continue;
       checkedSites.add(site.path);
       const { written, merged, name } = site;
+      pushAll(site.path, unknownKeywordProblems(written));
 
       if (written.policy !== undefined && !isPolicy(written.policy)) {
         push({

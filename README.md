@@ -228,9 +228,12 @@ and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0
 | `opentp fix` | Rewrite `event.key` from `keygen` in `opentp.cli.yaml` (only the key's text changes; comments and formatting stay), then validate |
 | `opentp generate json` | Export as JSON (catalog, targets, checks, every event with its raw and effective payload) |
 | `opentp generate yaml` | Export as YAML |
+| `opentp generate ts --target <id>` | TypeScript module for `@opentp/sdk`: one typed definition per event and the tracker binding of the target |
+| `opentp generate ts-checks --target <id>` | Field rules of the target for the dev-time validator of `@opentp/sdk` |
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
 | `opentp migrate` | Upgrade a `2026-01` plan to `2026-09` |
 | `opentp mcp` | Serve the plan to AI agents over MCP (stdio, read-only tools) |
+| `opentp import <file>` | Validate the events of one YAML file (documents separated by `---`) and write each to its own file |
 | `opentp --help` | Show help                                           |
 | `opentp --version` | Show version                                        |
 
@@ -517,12 +520,11 @@ These variables are not persisted (set them again when needed).
 - [x] Auto-fix keys
 - [x] Validation checks system
 - [x] Custom checks and transforms
-- [x] Generators (JSON, YAML)
+- [x] Generators (JSON, YAML, TypeScript for `@opentp/sdk`)
 - [x] MCP server for AI agents (`opentp mcp`)
 - [x] Overlapping-event detection, tracker bindings, application repositories, `opentp migrate`
 - [ ] GitHub Action
 - [ ] VS Code extension
-- [ ] TypeScript SDK generator
 - [ ] Swift/Kotlin SDK generators
 - [ ] Amplitude/Mixpanel sync
 
