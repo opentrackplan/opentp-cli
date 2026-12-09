@@ -208,6 +208,37 @@ describe("opentp with a tracker section", () => {
     expect(stderr.join("\n")).toContain("tracker.map.usr_id: Unknown field 'usr_id'");
   });
 
+  it("generate ts writes the module of --target, and generate.run entries pass their target", async () => {
+    expect(await main(["generate", "ts", "--target", "ios", "--root", FIXTURE])).toBe(EXIT_OK);
+    const ios = stdout.join("");
+    expect(ios).toContain(", target ios.\n");
+    expect(ios).toContain(
+      "    { schema: CONTEXTS.mobile_context, data: {\n      os_version: params.osVersion,",
+    );
+    expect(ios).toContain("export function trackOnboardingStepView(tracker: Tracker, params:");
+
+    stdout = [];
+    expect(await main(["generate", "ts", "--target", "tv", "--root", FIXTURE])).toBe(EXIT_USAGE);
+    expect(stdout).toEqual([]);
+    expect(stderr.join("\n")).toContain(
+      "--target: unknown target 'tv' (targets: web, ios, android)",
+    );
+
+    const root = planCopy();
+    editCliConfig(root, (cli) => {
+      cli.generate = { run: [{ generator: "ts", target: "android", output: "out/android.ts" }] };
+    });
+    expect(await main(["generate", "--root", root])).toBe(EXIT_OK);
+    const android = fs.readFileSync(path.join(root, "out", "android.ts"), "utf8");
+    expect(android).toContain(", target android.\n");
+    expect(android).not.toContain("os_version");
+  });
+
+  it("generate ts without --target fails on a plan with several targets (exit 1)", async () => {
+    expect(await main(["generate", "ts", "--root", FIXTURE])).toBe(EXIT_FAILURE);
+    expect(stdout).toEqual([]);
+  });
+
   it("stops every command on a wrong shape (exit 2)", async () => {
     const root = planCopy();
     editCliConfig(root, (cli) => {

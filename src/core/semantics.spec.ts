@@ -916,3 +916,38 @@ event:
     ]);
   });
 });
+
+describe("unknown keywords of a field", () => {
+  it("rejects them in event fields, in items and in opentp.yaml, with a suggestion", async () => {
+    const report = await validate({
+      catalog: `tags: { type: array, items: { type: string, enm: [a] } }
+n: { type: integer, minimun: 0 }
+s: { type: string }`,
+      eventFiles: loginEvent(`schema:
+  s: { requried: true, titel: S, x-note: ok }
+  n: { value: 1 }`),
+    });
+    expect(errorList(report)).toEqual([
+      [
+        "opentp.yaml",
+        "spec.events.payload.schema.tags.items.enm",
+        "Unknown keyword 'enm'. Did you mean 'enum'?",
+      ],
+      [
+        "opentp.yaml",
+        "spec.events.payload.schema.n.minimun",
+        "Unknown keyword 'minimun'. Did you mean 'minimum'?",
+      ],
+      [
+        "auth/login.yaml",
+        "payload.schema.s.requried",
+        "Unknown keyword 'requried'. Did you mean 'required'?",
+      ],
+      [
+        "auth/login.yaml",
+        "payload.schema.s.titel",
+        "Unknown keyword 'titel'. Did you mean 'title'?",
+      ],
+    ]);
+  });
+});

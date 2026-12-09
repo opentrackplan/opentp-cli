@@ -247,8 +247,12 @@ src/
                      OverlapIndex (.pairs() streams every pair one participant at a time, .all() =
                      summarizeOverlaps(pairs), .pairsWith(draft)/.with(draft) for MCP), findOverlaps,
                      overlapResults, overlapMessage/overlapSummaryMessage, overlapIgnores
-    select.ts        generate.run filters: getEventFilterProblems, filterEvents (target from the
-                     selectors: resolveEventPayload().covered; taxonomy values)
+    select.ts        generate filters (generate.run target/events, --target/--taxonomy):
+                     getEventFilterProblems, filterEvents (target from the selectors:
+                     resolveEventPayload().covered; taxonomy values), taxonomyFilter (--taxonomy
+                     values in the taxonomy field's type)
+    draft.ts         event drafts loaded as if at a path under the events root (loadEventDraft,
+                     isEventRelativePath): MCP draft tools and `opentp import`
     fixtures.spec.ts integration over tests/data/coverage-* (exhaustive coverage-invalid lists)
     semantics.spec.ts  field rules through main(["validate", "--json"]) on small temp plans ($ref
                      examples, payload names, typed keywords, merge keys, pii/item checks, ...)
@@ -279,7 +283,11 @@ src/
                      context.ts (generatorContext: frozen cliConfig, effective resolver), effective.ts
                      (createEffectiveResolver: per target/version effective fields), export.ts
                      (buildExportData: opentp, info, catalog, targets, checks, events + effectivePayload,
-                     sorted dictionaries), json/ yaml/ template/ (index.ts + generator.spec.ts)
+                     sorted dictionaries), json/ yaml/ template/ (index.ts + generator.spec.ts),
+                     ts/ (index.ts: self-contained module per target, names.ts, generator.spec.ts:
+                     strict tsc compile and an evaluated module against a recording tracker)
+  import/            `opentp import`: index.ts (splitDocuments, planImport over a PlanSnapshot,
+                     writeImport; existing files only with --force), import.spec.ts
   migrate/           opentp migrate: index.ts (migrate(): scan, plan, edit in memory, verify, write in
                      order), command.ts (output, --json, exit codes), scan.ts, analysis.ts (catalog, types,
                      slot families, valueRequired -> policy, webhook ids), config.ts (opentp.yaml
@@ -611,7 +619,7 @@ next step ("phase 2" below); `serve` is a reserved key in `opentp.cli.yaml`.
   - `validate_plan`: errors and warnings (separate limits); with `files`, per-file status (`loaded`,
     `load-error`, `not-loaded`, `not-found`) and `filesValid`.
   - `generate`: `generator` (json|yaml) and/or `run` (a `generate.run` index: its generator,
-    `target`, `events`, `file`; output not written; `getRunEntryProblems` without the output and
+    `target` (also passed to the generator as an option), `events`, `file`; output not written; `getRunEntryProblems` without the output and
     generator checks, so the `file` is contained and an error names `generate.run[i].file`; must
     agree with `generator`); `keys` must lie
     inside the entry's selection; plugin generators are not loaded; a generator that returns only
@@ -692,7 +700,14 @@ All three plugin systems share one design:
   events: [{ key, taxonomy, lifecycle, payload, effectivePayload }], dictionaries` sorted by name; YAML
   with `aliasDuplicateObjects: false`). `template` is a mustache subset (`{{a.b}}`, `{{#each}}`,
   `{{#if}}`, `{{@index}}`) over the export data plus `tracker` and `config`. The CLI prints `stdout`
-  and writes `files[]` (relative paths against `--root`, directories created).
+  and writes `files[]` (relative paths against `--root`, directories created). `ts` writes a module
+  that imports nothing: per event `track<Key>(tracker, params)` with the payload laid out from the
+  resolved tracker binding (`snowplow` self-describing or structured, `generic` `send`; other types
+  throw), params named by `codeName` in camelCase, `setBy.app` fields outside `atomic.*` placed from
+  an `app: AppFields` argument, a `jsTag` adapter for Snowplow, helpers emitted on demand, and
+  `createAnalytics(tracker, app)` nested by the parts of the key (split at anything but letters,
+  digits, `_`, `-`; folders would carry untransliterated names, and keygen is not read in
+  application repositories).
 
 ## Ignore mechanism
 
@@ -1251,7 +1266,8 @@ In a local workspace they sit next to this repo (`../opentp-spec`, `../opentp-we
   `bun scripts/validate.ts` and `bun test scripts/validate.test.ts`.
 - **`opentrackplan/opentp-website`** (private): opentp.dev; syncs `docs/` from here and owns the
   `/install`, `/schemas/<version>/*` and `/schemas/cli/*` redirects.
-- **`opentrackplan/opentp-sdk`**: TypeScript runtime SDK `@opentp/sdk` 0.1.0 (GA4, Snowplow, Amplitude
-  adapters). Its README expects a typed tracker "generated by opentp-cli"; **no such generator exists
-  yet**. It would belong in `src/generators/`, built on `context.effective(event)` and
-  `context.tracker`.
+- **`opentrackplan/opentp-sdk`**: TypeScript runtime SDK `@opentp/sdk`. The `ts` generator
+  (`src/generators/ts/`, built on `context.effective(event)` and `context.tracker`) does **not** use
+  it: its module imports nothing and calls the vendor tracker directly (owner decision, 2026-12-09:
+  generated code must need no package of ours at run time). Whether the SDK repository stays is an
+  owner decision.

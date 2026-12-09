@@ -87,6 +87,37 @@ describe("parseCliArgs", () => {
     });
   });
 
+  it("parses --taxonomy for a named generator, repeatable", () => {
+    expect(
+      parseCliArgs(
+        [
+          "generate",
+          "json",
+          "--taxonomy",
+          "area=auth",
+          "--taxonomy=area=crm",
+          "--taxonomy",
+          "x=a=b",
+        ],
+        env,
+      ).taxonomy,
+    ).toEqual([
+      { field: "area", value: "auth" },
+      { field: "area", value: "crm" },
+      { field: "x", value: "a=b" },
+    ]);
+  });
+
+  it("parses --force for import", () => {
+    expect(parseCliArgs(["import", "task.yaml", "--force"], env).force).toBe(true);
+  });
+
+  it("parses --target for a named generator", () => {
+    expect(
+      parseCliArgs(["generate", "ts", "--target", "web", "-o", "e.ts"], env).generatorOptions,
+    ).toEqual({ target: "web", output: "e.ts" });
+  });
+
   it("lets the last of --pretty / --no-pretty win", () => {
     const pretty = (args: string[]) =>
       parseCliArgs(["generate", "json", ...args], env).generatorOptions.pretty;
@@ -177,6 +208,14 @@ describe("parseCliArgs", () => {
     [["generate", "-o", "x.json"], "Option '-o' needs a generator name"],
     [["generate", "--no-pretty"], "Option '--no-pretty' needs a generator name"],
     [["generate", "--file=t.hbs"], "Option '--file' needs a generator name"],
+    [["generate", "--target", "web"], "Option '--target' needs a generator name"],
+    [["generate", "--taxonomy", "area=auth"], "Option '--taxonomy' needs a generator name"],
+    [
+      ["generate", "json", "--taxonomy", "area"],
+      "Option '--taxonomy' needs <field>=<value> (e.g. --taxonomy area=auth), got 'area'",
+    ],
+    [["validate", "--force"], "Option '--force' cannot be used with 'validate'"],
+    [["validate", "--target", "web"], "Option '--target' cannot be used with 'validate'"],
     [
       ["--fail-on", "overlap,bogus"],
       "Unknown --fail-on id 'bogus'. Expected one of: overlap, unknownCheck",
@@ -1035,6 +1074,37 @@ describe("main", () => {
       expect(stderr.filter((line) => line.startsWith("Generated file="))).toHaveLength(4);
     });
 
+    it("filters a named generator by --taxonomy (values in the field's type) and --target", async () => {
+      const root = cliCopy("generate-taxonomy", () => {});
+      const keys = async (args: string[]) => {
+        stdout = [];
+        expect(await main(["generate", "json", "--root", root, ...args])).toBe(EXIT_OK);
+        return JSON.parse(stdout.join("")).events.map((event: { key: string }) => event.key);
+      };
+      expect(
+        await keys(["--taxonomy", "priority_level=1", "--taxonomy", "priority_level=3"]),
+      ).toEqual(
+        expect.arrayContaining([
+          "auth::login_experiment::experiment::login::p3::internal-false",
+          "onboarding::onboarding_step_complete::complete::onboarding_step::p1::internal-true",
+        ]),
+      );
+      expect(
+        await keys(["--taxonomy", "priority_level=1", "--taxonomy", "priority_level=3"]),
+      ).toHaveLength(2);
+      expect(await keys(["--taxonomy", "area=auth", "--target", "web"])).toHaveLength(3);
+      expect(await keys(["--taxonomy", "is_internal=true", "--taxonomy", "area=auth"])).toEqual([]);
+
+      stdout = [];
+      expect(await main(["generate", "json", "--root", root, "--taxonomy", "team=x"])).toBe(
+        EXIT_USAGE,
+      );
+      expect(stdout).toEqual([]);
+      expect(stderr.join("\n")).toContain(
+        "--taxonomy team: 'team' is not a taxonomy field or fragment",
+      );
+    });
+
     it.each([
       [
         "no generator name and no run entries",
@@ -1046,7 +1116,7 @@ describe("main", () => {
         (cli: Record<string, any>) => {
           cli.generate = { run: [{ generator: "sql", output: "x.sql" }] };
         },
-        "opentp.cli.yaml: generate.run[0].generator: unknown generator 'sql' (available: json, yaml, template)",
+        "opentp.cli.yaml: generate.run[0].generator: unknown generator 'sql' (available: json, yaml, template, ts)",
       ],
       [
         "an unknown target",
@@ -1218,7 +1288,7 @@ describe("main", () => {
       expect(stderr).toEqual([
         "✗ opentp.cli.yaml: generate.run[1].file: the template generator needs a template file",
         `✗ opentp.cli.yaml: generate.run[2].file: file not found: ${path.join(root, "missing.tpl")}`,
-        "✗ opentp.cli.yaml: generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template)",
+        "✗ opentp.cli.yaml: generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template, ts)",
         "✗ opentp.cli.yaml: generate.run[3].target: unknown target 'tv' (targets: web, ios, android)",
         `✗ opentp.cli.yaml: generate.run[4].output: '../x.yaml' leaves the directory of opentp.cli.yaml (${root})`,
         "✗ opentp.cli.yaml: generate.run[4].events.team: 'team' is not a taxonomy field or fragment",

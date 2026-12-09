@@ -12,7 +12,7 @@ import { resolveCliPath } from "../cliconfig";
 import { getRunEntryProblems } from "../cliconfig/run";
 import { MCP_TOOL_GROUPS, type McpToolGroup } from "../cliconfig/schema";
 import { getDictValues } from "../core/dict";
-import { createEventLoadContext, type EventLoadIssue, loadEventDocument } from "../core/event";
+import { draftTemplateProblems, isEventRelativePath, loadEventDraft } from "../core/draft";
 import { targetIds } from "../core/fields";
 import {
   type BaseField,
@@ -33,13 +33,7 @@ import {
 import { type GeneratorOptions, getGenerator } from "../generators";
 import { generatorContext } from "../generators/context";
 import type { Field, ResolvedEvent, ValidationError } from "../types";
-import {
-  extractTemplateVariables,
-  getMatchTemplateProblems,
-  isYamlMapping,
-  parsePattern,
-  setOwn,
-} from "../util";
+import { extractTemplateVariables, isYamlMapping, parsePattern, setOwn } from "../util";
 import { parseYaml } from "../util/yaml";
 import type { PlanSnapshot } from "./plan";
 
@@ -79,7 +73,7 @@ function loadProblems(plan: PlanSnapshot): ValidationError[] {
 
 /** Problems that make spec.paths.events.template unusable (no event can be loaded or placed) */
 function templateProblems(plan: PlanSnapshot): string[] {
-  return getMatchTemplateProblems(plan.eventsTemplate);
+  return draftTemplateProblems(plan);
 }
 
 function requireUsableTemplate(plan: PlanSnapshot): void {
@@ -100,12 +94,7 @@ function templateVariables(template: string): string[] {
 
 /** Rejects client paths that are absolute or try to leave the events root */
 function checkRelativePath(relativePath: string): void {
-  if (
-    relativePath === "" ||
-    path.isAbsolute(relativePath) ||
-    /^[A-Za-z]:/.test(relativePath) ||
-    relativePath.split("/").some((segment) => segment === "..")
-  ) {
+  if (!isEventRelativePath(relativePath)) {
     throw new ToolError(
       `Invalid event file path '${relativePath}': use a path relative to the events root or the project root`,
     );
@@ -402,20 +391,7 @@ function loadDraft(plan: PlanSnapshot, file: string, readDocument: () => unknown
   requireUsableTemplate(plan);
   const relativePath = plan.eventsRelativePath(file);
   checkRelativePath(relativePath);
-  const contextIssues: EventLoadIssue[] = [];
-  const context = createEventLoadContext(
-    plan.config,
-    plan.eventsTemplate,
-    plan.keygen,
-    contextIssues,
-  );
-  const result = loadEventDocument(
-    context,
-    relativePath,
-    path.join(plan.eventsPath, relativePath),
-    readDocument,
-  );
-  return { relativePath, result, keygenConfigured: context.keygen !== null };
+  return { relativePath, ...loadEventDraft(plan, relativePath, readDocument) };
 }
 
 /**
@@ -833,6 +809,7 @@ function runEntry(plan: PlanSnapshot, index: number) {
   const options: GeneratorOptions = {
     ...(entry.file !== undefined ? { file: resolveCliPath(plan.cli, entry.file) } : {}),
     ...(entry.pretty !== undefined ? { pretty: entry.pretty } : {}),
+    ...(entry.target !== undefined ? { target: entry.target } : {}),
   };
   return { entry, options, events: filterEvents(plan.events, plan.config, entry) };
 }

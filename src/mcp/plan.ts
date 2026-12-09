@@ -228,6 +228,12 @@ export class PlanSnapshot {
       severities: this.severities,
       keyChecks: this.keyChecks,
       pinnedPlan: this.pinnedPlan !== null,
+      trackerEvents: [
+        ...this.events.filter(
+          (planned) => !events.some((draft) => draft.relativePath === planned.relativePath),
+        ),
+        ...events,
+      ],
     });
     return { results, skippedWebhooks: [...checks.skippedWebhooks].sort() };
   }

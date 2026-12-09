@@ -203,6 +203,11 @@
           "type": "string",
           "minLength": 1
         },
+        "structured": {
+          "description": "snowplow only: send structured events (fields in atomic.se_* and contexts), no event schema",
+          "type": "boolean",
+          "const": true
+        },
         "contexts": {
           "description": "snowplow only: context schemas by alias",
           "type": "object",
@@ -270,6 +275,30 @@
               },
               "contexts": {
                 "description": "snowplow only: context schemas by alias on this target",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "events": {
+          "description": "Per event key: fields of that event at their own path on every target (exact field names)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "map": {
+                "description": "Field name (exact) -> path in the tracker payload, for this event on every target",
                 "type": "object",
                 "propertyNames": {
                   "type": "string"

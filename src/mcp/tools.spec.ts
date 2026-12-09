@@ -976,3 +976,23 @@ describe("PlanStore", () => {
     await expect(new PlanStore(root).current()).rejects.toThrow(/opentp.yaml not found/);
   });
 });
+
+describe("validateEventDraft with tracker.events", () => {
+  it("checks the per-event map against the events of the plan, not against the draft alone", async () => {
+    const root = planCopy();
+    editYaml(path.join(root, "opentp.cli.yaml"), (cli) => {
+      cli.tracker = {
+        type: "generic",
+        map: { "*": "properties.*" },
+        events: { [ONBOARDING_KEY]: { map: { step_index: "properties.step" } } },
+      };
+    });
+    const copy = await new PlanStore(root).current();
+    expect((await validatePlan(copy, {})).valid).toBe(true);
+
+    const loginYaml = fs.readFileSync(path.join(FIXTURE, "events", LOGIN_FILE), "utf8");
+    const result = await validateEventDraft(copy, { path: LOGIN_FILE, yaml: loginYaml });
+    expect(result.valid).toBe(true);
+    expect(result).not.toHaveProperty("planProblems");
+  });
+});

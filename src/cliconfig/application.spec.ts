@@ -325,10 +325,10 @@ describe("openApplication and completeApplication", () => {
       "a plan repository cli range this CLI does not satisfy",
       (files: { app: string; plan: string }) =>
         editYaml(appFile(files.plan), (cli) => {
-          cli.cli = ">=0.11";
+          cli.cli = ">=99";
         }),
       [
-        `opentp.cli.yaml of the plan '../tracker': cli: this plan needs opentp >=0.11, but this is opentp ${VERSION} (install a matching version, e.g. with OPENTP_VERSION)`,
+        `opentp.cli.yaml of the plan '../tracker': cli: this plan needs opentp >=99, but this is opentp ${VERSION} (install a matching version, e.g. with OPENTP_VERSION)`,
       ],
     ],
     [

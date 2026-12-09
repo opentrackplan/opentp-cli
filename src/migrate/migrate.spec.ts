@@ -15,6 +15,7 @@ import { loadDictionaries } from "../core/dict";
 import { loadEvents } from "../core/event";
 import { errorsOnly, loadIssuesToErrors, validateEvents } from "../core/validator";
 import type { ValidationError } from "../types";
+import { cliRange } from "./cli-config";
 import { type MigrateMode, migrate } from "./index";
 
 const FIXTURE = path.join(process.cwd(), "tests", "data", "migrate-2026-01");
@@ -549,7 +550,7 @@ keygen:
 describe("opentp migrate: opentp.cli.yaml", () => {
   const CLI_HEADER = `# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.10 <0.11"
+cli: "${cliRange()}"
 `;
   const withWebhook = (url: string) =>
     EVENT_2026_01.replace(
