@@ -101,7 +101,7 @@ Smoke tests. `dist/` is not committed and can be stale, so run `npm run build` f
 compiled binary (see Release process):
 
 ```bash
-node dist/index.cjs --version   # "opentp v0.10.0 (spec 2026-09)" + "Schemas: https://opentp.dev/schemas/2026-09"
+node dist/index.cjs --version   # "opentp v0.11.0 (spec 2026-09)" + "Schemas: https://opentp.dev/schemas/2026-09"
 node dist/index.cjs validate --root tests/data/coverage-valid     # stderr "✓ All events are valid count=4", empty stdout, exit 0
 node dist/index.cjs validate --root tests/data/coverage-invalid   # report on stdout, "✗ Validation failed errorCount=88 warningCount=61 eventCount=36" on stderr, exit 1
 node dist/index.cjs valdiate                                      # "✗ Unknown command 'valdiate'" + usage on stderr, exit 2
@@ -1226,9 +1226,12 @@ unusable until it is in both tables.
 - **Installer "latest" window:** `softprops/action-gh-release` uploads assets one by one after creating
   the release, so "latest" points at the new release before its files are there. An install in that
   window fails; it never installs unverified, and it never mixes the files of two releases.
-- **Distribution state (as of 2026-10-03).** The latest release is `v0.10.0` (spec `2026-09`; tag
-  at `07e2f94`, four binaries + `SHA256SUMS`, verified after publishing). `v0.9.1` is the last release
-  that reads `2026-01`. `https://opentp.dev/schemas/cli/*` points at `opentp-cli@v0.10.0/schemas/`;
+- **Distribution state (as of 2026-12-09).** The latest release is `v0.11.0` (spec `2026-09`; tag
+  at `adc62e4`, four binaries + `SHA256SUMS`; after publishing every asset returned 200, `latest`
+  moved, and `install.sh` installed and verified it in a scratch home). It adds the `ts` generator,
+  `opentp import`, `generate --taxonomy` and the stricter `validate` (PR #2, squash `94dd023`).
+  `v0.9.1` is the last release that reads `2026-01`. `https://opentp.dev/schemas/cli/*` points at
+  `opentp-cli@v0.11.0/schemas/`;
   bump that website rule with every release (at the latest when `schemas/opentp.cli.schema.json` changes). The installers install the latest release and verify it; releases up to `v0.7.4` have no
   `SHA256SUMS` and install with a warning. The npm package `opentp` (`0.0.1`, `0.5.0`) is obsolete
   and will not be updated (Rule 9).
