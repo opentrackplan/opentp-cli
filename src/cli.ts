@@ -49,7 +49,12 @@ import type { DictionaryIssue } from "./core/dict";
 import { loadDictionaries } from "./core/dict";
 import { loadEvents } from "./core/event";
 import { setEventKey } from "./core/fix";
-import { filterEvents, getEventFilterProblems } from "./core/select";
+import {
+  type EventFilter,
+  filterEvents,
+  getEventFilterProblems,
+  taxonomyFilter,
+} from "./core/select";
 import {
   cliConfigIssuesToErrors,
   configIssuesToErrors,
@@ -118,6 +123,10 @@ export interface CliOptions {
   dryRun: boolean;
   /** import: the file with the event documents (relative to the current directory) */
   importFile?: string;
+  /** import --force: replace event files that are already at an imported event's path */
+  force: boolean;
+  /** generate <name> --taxonomy <field>=<value>: only the events whose taxonomy matches */
+  taxonomy: Array<{ field: string; value: string }>;
   // Generate command options
   generatorName?: string;
   generatorOptions: GeneratorOptions;
@@ -144,6 +153,8 @@ const OPTIONS = {
   pretty: { type: "boolean" },
   "no-pretty": { type: "boolean" },
   target: { type: "string" },
+  taxonomy: { type: "string", multiple: true },
+  force: { type: "boolean" },
   check: { type: "boolean" },
   "dry-run": { type: "boolean" },
 } satisfies ParseArgsConfig["options"];
@@ -166,6 +177,7 @@ const COMMAND_OPTIONS: Record<
     "pretty",
     "no-pretty",
     "target",
+    "taxonomy",
     "allow-plugins",
     "external-generators",
     // Keygen pipelines are checked when the plan is loaded, so custom steps must be loadable here
@@ -173,7 +185,7 @@ const COMMAND_OPTIONS: Record<
   ],
   mcp: ["allow-plugins", "fail-on", "external-rules", "external-transforms"],
   migrate: ["check", "dry-run", "json"],
-  import: ["dry-run", "json", "allow-plugins", "external-rules", "external-transforms"],
+  import: ["dry-run", "force", "json", "allow-plugins", "external-rules", "external-transforms"],
 };
 
 /** Generate options that only make sense with a generator name */
@@ -183,6 +195,7 @@ const NAMED_GENERATE_OPTIONS: readonly OptionName[] = [
   "pretty",
   "no-pretty",
   "target",
+  "taxonomy",
 ];
 
 function tokenize(args: string[]) {
@@ -230,6 +243,8 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
     failOn: [],
     check: false,
     dryRun: false,
+    force: false,
+    taxonomy: [],
     generatorOptions: {},
   };
 
@@ -323,6 +338,19 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
       case "target":
         options.generatorOptions.target = value;
         break;
+      case "taxonomy": {
+        const at = value.indexOf("=");
+        if (at <= 0) {
+          throw new UsageError(
+            `Option '--taxonomy' needs <field>=<value> (e.g. --taxonomy area=auth), got '${value}'`,
+          );
+        }
+        options.taxonomy.push({ field: value.slice(0, at), value: value.slice(at + 1) });
+        break;
+      }
+      case "force":
+        options.force = true;
+        break;
       case "check":
         options.check = true;
         break;
@@ -341,7 +369,8 @@ export function parseCliArgs(args: string[], env: NodeJS.ProcessEnv = process.en
       options.generatorName = rest[0];
       rest.shift();
     } else if (generateNamedOnly.length > 0) {
-      // Without a name, generate.run entries in opentp.cli.yaml set output, file, pretty and target
+      // Without a name, generate.run entries in opentp.cli.yaml set output, file, pretty, target
+      // and their event filter
       throw new UsageError(
         `Option '${generateNamedOnly[0]}' needs a generator name: opentp generate <name> (generate.run entries in opentp.cli.yaml set their own)`,
       );
@@ -394,8 +423,8 @@ Generators:
   json                   Export events as JSON
   yaml                   Export events as YAML
   template               Render events using a template file
-  ts                     TypeScript module for @opentp/sdk (one target)
-  ts-checks              Field rules for the dev-time validator of @opentp/sdk (one target)
+  ts                     TypeScript module of one target: a typed function per event that calls
+                         the tracker (snowplow, generic; imports nothing)
 
 Options (all commands):
   -r, --root <path>                Project root (default: $OPENTP_ROOT, else the current directory)
@@ -418,13 +447,15 @@ Options (generate):
   -o, --output <path>              Output file, relative to --root (default: stdout)
   --file <path>                    Template file, relative to the current directory (template)
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
-  --target <id>                    Only events that cover this target; the ts and ts-checks
-                                   generators write the module of this target
+  --target <id>                    Only events that cover this target; the ts generator writes
+                                   the module of this target
+  --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
+                                   the same field twice matches either value)
   --allow-plugins                  Load the plugins named in opentp.cli.yaml
   --external-generators <dir>      Load custom generators from <dir> (repeatable)
   --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
-  (-o, --file, --pretty and --target need a generator name; generate.run entries set their own,
-  inside the directory of opentp.cli.yaml)
+  (-o, --file, --pretty, --target and --taxonomy need a generator name; generate.run entries set
+  their own, inside the directory of opentp.cli.yaml)
 
 Options (mcp):
   --fail-on <id>[,<id>...]         Report these tool rules as errors (see validate)
@@ -434,6 +465,7 @@ Options (mcp):
 
 Options (import):
   --dry-run                        Validate and show the files; write nothing
+  --force                          Replace event files that are already at an event's path
   --json                           Print the result as one JSON document on stdout
   --allow-plugins                  Load the plugins named in opentp.cli.yaml
   --external-rules <dir>           Load custom checks (repeatable)
@@ -485,7 +517,7 @@ Examples:
   opentp generate json
   opentp generate json --output ./events.json
   opentp generate ts --target web --output ./src/events.gen.ts
-  opentp generate ts-checks --target web --output ./src/events.checks.gen.ts
+  opentp generate ts --target web --taxonomy area=auth --output ./src/auth.gen.ts
   opentp generate yaml -o ./events.yaml
   opentp generate template --file ./template.hbs -o ./EVENTS.md
   opentp mcp --root ./my-plan
@@ -1004,6 +1036,7 @@ async function runGenerate(options: CliOptions): Promise<number> {
 
   // Every entry is checked before any runs (generators, paths inside the directory of
   // opentp.cli.yaml, template files, filters), and every problem is reported
+  let namedFilter: EventFilter = {};
   if (options.generatorName !== undefined) {
     if (!getGenerator(options.generatorName)) {
       logger.error(
@@ -1012,9 +1045,18 @@ async function runGenerate(options: CliOptions): Promise<number> {
       );
       return EXIT_USAGE;
     }
-    const target = generatorOptions.target as string | undefined;
-    const problems = target !== undefined ? getEventFilterProblems({ target }, config) : [];
-    for (const problem of problems) logger.error(`--${problem}`);
+    namedFilter = {
+      ...(generatorOptions.target !== undefined
+        ? { target: generatorOptions.target as string }
+        : {}),
+      ...(options.taxonomy.length > 0 ? { events: taxonomyFilter(options.taxonomy, config) } : {}),
+    };
+    const problems = getEventFilterProblems(namedFilter, config).map((problem) =>
+      problem.startsWith("events.")
+        ? `--taxonomy ${problem.slice("events.".length)}`
+        : `--${problem}`,
+    );
+    for (const problem of problems) logger.error(problem);
     if (problems.length > 0) return EXIT_USAGE;
   } else if (cli) {
     const problems = (cli.config.generate?.run ?? []).flatMap((entry, index) =>
@@ -1076,12 +1118,7 @@ async function runGenerate(options: CliOptions): Promise<number> {
   for (const run of runs) {
     const generator = getGenerator(run.generator);
     if (!generator) return EXIT_USAGE;
-    const target = run.entry ? undefined : (run.options.target as string | undefined);
-    const selected = run.entry
-      ? filterEvents(events, config, run.entry)
-      : target !== undefined
-        ? filterEvents(events, config, { target })
-        : events;
+    const selected = filterEvents(events, config, run.entry ?? namedFilter);
     logger.debug({ generator: run.generator, events: selected.length }, "Running generator");
 
     try {
@@ -1244,7 +1281,7 @@ async function runImport(options: CliOptions): Promise<number> {
     return EXIT_USAGE;
   }
 
-  const result = await planImport(plan, source);
+  const result = await planImport(plan, source, { force: options.force });
   const written = result.errors.length === 0 && !options.dryRun;
   if (written) writeImport(plan, result.events);
 
@@ -1253,7 +1290,9 @@ async function runImport(options: CliOptions): Promise<number> {
     return result.errors.length > 0 ? EXIT_FAILURE : EXIT_OK;
   }
   const where = (problem: ImportProblem) =>
-    `document ${problem.document}${problem.key ? ` (${problem.key})` : ""}${problem.path ? ` ${problem.path}` : ""}`;
+    problem.document === 0
+      ? problem.path
+      : `document ${problem.document}${problem.key ? ` (${problem.key})` : ""}${problem.path ? ` ${problem.path}` : ""}`;
   for (const problem of result.errors) console.error(`  ✗ ${where(problem)}: ${problem.message}`);
   for (const problem of result.warnings) console.error(`  ⚠ ${where(problem)}: ${problem.message}`);
   if (result.errors.length > 0) {

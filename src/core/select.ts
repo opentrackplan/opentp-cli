@@ -1,5 +1,6 @@
 /**
- * Event selection for generator runs (`generate.run[].target` and `.events` in opentp.cli.yaml).
+ * Event selection for generator runs (`generate.run[].target` and `.events` in opentp.cli.yaml, and
+ * `--target` / `--taxonomy` of `opentp generate <name>`).
  */
 
 import type { OpenTPConfig, ResolvedEvent } from "../types";
@@ -37,6 +38,36 @@ export function getEventFilterProblems(filter: EventFilter, config: OpenTPConfig
     }
   }
   return problems;
+}
+
+/**
+ * The `events` filter of `--taxonomy <field>=<value>` options: each value converted to the type of
+ * its taxonomy field (`number` and `integer` to numbers, `boolean` to true or false, others stay
+ * strings); a field given twice matches either value.
+ */
+export function taxonomyFilter(
+  pairs: ReadonlyArray<{ field: string; value: string }>,
+  config: OpenTPConfig,
+): Record<string, Scalar[]> {
+  const taxonomy = isYamlMapping(config.spec.events.taxonomy) ? config.spec.events.taxonomy : {};
+  const filter: Record<string, Scalar[]> = {};
+  for (const { field, value } of pairs) {
+    const definition = Object.hasOwn(taxonomy, field) ? taxonomy[field] : undefined;
+    const type = isYamlMapping(definition) ? definition.type : undefined;
+    let converted: Scalar = value;
+    if (
+      (type === "number" || type === "integer") &&
+      value.trim() !== "" &&
+      Number.isFinite(Number(value))
+    ) {
+      converted = Number(value);
+    } else if (type === "boolean" && (value === "true" || value === "false")) {
+      converted = value === "true";
+    }
+    if (!Object.hasOwn(filter, field)) filter[field] = [];
+    filter[field].push(converted);
+  }
+  return filter;
 }
 
 /** Whether a taxonomy value matches a filter value or list (same type and value) */

@@ -211,11 +211,11 @@ describe("opentp with a tracker section", () => {
   it("generate ts writes the module of --target, and generate.run entries pass their target", async () => {
     expect(await main(["generate", "ts", "--target", "ios", "--root", FIXTURE])).toBe(EXIT_OK);
     const ios = stdout.join("");
-    expect(ios).toContain('  target: "ios",');
+    expect(ios).toContain(", target ios.\n");
     expect(ios).toContain(
-      '    os_version: { path: ["contexts", "mobile_context", "os_version"] },',
+      "    { schema: CONTEXTS.mobile_context, data: {\n      os_version: params.osVersion,",
     );
-    expect(ios).toContain("export const onboardingStepView: EventDefinition<{");
+    expect(ios).toContain("export function trackOnboardingStepView(tracker: Tracker, params:");
 
     stdout = [];
     expect(await main(["generate", "ts", "--target", "tv", "--root", FIXTURE])).toBe(EXIT_USAGE);
@@ -230,7 +230,7 @@ describe("opentp with a tracker section", () => {
     });
     expect(await main(["generate", "--root", root])).toBe(EXIT_OK);
     const android = fs.readFileSync(path.join(root, "out", "android.ts"), "utf8");
-    expect(android).toContain('  target: "android",');
+    expect(android).toContain(", target android.\n");
     expect(android).not.toContain("os_version");
   });
 

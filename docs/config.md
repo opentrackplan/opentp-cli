@@ -495,7 +495,7 @@ Each `run` entry:
 
 | Key | Meaning |
 |---|---|
-| `generator` | Required. `json`, `yaml`, `template` or a plugin generator |
+| `generator` | Required. `json`, `yaml`, `template`, `ts` or a plugin generator |
 | `output` | Required. The output file, relative to this file's directory and inside it; directories are created |
 | `file` | The template file of the `template` generator (required there), relative to this file's directory and inside it |
 | `pretty` | `false` writes compact JSON (`json` generator; default `true`) |
@@ -504,7 +504,7 @@ Each `run` entry:
 
 `opentp generate` without a name runs every entry and writes each output; `opentp generate <name>` ignores the entries. It checks every entry before it runs any, and reports every problem it finds, each naming its entry and key; any problem stops the command with exit code `2` before anything is written:
 
-- an unknown generator (`generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template)`), target id or taxonomy field;
+- an unknown generator (`generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template, ts)`), target id or taxonomy field;
 - a `template` entry without `file` (`generate.run[1].file: the template generator needs a template file`), or a `file` that does not exist;
 - an `output` or `file` outside the directory of `opentp.cli.yaml`.
 

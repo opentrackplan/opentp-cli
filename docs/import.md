@@ -12,6 +12,7 @@ Reads one YAML file with several events, validates them against the plan, and wr
 ```bash
 opentp import task.yaml            # validate and write
 opentp import task.yaml --dry-run  # validate and show the files; write nothing
+opentp import task.yaml --force    # also replace event files that are already there
 opentp import task.yaml --json     # the result as one JSON document
 ```
 
@@ -54,7 +55,7 @@ Every document is checked the way [`validate`](/cli/validate) checks an event fi
 - a document without `event.key`, and a key that another document of the file or another file of the plan already has;
 - overlaps with the events of the plan and of the file (warnings, as in `validate`).
 
-When any document has an error, nothing is written and the exit code is `1`. Otherwise every event is written; a file that is already at that path is replaced and listed with `~`:
+When any document has an error, nothing is written and the exit code is `1`. An event file that is already at the path of an imported event is an error too, unless `--force` is given: then it is replaced and listed with `~`. Otherwise every event is written (here with `--force`, which replaced one file):
 
 ```text
   + events/catalog/apply_filters.yaml  catalog::apply_filters
@@ -76,6 +77,7 @@ Errors name the document by its number in the file and its key:
 | Option | Description |
 |--------|-------------|
 | `--dry-run` | Validate and show the files; write nothing |
+| `--force` | Replace event files that are already at the path of an imported event (without it, such a file is an error) |
 | `--json` | Print the result as one JSON document on stdout: `documents`, `events` (document, key, file, text, replaces), `errors`, `warnings`, `written` |
 | `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` |
 | `--external-rules <dir>` | Load custom checks (repeatable) |

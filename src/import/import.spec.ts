@@ -129,12 +129,40 @@ describe("planImport", () => {
     ]);
   });
 
-  it("marks events that replace a file of the plan", async () => {
+  it("replaces a file of the plan only with force, and marks it", async () => {
     const root = makePlan({ "crm/open.yaml": event("crm::open", "event_action: { value: Open }") });
     const plan = await new PlanStore(root).current();
-    const result = await planImport(plan, event("crm::open", "event_action: { value: Opened }"));
+    const source = event("crm::open", "event_action: { value: Opened }");
+    const refused = await planImport(plan, source);
+    expect(refused.events).toEqual([]);
+    expect(refused.errors).toEqual([
+      {
+        document: 1,
+        key: "crm::open",
+        path: "",
+        message: "events/crm/open.yaml already exists: run with --force to replace it",
+      },
+    ]);
+    const result = await planImport(plan, source, { force: true });
     expect(result.errors).toEqual([]);
     expect(result.events.map((imported) => imported.replaces)).toEqual([true]);
+  });
+
+  it("refuses a path that would leave the events root", async () => {
+    const root = makePlan();
+    const plan = await new PlanStore(root).current();
+    const result = await planImport(
+      plan,
+      event("x::open", "event_action: { value: Open }", "{ area: '..', event: open }"),
+    );
+    expect(result.errors).toEqual([
+      {
+        document: 1,
+        key: "x::open",
+        path: "event.taxonomy",
+        message: "The path '../open.yaml' would leave the events root",
+      },
+    ]);
   });
 
   it("needs keygen or the path fields in taxonomy to place an event", async () => {
@@ -203,6 +231,21 @@ describe("opentp import", () => {
         "✗ Nothing imported: 1 error(s) in 1 of 1 document(s)",
       ]);
       expect(fs.existsSync(path.join(root, "events/crm/shut.yaml"))).toBe(false);
+
+      fs.writeFileSync(file, event("crm::open", "event_action: { value: Opened }"));
+      out.length = 0;
+      expect(await main(["import", file, "--root", root])).toBe(EXIT_FAILURE);
+      expect(out).toEqual([
+        "  ✗ document 1 (crm::open): events/crm/open.yaml already exists: run with --force to replace it",
+        "✗ Nothing imported: 1 error(s) in 1 of 1 document(s)",
+      ]);
+      out.length = 0;
+      expect(await main(["import", file, "--root", root, "--force"])).toBe(EXIT_OK);
+      expect(out).toEqual([
+        "  ~ events/crm/open.yaml  crm::open",
+        "✓ Wrote 1 event(s): 0 new, 1 replaced",
+      ]);
+      expect(fs.readFileSync(path.join(root, "events/crm/open.yaml"), "utf8")).toContain("Opened");
     } finally {
       for (const spy of spies) spy.mockRestore();
     }

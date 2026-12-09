@@ -1,13 +1,7 @@
 /**
- * Export names of the ts generator: every segment of the event key in camelCase.
+ * Names of the ts generator: event functions (`track` + the key in camelCase), params (field names
+ * in camelCase) and the methods of the analytics object (folders and file name in camelCase).
  */
-
-/** Names the module itself exports */
-export const MODULE_NAMES: ReadonlySet<string> = new Set([
-  "binding",
-  "AppFields",
-  "createAnalytics",
-]);
 
 /** Words that cannot be a `const` name in a module (reserved words, strict mode, TS) */
 const RESERVED = new Set([
@@ -67,8 +61,9 @@ const WORD_SEPARATOR = /[^\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}]+/u;
 /**
  * `app::catalog::sort_column` -> `appCatalogSortColumn`. Words are the runs of letters, digits and
  * combining marks in the key; the first starts lowercase, the others uppercase (a word that starts
- * with a digit gets a `_` before it instead), the rest of each word is kept. A name that would not start with a letter gets a leading `_`, a reserved word or a
- * name of the module a trailing `_`. null when the key has no letter or digit.
+ * with a digit gets a `_` before it instead), the rest of each word is kept. A name that would not
+ * start with a letter gets a leading `_`, a reserved word a trailing `_`. null when the key has no
+ * letter or digit.
  */
 export function exportName(key: string): string | null {
   const words = key.split(WORD_SEPARATOR).filter((word) => word.length > 0);
@@ -83,7 +78,7 @@ export function exportName(key: string): string | null {
     })
     .join("");
   if (!/^[\p{L}\p{Nl}]/u.test(name)) return `_${name}`;
-  if (RESERVED.has(name) || MODULE_NAMES.has(name)) return `${name}_`;
+  if (RESERVED.has(name)) return `${name}_`;
   return name;
 }
 

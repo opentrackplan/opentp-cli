@@ -6,9 +6,9 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { draftTemplateProblems, isEventRelativePath, loadEventDraft } from "../core/draft";
 import { errorsOnly, warningsOnly } from "../core/validator";
 import type { PlanSnapshot } from "../mcp/plan";
-import { loadDraft } from "../mcp/tools";
 import type { ResolvedEvent, ValidationError } from "../types";
 import { isYamlMapping } from "../util";
 import { applyPattern, extractVariables, parsePattern } from "../util/pattern";
@@ -108,11 +108,36 @@ function problem(
   return { document, ...(key === undefined ? {} : { key }), path: at, message };
 }
 
+export interface ImportOptions {
+  /** Replace event files that are already at the path of an imported event */
+  force?: boolean;
+}
+
 /** Validates the documents and works out the file of each event; writes nothing */
-export async function planImport(plan: PlanSnapshot, source: string): Promise<ImportPlan> {
+export async function planImport(
+  plan: PlanSnapshot,
+  source: string,
+  options: ImportOptions = {},
+): Promise<ImportPlan> {
   const documents = splitDocuments(source);
   const errors: ImportProblem[] = [];
   const warnings: ImportProblem[] = [];
+  const templateProblems = draftTemplateProblems(plan);
+  if (templateProblems.length > 0) {
+    return {
+      documents: documents.length,
+      events: [],
+      errors: [
+        problem(
+          0,
+          undefined,
+          "spec.paths.events.template",
+          `The events template of opentp.yaml is unusable (${templateProblems.join("; ")})`,
+        ),
+      ],
+      warnings: [],
+    };
+  }
   const candidates: Array<ImportedEvent & { draft: ResolvedEvent }> = [];
   const byKey = new Map<string, number>();
   const fields = pathVariables(plan.eventsTemplate);
@@ -168,7 +193,18 @@ export async function planImport(plan: PlanSnapshot, source: string): Promise<Im
       continue;
     }
     const relativePath = applyPattern(plan.eventsTemplate, values, {});
-    const { result } = loadDraft(plan, relativePath, () => parsed);
+    if (!isEventRelativePath(relativePath)) {
+      errors.push(
+        problem(
+          document.index,
+          key,
+          "event.taxonomy",
+          `The path '${relativePath}' would leave the events root`,
+        ),
+      );
+      continue;
+    }
+    const { result } = loadEventDraft(plan, relativePath, () => parsed);
     if (result.status === "unmatched") {
       errors.push(
         problem(
@@ -200,12 +236,20 @@ export async function planImport(plan: PlanSnapshot, source: string): Promise<Im
       );
       continue;
     }
+    const replaces =
+      existing !== undefined || fs.existsSync(path.join(plan.eventsPath, relativePath));
+    if (replaces && !options.force) {
+      errors.push(
+        problem(document.index, key, "", `${file} already exists: run with --force to replace it`),
+      );
+      continue;
+    }
     candidates.push({
       document: document.index,
       key,
       file,
       text: document.text,
-      replaces: existing !== undefined || fs.existsSync(path.join(plan.eventsPath, relativePath)),
+      replaces,
       draft: result.event,
     });
   }

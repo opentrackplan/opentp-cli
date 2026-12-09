@@ -11,7 +11,7 @@ upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp 
   npm, now or later**; `package.json` is `"private": true` and the old npm package `opentp` (0.5.0) is
   obsolete. npm is only a development tool here. A Bun-only toolchain is a possible future direction,
   not decided.
-- **Version:** `package.json` `version` (**0.11.0**, released 2026-12-09 as tag `v0.11.0`).
+- **Version:** `package.json` `version` (**0.10.0**, released 2026-10-03 as tag `v0.10.0`).
   Release and installer state: see "Distribution state" under Known issues.
 - **Spec support:** **exactly `2026-09`** (`package.json` `specVersion`, read by `src/meta.ts`). A
   `2026-01` plan gets the migrate guidance (exit 2); any other `opentp:` value is a hard error.
@@ -247,8 +247,12 @@ src/
                      OverlapIndex (.pairs() streams every pair one participant at a time, .all() =
                      summarizeOverlaps(pairs), .pairsWith(draft)/.with(draft) for MCP), findOverlaps,
                      overlapResults, overlapMessage/overlapSummaryMessage, overlapIgnores
-    select.ts        generate.run filters: getEventFilterProblems, filterEvents (target from the
-                     selectors: resolveEventPayload().covered; taxonomy values)
+    select.ts        generate filters (generate.run target/events, --target/--taxonomy):
+                     getEventFilterProblems, filterEvents (target from the selectors:
+                     resolveEventPayload().covered; taxonomy values), taxonomyFilter (--taxonomy
+                     values in the taxonomy field's type)
+    draft.ts         event drafts loaded as if at a path under the events root (loadEventDraft,
+                     isEventRelativePath): MCP draft tools and `opentp import`
     fixtures.spec.ts integration over tests/data/coverage-* (exhaustive coverage-invalid lists)
     semantics.spec.ts  field rules through main(["validate", "--json"]) on small temp plans ($ref
                      examples, payload names, typed keywords, merge keys, pii/item checks, ...)
@@ -279,7 +283,11 @@ src/
                      context.ts (generatorContext: frozen cliConfig, effective resolver), effective.ts
                      (createEffectiveResolver: per target/version effective fields), export.ts
                      (buildExportData: opentp, info, catalog, targets, checks, events + effectivePayload,
-                     sorted dictionaries), json/ yaml/ template/ (index.ts + generator.spec.ts)
+                     sorted dictionaries), json/ yaml/ template/ (index.ts + generator.spec.ts),
+                     ts/ (index.ts: self-contained module per target, names.ts, generator.spec.ts:
+                     strict tsc compile and an evaluated module against a recording tracker)
+  import/            `opentp import`: index.ts (splitDocuments, planImport over a PlanSnapshot,
+                     writeImport; existing files only with --force), import.spec.ts
   migrate/           opentp migrate: index.ts (migrate(): scan, plan, edit in memory, verify, write in
                      order), command.ts (output, --json, exit codes), scan.ts, analysis.ts (catalog, types,
                      slot families, valueRequired -> policy, webhook ids), config.ts (opentp.yaml
@@ -692,7 +700,11 @@ All three plugin systems share one design:
   events: [{ key, taxonomy, lifecycle, payload, effectivePayload }], dictionaries` sorted by name; YAML
   with `aliasDuplicateObjects: false`). `template` is a mustache subset (`{{a.b}}`, `{{#each}}`,
   `{{#if}}`, `{{@index}}`) over the export data plus `tracker` and `config`. The CLI prints `stdout`
-  and writes `files[]` (relative paths against `--root`, directories created).
+  and writes `files[]` (relative paths against `--root`, directories created). `ts` writes a module
+  that imports nothing: per event `track<Key>(tracker, params)` with the payload laid out from the
+  resolved tracker binding (`snowplow` self-describing or structured, `generic` `send`; other types
+  throw), helpers emitted on demand, and `createAnalytics` nested by event file folders (not by key,
+  so it works in application repositories where keygen is not read).
 
 ## Ignore mechanism
 
@@ -1251,9 +1263,8 @@ In a local workspace they sit next to this repo (`../opentp-spec`, `../opentp-we
   `bun scripts/validate.ts` and `bun test scripts/validate.test.ts`.
 - **`opentrackplan/opentp-website`** (private): opentp.dev; syncs `docs/` from here and owns the
   `/install`, `/schemas/<version>/*` and `/schemas/cli/*` redirects.
-- **`opentrackplan/opentp-sdk`**: TypeScript runtime SDK `@opentp/sdk` (Snowplow, GA4, Amplitude,
-  Segment adapters). It runs the module of the `ts` generator (`src/generators/ts/`, built on
-  `context.effective(event)` and `context.tracker`); the contract between them is the SDK's
-  `docs/generated-code.md`. A change to the module's shape changes that contract: update both. The
-  `ts-checks` generator (`src/generators/ts/checks.ts`) writes the rules of the SDK's
-  `@opentp/sdk/validate` (`EventRules`); its shape is part of the same contract.
+- **`opentrackplan/opentp-sdk`**: TypeScript runtime SDK `@opentp/sdk`. The `ts` generator
+  (`src/generators/ts/`, built on `context.effective(event)` and `context.tracker`) does **not** use
+  it: its module imports nothing and calls the vendor tracker directly (owner decision, 2026-12-09:
+  generated code must need no package of ours at run time). Whether the SDK repository stays is an
+  owner decision.

@@ -10,34 +10,43 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-09
+### Breaking changes
+
+- `validate` reports unknown keys of an event file and of `event` (`description`, `lifecylce`) as
+  errors, with a suggestion; describe an event with a taxonomy field. Before, they were dropped
+  without a word, so a plan that passes 0.10.0 can fail.
+- `validate` reports unknown keywords of a field definition and of its `items` (`requried`, `titel`)
+  as errors, with a suggestion. `x-*` keys stay open.
 
 ### Added
 
-- **`opentp import <file>`**: one YAML file with several events (documents separated by `---`) is validated against the plan and against itself, then each event is written to its own file at the path of the events template (the path fields come from `event.taxonomy`, else from the key with `keygen`). Nothing is written when any document has an error; `--dry-run` writes nothing, `--json` prints the result. Plan repositories only.
-- `validate` reports unknown keys of an event file and of `event` (`description`, `lifecylce`), with a suggestion; describe an event with a taxonomy field.
-- `validate` reports unknown keywords of a field definition and of its `items` (`requried`, `titel`), with a suggestion; before, they were dropped without a word. `x-*` keys stay open.
-- **`ts` generator**: `opentp generate ts --target <id>` writes a TypeScript module for
-  `@opentp/sdk`: `AppFields` (the `setBy.app` fields), `binding` (the tracker binding of the target)
-  and one typed `EventDefinition` per event (export name from every key segment, enum and dict
-  unions per event, params required when the field is always present, `setBy` fields left out,
-  JSDoc from the plan). Two events with the same export name stop the generator.
-- **`ts` generator, analytics object**: the module also exports `createAnalytics(tracker)`, every
-  event as a method nested under its key segments (`analytics.catalog.sortColumn({ sortType })`),
-  with params in camelCase passed to `tracker.track` under the plan names.
+- **`ts` generator**: `opentp generate ts --target <id>` writes a self-contained TypeScript module
+  for one target that imports nothing. Every event is a typed function, `track<Key>(tracker, params)`,
+  that calls the tracker with the payload already laid out by the tracker binding of
+  `opentp.cli.yaml`: `trackSelfDescribingEvent` or `trackStructEvent` for `snowplow` (the functions of
+  `@snowplow/browser-tracker` fit as they are), `send(key, payload)` for `generic` and without a
+  `tracker` section. `ga4`, `amplitude` and `segment` stop the generator for now. Params take the
+  field names in camelCase, enum and dict values become unions per event, a param is required when
+  the field is always present, `setBy` fields are left out, and JSDoc comes from the plan.
+  `createAnalytics(tracker)` returns every event as a method nested by the folders of its event file
+  (`crm/panel-toggle.yaml` -> `analytics.crm.panelToggle(params)`).
+- **`--target <id>`** and **`--taxonomy <field>=<value>`** (repeatable) for `opentp generate <name>`:
+  only the events that cover the target and whose taxonomy matches, the same filters as `target` and
+  `events` of a `generate.run` entry. Any taxonomy field or fragment works, so a folder of the events
+  template selects its events. `generate.run` entries pass their `target` to the generator as well
+  (also through the MCP `generate` tool).
+- **`opentp import <file>`**: one YAML file with several events (documents separated by `---`) is
+  validated against the plan and against itself, then each event is written to its own file at the
+  path of the events template (the path fields come from `event.taxonomy`, else from the key with
+  `keygen`). Nothing is written when any document has an error; an event file that already exists is
+  an error unless `--force` is given. `--dry-run` writes nothing, `--json` prints the result. Plan
+  repositories only.
 - **`tracker.events.<key>.map`** in `opentp.cli.yaml`: paths for the fields of one event on every
   target, over the global and per-target maps (one field name in the plan, a different custom
-  dimension slot in some events). Keys must name events and fields of those events; the `ts`
-  generator writes these paths into the event's `fields`.
-- **`--target <id>`** for `opentp generate <name>`: only the events that cover the target; the
-  `ts` generator writes the module of that target. `generate.run` entries pass their `target` to
-  the generator as well (also through the MCP `generate` tool).
+  dimension slot in some events). Keys must name events and fields of those events.
 - **`tracker.structured: true`** (snowplow): structured events. A field that would travel in
   `event.*` is a validation error; `structured` together with `event`, or on another tracker type,
-  is one too. The binding carries `structured: true`.
-- **`ts-checks` generator**: the field rules of a target (types, enum and dict values, presence,
-  constraint keywords) for the dev-time `validator` of `@opentp/sdk/validate`, as a separate module.
-- The `ts` module's binding carries `planVersion` (`info.version` of the plan).
+  is one too.
 - **`*` in tracker map paths**: under a key with one `*`, the text it matches replaces every `*` of
   the path, so `"dimension_*": contexts.dims.*` sends `dimension_3` as `contexts.dims.3`.
 

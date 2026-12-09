@@ -5,7 +5,6 @@ import type { EventPayload, Field, OpenTPConfig, ResolvedEvent } from "../../typ
 import { createEffectiveResolver } from "../effective";
 import { getGenerator } from "../index";
 import type { GeneratorContext } from "../types";
-import { tsChecksGenerator } from "./checks";
 import { tsGenerator } from "./index";
 import { exportName, propertyKey } from "./names";
 
@@ -35,14 +34,16 @@ function plan(
   };
 }
 
+/** An event whose file is the key with `::` as folders (`auth::login` -> `auth/login.yaml`) */
 function event(
   key: string,
   payload: EventPayload,
   extra: Partial<ResolvedEvent> = {},
 ): ResolvedEvent {
+  const relativePath = `${key.replaceAll("::", "/")}.yaml`;
   return {
-    filePath: `/events/${key}.yaml`,
-    relativePath: `${key}.yaml`,
+    filePath: `/events/${relativePath}`,
+    relativePath,
     key,
     expectedKey: null,
     taxonomy: {},
@@ -76,68 +77,12 @@ async function generate(input: GeneratorContext): Promise<string> {
   return result.stdout as string;
 }
 
-/** The SDK types the module imports, as small as the contract needs */
-const SDK_TYPES = `
-export type FieldBinding = { path: readonly string[]; setBy?: "app" | "tracker" };
-export type Binding<App = Record<string, unknown>> = {
-  target: string;
-  planVersion: string;
-  type: "snowplow" | "ga4" | "amplitude" | "segment" | "generic";
-  event?: string;
-  structured?: true;
-  contexts: Record<string, string>;
-  fields: Record<string, FieldBinding>;
-  readonly __app?: App;
-};
-export type EventDefinition<Params> = {
-  key: string;
-  version?: string;
-  values: Record<string, unknown>;
-  fields?: Record<string, { path: readonly string[] }>;
-  readonly __params?: Params;
-};
-export type TrackOptions = { once?: boolean | string };
-export type ParamsOf<D> = D extends EventDefinition<infer P> ? P : never;
-export type Tracker<App> = {
-  track<P>(definition: EventDefinition<P>, params: NoInfer<P>, options?: TrackOptions): void;
-  readonly __app?: App;
-};
-export declare function track<P>(definition: EventDefinition<P>, params: NoInfer<P>): void;
-`;
-
-/** The rule types of @opentp/sdk/validate */
-const VALIDATE_TYPES = `
-type Scalar = string | number | boolean;
-type ScalarRule = {
-  readonly type?: "string" | "number" | "integer" | "boolean";
-  readonly enum?: readonly Scalar[];
-  readonly minLength?: number;
-  readonly maxLength?: number;
-  readonly pattern?: string;
-  readonly format?: string;
-  readonly minimum?: number;
-  readonly maximum?: number;
-  readonly exclusiveMinimum?: number;
-  readonly exclusiveMaximum?: number;
-  readonly multipleOf?: number;
-};
-type FieldRule = Omit<ScalarRule, "type"> & {
-  readonly type?: ScalarRule["type"] | "array";
-  readonly items?: ScalarRule;
-  readonly minItems?: number;
-  readonly maxItems?: number;
-  readonly uniqueItems?: boolean;
-  readonly value?: unknown;
-  readonly required?: true;
-};
-export type EventRules = Readonly<Record<string, { readonly fields: Readonly<Record<string, FieldRule>> }>>;
-`;
-
-/** tsc --strict on the module plus `usage` (a file that imports it); the diagnostics as text */
+/**
+ * tsc on the module plus `usage` (a file that imports it from "./events"), with the strictest
+ * options an application may use; the diagnostics as text. The module must need nothing else.
+ */
 function compile(module: string, usage = ""): string[] {
   const files = new Map<string, string>([
-    ["/sdk.d.ts", SDK_TYPES],
-    ["/validate.d.ts", VALIDATE_TYPES],
     ["/events.ts", module],
     ["/usage.ts", usage],
   ]);
@@ -149,9 +94,10 @@ function compile(module: string, usage = ""): string[] {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     exactOptionalPropertyTypes: true,
     noUncheckedIndexedAccess: true,
+    noUnusedLocals: true,
+    noImplicitReturns: true,
     skipLibCheck: false,
     types: [],
-    paths: { "@opentp/sdk": ["/sdk.d.ts"], "@opentp/sdk/validate": ["/validate.d.ts"] },
     lib: ["lib.es2022.d.ts"],
   };
   const host = ts.createCompilerHost(options);
@@ -174,6 +120,33 @@ function compile(module: string, usage = ""): string[] {
     );
 }
 
+/** The module's exports, transpiled to CommonJS and evaluated */
+function load(module: string): Record<string, any> {
+  const js = ts.transpileModule(module, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports: Record<string, unknown> = {};
+  new Function("exports", js)(exports);
+  return exports as Record<string, any>;
+}
+
+/** A tracker that records every call: [method, ...arguments] */
+function recorder(): { calls: unknown[][]; tracker: Record<string, (...args: unknown[]) => void> } {
+  const calls: unknown[][] = [];
+  const method =
+    (name: string) =>
+    (...args: unknown[]) =>
+      calls.push([name, ...args]);
+  return {
+    calls,
+    tracker: {
+      trackSelfDescribingEvent: method("trackSelfDescribingEvent"),
+      trackStructEvent: method("trackStructEvent"),
+      send: method("send"),
+    },
+  };
+}
+
 // --- Names ---------------------------------------------------------------------------------------
 
 describe("ts generator names", () => {
@@ -187,9 +160,7 @@ describe("ts generator names", () => {
     ["каталог::сортировка", "каталогСортировка"],
     ["3d::view", "_3dView"],
     ["delete", "delete_"],
-    ["binding", "binding_"],
     ["app-fields", "appFields"],
-    ["AppFields", "appFields"],
     ["a.b c/d", "aBCD"],
   ])("%s -> %s", (key, name) => {
     expect(exportName(key)).toBe(name);
@@ -208,125 +179,120 @@ describe("ts generator names", () => {
   });
 });
 
-// --- Module --------------------------------------------------------------------------------------
+// --- Snowplow self-describing --------------------------------------------------------------------
 
 describe("ts generator", () => {
   it("is registered as a built-in generator", () => {
     expect(getGenerator("ts")).toBe(tsGenerator);
   });
 
-  it("writes the module of the target: app fields, binding, events (Snowplow self-describing)", async () => {
+  describe("Snowplow self-describing events", () => {
     const config = plan(
       {
         auth_method: { type: "string", enum: ["email", "google", "github"], title: "Method" },
         dimension_1: { type: "string", title: "Org", description: "Line 1\nLine 2", example: "x" },
+        dimension_3: str,
         step: { type: "integer" },
       },
       { application_id: { type: "string", required: true }, event_name: str, user_id: str },
     );
-    const out = await generate(
-      context(
-        config,
-        [
-          event(
-            "auth::login",
-            {
-              schema: {
-                event_name: { value: "login" },
-                auth_method: { enum: ["email", "google"] },
-                dimension_1: {},
-              },
-            },
-            { taxonomy: { area: "auth", trigger: "Login */ button" } },
-          ),
-          event("onboarding::step", { schema: { step: { required: true } } }),
-        ],
+    const events = [
+      event(
+        "auth::login",
         {
-          type: "snowplow",
-          event: "iglu:com.acme/event/jsonschema/1-0-0",
-          contexts: { dims: "iglu:com.acme/dims/jsonschema/1-0-0" },
-          map: { "dimension_*": "contexts.dims", application_id: "atomic.app_id" },
-          setBy: { app: ["application_id", "user_id"] },
+          schema: {
+            event_name: { value: "login" },
+            auth_method: { enum: ["email", "google"] },
+            dimension_1: {},
+            dimension_3: {},
+          },
         },
+        { taxonomy: { area: "auth", trigger: "Login */ button" } },
       ),
-    );
-    expect(
-      out,
-    ).toBe(`// Generated by \`opentp generate ts\`. Do not edit: change the tracking plan and generate again.
+      event("onboarding::step", {
+        schema: { event_name: { value: "step" }, step: { required: true } },
+      }),
+    ];
+    const tracker = {
+      type: "snowplow",
+      event: "iglu:com.acme/event/jsonschema/1-0-0",
+      contexts: {
+        dims: "iglu:com.acme/dims/jsonschema/1-0-0",
+        "x-extra": "iglu:com.acme/extra/jsonschema/1-0-0",
+      },
+      map: {
+        dimension_1: "contexts.dims",
+        dimension_3: "contexts.x-extra.slot.3",
+        application_id: "atomic.app_id",
+      },
+      setBy: { app: ["application_id", "user_id"] },
+    };
 
-import type { Binding, EventDefinition, ParamsOf, Tracker, TrackOptions } from "@opentp/sdk";
+    it("writes a module that imports nothing: tracker type, functions, analytics object", async () => {
+      const out = await generate(context(config, events, tracker));
+      expect(out).toMatchInlineSnapshot(`
+        "// Generated by \`opentp generate ts\` from Plan 1.0.0, target web.
+        // Do not edit: change the tracking plan and generate again.
 
-/** Fields the application sets once (setBy.app in opentp.cli.yaml) */
-export type AppFields = {
-  application_id: string;
-  user_id?: string;
-};
+        export type SelfDescribingJson = { schema: string; data: Record<string, unknown> };
+        export type SelfDescribingEvent = { event: SelfDescribingJson; context?: SelfDescribingJson[] };
 
-/** Where every field travels on target web (tracker binding of opentp.cli.yaml) */
-export const binding: Binding<AppFields> = {
-  target: "web",
-  planVersion: "1.0.0",
-  type: "snowplow",
-  event: "iglu:com.acme/event/jsonschema/1-0-0",
-  contexts: {
-    dims: "iglu:com.acme/dims/jsonschema/1-0-0",
-  },
-  fields: {
-    application_id: { path: ["atomic", "app_id"], setBy: "app" },
-    auth_method: { path: ["event", "auth_method"] },
-    dimension_1: { path: ["contexts", "dims", "dimension_1"] },
-    event_name: { path: ["event", "event_name"] },
-    step: { path: ["event", "step"] },
-    user_id: { path: ["event", "user_id"], setBy: "app" },
-  },
-};
+        /**
+         * The Snowplow function this module calls. The functions of \`@snowplow/browser-tracker\` fit as
+         * they are; with the JavaScript tag, wrap it:
+         * \`{ trackSelfDescribingEvent: (event) => window.snowplow("trackSelfDescribingEvent", event) }\`
+         */
+        export interface Tracker {
+          trackSelfDescribingEvent(event: SelfDescribingEvent): void;
+        }
 
-/**
- * \`auth::login\`
- *
- * - Area: auth
- * - Trigger: Login *\\/ button
- */
-export const authLogin: EventDefinition<{
-  /** Method */
-  auth_method?: "email" | "google";
-  /**
-   * Org
-   *
-   * Line 1
-   * Line 2
-   *
-   * @example "x"
-   */
-  dimension_1?: string;
-}> = {
-  key: "auth::login",
-  values: {
-    event_name: "login",
-  },
-};
+        /** Fields the application sets once in the tracker (setBy.app in opentp.cli.yaml); no tracking function takes them */
+        export type AppFields = {
+          application_id: string;
+          user_id?: string;
+        };
 
-/** \`onboarding::step\` */
-export const onboardingStep: EventDefinition<{
-  event_name?: string;
-  step: number;
-}> = {
-  key: "onboarding::step",
-  values: {},
-};
+        const EVENT = "iglu:com.acme/event/jsonschema/1-0-0";
 
-/** Every event as a method: \`analytics.<segment>.<segment>(params, options)\` */
-export function createAnalytics(tracker: Tracker<AppFields>) {
-  return {
-    auth: {
-      /**
-       * \`auth::login\`
-       *
-       * - Area: auth
-       * - Trigger: Login *\\/ button
-       */
-      login: (
-        params: {
+        const CONTEXTS = {
+          dims: "iglu:com.acme/dims/jsonschema/1-0-0",
+          "x-extra": "iglu:com.acme/extra/jsonschema/1-0-0",
+        } as const;
+
+        /** Drops undefined values and the objects they leave empty */
+        function compact(value: Record<string, unknown>): Record<string, unknown> | undefined {
+          const out: Record<string, unknown> = {};
+          for (const [key, item] of Object.entries(value)) {
+            const kept =
+              item !== null && typeof item === "object" && !Array.isArray(item)
+                ? compact(item as Record<string, unknown>)
+                : item;
+            if (kept !== undefined) out[key] = kept;
+          }
+          return Object.keys(out).length > 0 ? out : undefined;
+        }
+
+        /** The contexts that carry a value */
+        function contexts(list: SelfDescribingJson[]): SelfDescribingJson[] | undefined {
+          const kept: SelfDescribingJson[] = [];
+          for (const { schema, data } of list) {
+            const value = compact(data);
+            if (value !== undefined) kept.push({ schema, data: value });
+          }
+          return kept.length > 0 ? kept : undefined;
+        }
+
+        function selfDescribing(
+          data: Record<string, unknown>,
+          list: SelfDescribingJson[],
+        ): SelfDescribingEvent {
+          const event: SelfDescribingEvent = { event: { schema: EVENT, data: compact(data) ?? {} } };
+          const context = contexts(list);
+          if (context !== undefined) event.context = context;
+          return event;
+        }
+
+        export type AuthLoginParams = {
           /** Method */
           authMethod?: "email" | "google";
           /**
@@ -338,144 +304,230 @@ export function createAnalytics(tracker: Tracker<AppFields>) {
            * @example "x"
            */
           dimension_1?: string;
-        } = {},
-        options?: TrackOptions,
-      ) =>
-        tracker.track(
-          authLogin,
-          { auth_method: params.authMethod, dimension_1: params.dimension_1 } as ParamsOf<typeof authLogin>,
-          options,
-        ),
-    },
-    onboarding: {
-      /** \`onboarding::step\` */
-      step: (
-        params: {
-          eventName?: string;
+          dimension_3?: string;
+        };
+
+        /**
+         * \`auth::login\`
+         *
+         * - Area: auth
+         * - Trigger: Login *\\/ button
+         */
+        export function trackAuthLogin(tracker: Tracker, params: AuthLoginParams = {}): void {
+          tracker.trackSelfDescribingEvent(selfDescribing({
+            event_name: "login",
+            auth_method: params.authMethod,
+          }, [
+            { schema: CONTEXTS.dims, data: {
+              dimension_1: params.dimension_1,
+            } },
+            { schema: CONTEXTS["x-extra"], data: {
+              slot: {
+                "3": params.dimension_3,
+              },
+            } },
+          ]));
+        }
+
+        export type OnboardingStepParams = {
           step: number;
-        },
-        options?: TrackOptions,
-      ) =>
-        tracker.track(
-          onboardingStep,
-          { event_name: params.eventName, step: params.step } as ParamsOf<typeof onboardingStep>,
-          options,
-        ),
-    },
-  };
-}
-`);
-    expect(compile(out)).toEqual([]);
-  });
+        };
 
-  it("types params per event: enums are never shared, required and optional follow presence", async () => {
-    const config = plan({ dimension_1: str, kind: { type: "string", policy: "restricted" } });
-    const out = await generate(
-      context(
-        config,
-        [
-          event("a::sort", { schema: { dimension_1: { enum: ["asc", "desc"], required: true } } }),
-          event("a::tooltip", { schema: { dimension_1: { enum: ["info", "cell"] } } }),
-          event("a::kind", { schema: { kind: { enum: ["x"] } } }),
-        ],
-        null,
-      ),
-    );
-    expect(out).toContain('dimension_1: "asc" | "desc";');
-    expect(out).toContain('dimension_1?: "info" | "cell";');
-    // A restricted policy makes the field always present
-    expect(out).toContain('kind: "x";');
-    const usage = `import { track } from "@opentp/sdk";
-import { aSort, aTooltip } from "./events";
-track(aSort, { dimension_1: "asc" });
-track(aTooltip, {});
-track(aSort, { dimension_1: "info" });
-track(aSort, {});
-track(aTooltip, { dimension_1: "cell", extra: 1 });
+        /** \`onboarding::step\` */
+        export function trackOnboardingStep(tracker: Tracker, params: OnboardingStepParams): void {
+          tracker.trackSelfDescribingEvent(selfDescribing({
+            event_name: "step",
+            step: params.step,
+          }, []));
+        }
+
+        /**
+         * Every event as a method, nested by the folders of its event file:
+         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
+         * import single \`track*\` functions to keep only those.
+         */
+        export function createAnalytics(tracker: Tracker) {
+          return {
+            auth: {
+              /**
+               * \`auth::login\`
+               *
+               * - Area: auth
+               * - Trigger: Login *\\/ button
+               */
+              login: (params?: AuthLoginParams) => trackAuthLogin(tracker, params),
+            },
+            onboarding: {
+              /** \`onboarding::step\` */
+              step: (params: OnboardingStepParams) => trackOnboardingStep(tracker, params),
+            },
+          };
+        }
+        "
+      `);
+    });
+
+    it("compiles under the strictest options, also with the tracker functions of an app", async () => {
+      const out = await generate(context(config, events, tracker));
+      const usage = `
+import { createAnalytics, trackAuthLogin, type Tracker } from "./events";
+type SelfDescribingJson = { schema: string; data: Record<string, unknown> };
+// The shape of @snowplow/browser-tracker's function
+declare function trackSelfDescribingEvent(
+  event: { event: SelfDescribingJson } & { context?: Array<SelfDescribingJson> | null; timestamp?: number | null },
+  trackers?: Array<string>,
+): void;
+const tracker: Tracker = { trackSelfDescribingEvent };
+trackAuthLogin(tracker, { authMethod: "email" });
+trackAuthLogin(tracker);
+const analytics = createAnalytics(tracker);
+analytics.auth.login({ dimension_1: "x" });
+analytics.onboarding.step({ step: 2 });
+// @ts-expect-error: not a value of this event
+analytics.auth.login({ authMethod: "github" });
+// @ts-expect-error: step is required
+analytics.onboarding.step({});
 `;
-    const errors = compile(out, usage);
-    expect(errors).toHaveLength(3);
-    expect(errors.every((error) => error.startsWith("/usage.ts"))).toBe(true);
+      expect(compile(out, usage)).toEqual([]);
+    });
+
+    it("lays out the payload: event data, contexts, nothing for undefined params", async () => {
+      const { trackAuthLogin, createAnalytics } = load(
+        await generate(context(config, events, tracker)),
+      );
+      const { calls, tracker: fake } = recorder();
+      trackAuthLogin(fake, { authMethod: "google", dimension_1: "org", dimension_3: "z" });
+      trackAuthLogin(fake);
+      createAnalytics(fake).onboarding.step({ step: 3 });
+      expect(calls).toEqual([
+        [
+          "trackSelfDescribingEvent",
+          {
+            event: {
+              schema: "iglu:com.acme/event/jsonschema/1-0-0",
+              data: { event_name: "login", auth_method: "google" },
+            },
+            context: [
+              { schema: "iglu:com.acme/dims/jsonschema/1-0-0", data: { dimension_1: "org" } },
+              {
+                schema: "iglu:com.acme/extra/jsonschema/1-0-0",
+                data: { slot: { "3": "z" } },
+              },
+            ],
+          },
+        ],
+        [
+          "trackSelfDescribingEvent",
+          {
+            event: {
+              schema: "iglu:com.acme/event/jsonschema/1-0-0",
+              data: { event_name: "login" },
+            },
+          },
+        ],
+        [
+          "trackSelfDescribingEvent",
+          {
+            event: {
+              schema: "iglu:com.acme/event/jsonschema/1-0-0",
+              data: { event_name: "step", step: 3 },
+            },
+          },
+        ],
+      ]);
+    });
+
+    it("refuses an atomic column that a call would set per event", async () => {
+      await expect(
+        generate(context(config, events, { ...tracker, setBy: { app: ["user_id"] } })),
+      ).rejects.toThrow(
+        "Event 'auth::login' on target web: field 'application_id' travels in atomic.app_id, which a tracking call cannot set per event (mark it setBy in the tracker binding of opentp.cli.yaml)",
+      );
+    });
+
+    it("refuses a Snowplow binding with neither an event schema nor structured", async () => {
+      await expect(
+        generate(context(config, [], { type: "snowplow", map: tracker.map })),
+      ).rejects.toThrow(/needs tracker\.event .* or tracker\.structured: true/);
+    });
   });
 
-  it("maps types: dict, arrays, numbers, booleans, untyped; fixed array values", async () => {
+  // --- Params --------------------------------------------------------------------------------------
+
+  it("types params per event: unions of this event's values, dicts, arrays, presence", async () => {
     const config = plan({
-      plan_tier: { type: "string", dict: "tiers" },
+      sort: { type: "string", enum: ["asc", "desc", "none"] },
+      country: { type: "string", dict: "countries" },
       tags: { type: "array", items: { type: "string", enum: ["a", "b"] } },
       ids: { type: "array", items: { type: "integer" } },
       price: { type: "number" },
       flag: { type: "boolean" },
-      raw: {},
-      fixed: { type: "array", items: { type: "string" } },
+      any_value: {},
+      page_size: { type: "integer", policy: "restricted" },
     });
     const out = await generate(
       context(
         config,
         [
-          event("shop::buy", {
+          event("list::sort", {
             schema: {
-              plan_tier: {},
+              sort: { enum: ["asc", "desc"], required: true },
+              country: {},
               tags: {},
               ids: {},
               price: {},
               flag: {},
-              raw: {},
-              fixed: { value: ["x", "y"] },
+              any_value: {},
+              page_size: { enum: [10, 20] },
             },
           }),
+          event("list::other", { schema: { sort: {} } }),
         ],
         null,
         {},
-        new Map([["tiers", ["free", "pro", 3]]]),
+        new Map([["countries", ["RU", "KZ"]]]),
       ),
     );
-    expect(out).toContain('plan_tier?: "free" | "pro" | 3;');
-    expect(out).toContain('tags?: ("a" | "b")[];');
-    expect(out).toContain("ids?: number[];");
-    expect(out).toContain("price?: number;");
-    expect(out).toContain("flag?: boolean;");
-    expect(out).toContain("raw?: string | number | boolean;");
-    expect(out).toContain('fixed: ["x","y"],');
+    expect(out).toContain(`export type ListSortParams = {
+  sort: "asc" | "desc";
+  country?: "RU" | "KZ";
+  tags?: ("a" | "b")[];
+  ids?: number[];
+  price?: number;
+  flag?: boolean;
+  anyValue?: string | number | boolean;
+  pageSize: 10 | 20;
+};`);
+    expect(out).toContain(`export type ListOtherParams = {
+  sort?: "asc" | "desc" | "none";
+};`);
+    expect(out).toContain(
+      "export function trackListSort(tracker: Tracker, params: ListSortParams): void {",
+    );
+    expect(out).toContain(
+      "export function trackListOther(tracker: Tracker, params: ListOtherParams = {}): void {",
+    );
     expect(compile(out)).toEqual([]);
   });
 
-  it("leaves setBy fields out of params and values", async () => {
-    const config = plan({ dimension_1: str }, { user_id: str, platform: str });
-    const out = await generate(
-      context(
-        config,
-        [
-          event("a::b", {
-            schema: { dimension_1: {}, user_id: { required: true }, platform: { value: "web" } },
-          }),
-        ],
-        { type: "generic", setBy: { app: ["user_id"], tracker: ["platform"] } },
-      ),
-    );
-    expect(out).toContain("export const aB: EventDefinition<{\n  dimension_1?: string;\n}>");
-    expect(out).toContain("  values: {},");
-    expect(out).toContain('platform: { path: ["platform"], setBy: "tracker" },');
-  });
-
   it("uses the current version of a versioned payload, and marks deprecated events", async () => {
-    const config = plan({ step: { type: "integer" }, label: str });
+    const config = plan({ old_field: str, new_field: str });
     const out = await generate(
       context(
         config,
         [
           event(
-            "a::step",
+            "a::versioned",
             {
-              current: "stable",
-              stable: "2.0.0",
-              "1.0.0": { schema: { step: {} } },
-              "2.0.0": { $ref: "1.0.0", schema: { label: { required: true } } },
+              current: "2",
+              "1": { schema: { old_field: { required: true } } },
+              "2": { schema: { new_field: { required: true } } },
             } as unknown as EventPayload,
             {
               lifecycle: {
                 status: "deprecated",
-                deprecatedReason: "Old flow",
-                replacedBy: "a::step_v2",
+                deprecatedReason: "Merged",
+                replacedBy: "a::other",
               },
             },
           ),
@@ -483,112 +535,49 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
         null,
       ),
     );
-    expect(out).toContain('  version: "2.0.0",');
-    expect(out).toContain("step?: number;");
-    expect(out).toContain("label: string;");
-    expect(out).toContain(" * @deprecated Old flow. Use a::step_v2\n");
+    expect(out).toContain("export type AVersionedParams = {\n  newField: string;\n};");
+    expect(out).not.toContain("oldField");
+    expect(out).toContain(" * @deprecated Merged. Use a::other\n");
     expect(compile(out)).toEqual([]);
   });
 
-  it("quotes field names that are not identifiers", async () => {
-    const config = plan(
-      JSON.parse('{"Item Name": {"type":"string"}, "__proto__": {"type":"string"}}'),
-    );
+  it("names params in camelCase and keeps the plan names in the payload", async () => {
+    const config = plan({ "Item Name": str, auth_method: str, __proto__x: str });
     const out = await generate(
       context(
         config,
-        [
-          event(
-            "a::b",
-            JSON.parse(
-              '{"schema": {"Item Name": {}, "__proto__": {"value": "p"}}}',
-            ) as EventPayload,
-          ),
-        ],
+        [event("a::b", { schema: { "Item Name": {}, auth_method: {}, __proto__x: {} } })],
         null,
       ),
     );
-    expect(out).toContain('"Item Name"?: string;');
-    expect(out).toContain('["__proto__"]: "p",');
-    expect(out).toContain('["__proto__"]: { path: ["__proto__"] },');
+    const { trackAB } = load(out);
+    const { calls, tracker } = recorder();
+    trackAB(tracker, { itemName: "x", authMethod: "y" });
+    expect(calls).toEqual([["send", "a::b", { "Item Name": "x", auth_method: "y" }]]);
     expect(compile(out)).toEqual([]);
   });
 
-  describe("tracker types", () => {
-    const config = plan(
-      { event_type: str, page: str, dimension_1: str },
-      { user_id: str, device_id: str },
+  it("refuses two fields of one event with the same param name", async () => {
+    const config = plan({ auth_method: str, authMethod: str });
+    await expect(
+      generate(
+        context(config, [event("a::b", { schema: { auth_method: {}, authMethod: {} } })], null),
+      ),
+    ).rejects.toThrow(
+      "Event 'a::b': fields 'auth_method' and 'authMethod' are both the param 'authMethod'",
     );
-    const events = [
-      event("a::view", { schema: { event_type: { value: "view" }, page: {}, dimension_1: {} } }),
-    ];
-
-    it.each([
-      [
-        "ga4",
-        { type: "ga4", map: { event_type: "name", user_id: "user_id", device_id: "client_id" } },
-        [
-          'device_id: { path: ["client_id"] },',
-          'dimension_1: { path: ["params", "dimension_1"] },',
-          'event_type: { path: ["name"] },',
-          'page: { path: ["params", "page"] },',
-          'user_id: { path: ["user_id"] },',
-        ],
-      ],
-      [
-        "amplitude",
-        {
-          type: "amplitude",
-          map: {
-            event_type: "event_type",
-            user_id: "user_id",
-            device_id: "device_id",
-            "dimension_*": "user_properties",
-          },
-        },
-        [
-          'dimension_1: { path: ["user_properties", "dimension_1"] },',
-          'event_type: { path: ["event_type"] },',
-          'page: { path: ["event_properties", "page"] },',
-        ],
-      ],
-      [
-        "segment",
-        {
-          type: "segment",
-          map: { event_type: "event", user_id: "userId", device_id: "anonymousId" },
-        },
-        [
-          'device_id: { path: ["anonymousId"] },',
-          'event_type: { path: ["event"] },',
-          'page: { path: ["properties", "page"] },',
-          'user_id: { path: ["userId"] },',
-        ],
-      ],
-      [
-        "generic",
-        { type: "generic", map: { page: "ctx.page" } },
-        ['page: { path: ["ctx", "page"] },'],
-      ],
-    ])("%s: paths of the binding", async (type, tracker, lines) => {
-      const out = await generate(context(config, events, tracker));
-      expect(out).toContain(`  type: "${type}",\n  contexts: {},`);
-      for (const line of lines) expect(out).toContain(`    ${line}`);
-      expect(out).toContain('values: {\n    event_type: "view",\n  },');
-      expect(compile(out)).toEqual([]);
-    });
-
-    it("without a tracker section: generic, every field under its own name", async () => {
-      const out = await generate(context(config, events, null));
-      expect(out).toContain('  type: "generic",');
-      expect(out).toContain('    page: { path: ["page"] },');
-      expect(out).toContain("export type AppFields = Record<string, never>;");
-      expect(compile(out)).toEqual([]);
-    });
   });
 
+  // --- Structured Snowplow events ------------------------------------------------------------------
+
   describe("structured Snowplow events", () => {
-    const config = plan({ event_category: str, event_action: str, dimension_3: str });
+    const config = plan({
+      event_category: str,
+      event_action: { type: "string", enum: ["open", "close"] },
+      event_label: { type: "integer" },
+      event_value: { type: "string" },
+      dimension_3: str,
+    });
     const structured = {
       type: "snowplow",
       structured: true,
@@ -596,11 +585,13 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
       map: {
         event_category: "atomic.se_category",
         event_action: "atomic.se_action",
-        dimension_3: "contexts.cd.3",
+        event_label: "atomic.se_label",
+        event_value: "atomic.se_value",
+        "dimension_*": "contexts.cd.*",
       },
     };
 
-    it("writes the binding with structured: true and digit context keys", async () => {
+    it("calls trackStructEvent with the se_* columns (converted) and contexts", async () => {
       const out = await generate(
         context(
           config,
@@ -609,6 +600,8 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
               schema: {
                 event_category: { value: "Catalog" },
                 event_action: { required: true },
+                event_label: {},
+                event_value: {},
                 dimension_3: {},
               },
             }),
@@ -616,10 +609,134 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
           structured,
         ),
       );
-      expect(out).toContain("  structured: true,\n");
-      expect(out).toContain('    dimension_3: { path: ["contexts", "cd", "3"] },');
-      expect(out).toContain("  event_action: string;");
+      expect(out).toMatchInlineSnapshot(`
+        "// Generated by \`opentp generate ts\` from Plan 1.0.0, target web.
+        // Do not edit: change the tracking plan and generate again.
+
+        export type SelfDescribingJson = { schema: string; data: Record<string, unknown> };
+        export type StructuredEvent = {
+          category: string;
+          action: string;
+          label?: string;
+          property?: string;
+          value?: number;
+          context?: SelfDescribingJson[];
+        };
+
+        /**
+         * The Snowplow function this module calls. The functions of \`@snowplow/browser-tracker\` fit as
+         * they are; with the JavaScript tag, wrap it:
+         * \`{ trackStructEvent: (event) => window.snowplow("trackStructEvent", event) }\`
+         */
+        export interface Tracker {
+          trackStructEvent(event: StructuredEvent): void;
+        }
+
+        const CONTEXTS = {
+          cd: "iglu:com.acme/cd/jsonschema/1-0-0",
+        } as const;
+
+        /** Drops undefined values and the objects they leave empty */
+        function compact(value: Record<string, unknown>): Record<string, unknown> | undefined {
+          const out: Record<string, unknown> = {};
+          for (const [key, item] of Object.entries(value)) {
+            const kept =
+              item !== null && typeof item === "object" && !Array.isArray(item)
+                ? compact(item as Record<string, unknown>)
+                : item;
+            if (kept !== undefined) out[key] = kept;
+          }
+          return Object.keys(out).length > 0 ? out : undefined;
+        }
+
+        /** The contexts that carry a value */
+        function contexts(list: SelfDescribingJson[]): SelfDescribingJson[] | undefined {
+          const kept: SelfDescribingJson[] = [];
+          for (const { schema, data } of list) {
+            const value = compact(data);
+            if (value !== undefined) kept.push({ schema, data: value });
+          }
+          return kept.length > 0 ? kept : undefined;
+        }
+
+        function structured(
+          fields: {
+            category: string;
+            action: string;
+            label?: string | undefined;
+            property?: string | undefined;
+            value?: number | undefined;
+          },
+          list: SelfDescribingJson[],
+        ): StructuredEvent {
+          const event: StructuredEvent = { category: fields.category, action: fields.action };
+          if (fields.label !== undefined) event.label = fields.label;
+          if (fields.property !== undefined) event.property = fields.property;
+          if (fields.value !== undefined) event.value = fields.value;
+          const context = contexts(list);
+          if (context !== undefined) event.context = context;
+          return event;
+        }
+
+        export type CatalogSortParams = {
+          eventAction: "open" | "close";
+          eventLabel?: number;
+          eventValue?: string;
+          dimension_3?: string;
+        };
+
+        /** \`catalog::sort\` */
+        export function trackCatalogSort(tracker: Tracker, params: CatalogSortParams): void {
+          tracker.trackStructEvent(structured({
+            category: "Catalog",
+            action: params.eventAction,
+            label: params.eventLabel === undefined ? undefined : String(params.eventLabel),
+            value: params.eventValue === undefined ? undefined : Number(params.eventValue),
+          }, [
+            { schema: CONTEXTS.cd, data: {
+              "3": params.dimension_3,
+            } },
+          ]));
+        }
+
+        /**
+         * Every event as a method, nested by the folders of its event file:
+         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
+         * import single \`track*\` functions to keep only those.
+         */
+        export function createAnalytics(tracker: Tracker) {
+          return {
+            catalog: {
+              /** \`catalog::sort\` */
+              sort: (params: CatalogSortParams) => trackCatalogSort(tracker, params),
+            },
+          };
+        }
+        "
+      `);
       expect(compile(out)).toEqual([]);
+      const { trackCatalogSort } = load(out);
+      const { calls, tracker } = recorder();
+      trackCatalogSort(tracker, {
+        eventAction: "open",
+        eventLabel: 7,
+        eventValue: "2.5",
+        dimension_3: "d",
+      });
+      trackCatalogSort(tracker, { eventAction: "close" });
+      expect(calls).toEqual([
+        [
+          "trackStructEvent",
+          {
+            category: "Catalog",
+            action: "open",
+            label: "7",
+            value: 2.5,
+            context: [{ schema: "iglu:com.acme/cd/jsonschema/1-0-0", data: { "3": "d" } }],
+          },
+        ],
+        ["trackStructEvent", { category: "Catalog", action: "close" }],
+      ]);
     });
 
     it("refuses an event that may not send category or action", async () => {
@@ -635,13 +752,124 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
         "Event 'catalog::sort' on target web: a structured Snowplow event (tracker.structured) needs a field always sent to atomic.se_action",
       );
     });
+  });
 
-    it("refuses a Snowplow binding with neither an event schema nor structured", async () => {
-      await expect(
-        generate(context(config, [], { type: "snowplow", map: structured.map })),
-      ).rejects.toThrow(/needs tracker\.event .* or tracker\.structured: true/);
+  // --- Generic -------------------------------------------------------------------------------------
+
+  describe("generic", () => {
+    const config = plan({ page: str, step: { type: "integer" } }, { user_id: str, platform: str });
+    const events = [event("a::view", { schema: { page: { value: "home" }, step: {} } })];
+
+    it("without a tracker section: send(key, payload) with every field under its own name", async () => {
+      const out = await generate(context(config, events, null));
+      expect(out).toMatchInlineSnapshot(`
+        "// Generated by \`opentp generate ts\` from Plan 1.0.0, target web.
+        // Do not edit: change the tracking plan and generate again.
+
+        /** Sends one event: its key and its payload, laid out by the tracker binding of opentp.cli.yaml */
+        export interface Tracker {
+          send(key: string, payload: Record<string, unknown>): void;
+        }
+
+        /** Drops undefined values and the objects they leave empty */
+        function compact(value: Record<string, unknown>): Record<string, unknown> | undefined {
+          const out: Record<string, unknown> = {};
+          for (const [key, item] of Object.entries(value)) {
+            const kept =
+              item !== null && typeof item === "object" && !Array.isArray(item)
+                ? compact(item as Record<string, unknown>)
+                : item;
+            if (kept !== undefined) out[key] = kept;
+          }
+          return Object.keys(out).length > 0 ? out : undefined;
+        }
+
+        export type AViewParams = {
+          userId?: string;
+          platform?: string;
+          step?: number;
+        };
+
+        /** \`a::view\` */
+        export function trackAView(tracker: Tracker, params: AViewParams = {}): void {
+          tracker.send("a::view", compact({
+            user_id: params.userId,
+            platform: params.platform,
+            page: "home",
+            step: params.step,
+          }) ?? {});
+        }
+
+        /**
+         * Every event as a method, nested by the folders of its event file:
+         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
+         * import single \`track*\` functions to keep only those.
+         */
+        export function createAnalytics(tracker: Tracker) {
+          return {
+            a: {
+              /** \`a::view\` */
+              view: (params?: AViewParams) => trackAView(tracker, params),
+            },
+          };
+        }
+        "
+      `);
+      expect(compile(out)).toEqual([]);
+      const { calls, tracker } = recorder();
+      load(out).trackAView(tracker, { step: 2, userId: "u" });
+      expect(calls).toEqual([["send", "a::view", { page: "home", step: 2, user_id: "u" }]]);
+    });
+
+    it("nests the payload by the paths of a generic binding and leaves setBy fields out", async () => {
+      const out = await generate(
+        context(config, events, {
+          type: "generic",
+          map: { page: "ctx.page", step: "ctx.flow.step" },
+          setBy: { app: ["user_id"], tracker: ["platform"] },
+        }),
+      );
+      expect(out).toContain("export type AppFields = {\n  user_id?: string;\n};");
+      expect(out).not.toContain("userId");
+      expect(compile(out)).toEqual([]);
+      const { calls, tracker } = recorder();
+      load(out).trackAView(tracker, { step: 1 });
+      load(out).trackAView(tracker);
+      expect(calls).toEqual([
+        ["send", "a::view", { ctx: { page: "home", flow: { step: 1 } } }],
+        ["send", "a::view", { ctx: { page: "home" } }],
+      ]);
+    });
+
+    it("places the fields of one event by tracker.events", async () => {
+      const out = await generate(
+        context(
+          config,
+          [event("a::view", { schema: { page: {} } }), event("a::other", { schema: { page: {} } })],
+          { type: "generic", map: { page: "p" }, events: { "a::view": { map: { page: "q" } } } },
+        ),
+      );
+      const { calls, tracker } = recorder();
+      const module = load(out);
+      module.trackAView(tracker, { page: "x" });
+      module.trackAOther(tracker, { page: "x" });
+      expect(calls).toEqual([
+        ["send", "a::view", { q: "x" }],
+        ["send", "a::other", { p: "x" }],
+      ]);
     });
   });
+
+  it.each(["ga4", "amplitude", "segment"])("refuses tracker type %s for now", async (type) => {
+    const config = plan({ page: str });
+    await expect(
+      generate(context(config, [event("a::view", { schema: { page: {} } })], { type })),
+    ).rejects.toThrow(
+      `Tracker type ${type} is not supported by the ts generator yet (supported: snowplow, generic)`,
+    );
+  });
+
+  // --- Targets -------------------------------------------------------------------------------------
 
   describe("targets", () => {
     const config = plan({ page: str }, {}, ["web", "ios"]);
@@ -661,11 +889,11 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
 
     it("writes only the events that cover the target", async () => {
       const ios = await generate(context(config, events, null, { target: "ios" }));
-      expect(ios).toContain("export const aBoth");
-      expect(ios).not.toContain("aWebOnly");
-      expect(ios).toContain('  target: "ios",');
+      expect(ios).toContain("export function trackABoth(");
+      expect(ios).not.toContain("trackAWebOnly");
+      expect(ios).toContain("target ios.");
       const web = await generate(context(config, events, null, { target: "web" }));
-      expect(web).toContain("export const aWebOnly");
+      expect(web).toContain("export function trackAWebOnly(");
     });
 
     it("writes a file with --output", async () => {
@@ -677,279 +905,79 @@ track(aTooltip, { dimension_1: "cell", extra: 1 });
     });
   });
 
-  it("places the fields of one event by tracker.events and writes the analytics object", async () => {
-    const config = plan(
-      {
-        category: str,
-        chart_name: { type: "string", title: "Chart" },
-        flag: { type: "boolean" },
-      },
-      { user_name: str },
-    );
-    const out = await generate(
-      context(
-        config,
-        [
-          event("crm::panel_toggle", {
-            schema: { category: { value: "CRM" }, chart_name: { required: true }, flag: {} },
-          }),
-          event("crm::view", { schema: { category: { value: "CRM" } } }),
-          event("events_catalog::open", { schema: { chart_name: {} } }),
-        ],
-        {
-          type: "generic",
-          map: { chart_name: "dims.chart" },
-          setBy: { app: ["user_name"] },
-          events: { "crm::panel_toggle": { map: { chart_name: "dims.3" } } },
-        },
-      ),
-    );
-    expect(out).toContain(`export const crmPanelToggle: EventDefinition<{
-  /** Chart */
-  chart_name: string;
-  flag?: boolean;
-}> = {
-  key: "crm::panel_toggle",
-  values: {
-    category: "CRM",
-  },
-  fields: {
-    chart_name: { path: ["dims", "3"] },
-  },
-};
-`);
-    expect(out).toContain(`export const crmView: EventDefinition<Record<string, never>> = {
-  key: "crm::view",
-  values: {
-    category: "CRM",
-  },
-};
-`);
-    expect(
-      out,
-    ).toContain(`/** Every event as a method: \`analytics.<segment>.<segment>(params, options)\` */
-export function createAnalytics(tracker: Tracker<AppFields>) {
-  return {
-    crm: {
-      /** \`crm::panel_toggle\` */
-      panelToggle: (
-        params: {
-          /** Chart */
-          chartName: string;
-          flag?: boolean;
-        },
-        options?: TrackOptions,
-      ) =>
-        tracker.track(
-          crmPanelToggle,
-          { chart_name: params.chartName, flag: params.flag } as ParamsOf<typeof crmPanelToggle>,
-          options,
-        ),
-      /** \`crm::view\` */
-      view: (params?: Record<string, never>, options?: TrackOptions) =>
-        tracker.track(crmView, {}, options),
-    },
-    eventsCatalog: {
-      /** \`events_catalog::open\` */
-      open: (
-        params: {
-          /** Chart */
-          chartName?: string;
-        } = {},
-        options?: TrackOptions,
-      ) =>
-        tracker.track(
-          eventsCatalogOpen,
-          { chart_name: params.chartName } as ParamsOf<typeof eventsCatalogOpen>,
-          options,
-        ),
-    },
-  };
-}
-`);
-    expect(
-      compile(
-        out,
-        `import { createAnalytics } from "./events";
-import type { Tracker } from "@opentp/sdk";
-import type { AppFields } from "./events";
-declare const tracker: Tracker<AppFields>;
-const analytics = createAnalytics(tracker);
-analytics.crm.panelToggle({ chartName: "x", flag: true });
-analytics.crm.panelToggle({ chartName: "x" }, { once: true });
-analytics.crm.view();
-analytics.eventsCatalog.open();
-analytics.eventsCatalog.open({}, { once: "mount" });
-// @ts-expect-error chartName is required
-analytics.crm.panelToggle({});
-// @ts-expect-error params take camelCase names
-analytics.crm.panelToggle({ chart_name: "x" });
-`,
-      ),
-    ).toEqual([]);
+  // --- Analytics object ----------------------------------------------------------------------------
 
-    const js = ts.transpileModule(out, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-    const exported: Record<string, unknown> = {};
-    new Function("exports", "require", js)(exported, () => ({}));
-    const calls: unknown[] = [];
-    const analytics = (exported.createAnalytics as (t: unknown) => any)({
-      track: (...args: unknown[]) => calls.push(args),
-    });
-    analytics.crm.panelToggle({ chartName: "x" }, { once: true });
-    analytics.crm.view();
-    analytics.eventsCatalog.open();
-    expect(calls).toEqual([
-      [exported.crmPanelToggle, { chart_name: "x", flag: undefined }, { once: true }],
-      [exported.crmView, {}, undefined],
-      [exported.eventsCatalogOpen, { chart_name: undefined }, undefined],
-    ]);
-  });
-
-  it("refuses names of the analytics object that collide", async () => {
-    const config = plan({ chart_name: str, chartName: str });
-    await expect(
-      generate(
-        context(config, [event("crm::view", { schema: { chart_name: {}, chartName: {} } })], null),
-      ),
-    ).rejects.toThrow(
-      "Event 'crm::view': fields 'chart_name' and 'chartName' are both 'chartName' in the analytics object",
-    );
-    await expect(
-      generate(
-        context(
-          plan({ a: str }),
-          [event("crm", { schema: { a: {} } }), event("crm::view", { schema: { a: {} } })],
-          null,
-        ),
-      ),
-    ).rejects.toThrow(
-      "Events 'crm' and 'crm::view': 'crm' is both a method and a group of the analytics object",
-    );
-  });
-
-  it("refuses two events with the same export name, naming both keys", async () => {
+  describe("analytics object", () => {
     const config = plan({ page: str });
-    await expect(
-      generate(
+
+    it("nests methods by the folders of the event files, whatever the key looks like", async () => {
+      const out = await generate(
         context(
           config,
-          [event("a::b_c", { schema: { page: {} } }), event("a::b::c", { schema: { page: {} } })],
+          [
+            event(
+              "Open CRM",
+              { schema: { page: {} } },
+              { relativePath: "web/crm/open-panel.yaml" },
+            ),
+            event("crm.close", { schema: {} }, { relativePath: "web/crm/close.yml" }),
+            event("home", { schema: {} }, { relativePath: "home.yaml" }),
+          ],
           null,
         ),
-      ),
-    ).rejects.toThrow("Events 'a::b_c' and 'a::b::c' both export 'aBC'");
-  });
-});
-
-describe("ts-checks generator", () => {
-  async function checks(input: GeneratorContext): Promise<string> {
-    return (await tsChecksGenerator.generate(input)).stdout as string;
-  }
-
-  it("is registered as a built-in generator", () => {
-    expect(getGenerator("ts-checks")).toBe(tsChecksGenerator);
-  });
-
-  it("writes the rules of every field per event key, with dict values and constraints", async () => {
-    const config = plan(
-      {
-        plan_tier: { type: "string", dict: "tiers" },
-        name: { type: "string", minLength: 1, maxLength: 5, pattern: "^[a-z]+$", format: "email" },
-        count: { type: "integer", minimum: 0, exclusiveMaximum: 10, multipleOf: 2 },
-        tags: {
-          type: "array",
-          items: { type: "string", enum: ["a", "b"], maxLength: 3 },
-          minItems: 1,
-          maxItems: 2,
-          uniqueItems: true,
-        },
-        "a b": { type: "boolean" },
-        raw: {},
+      );
+      expect(out).toContain(`export function createAnalytics(tracker: Tracker) {
+  return {
+    web: {
+      crm: {
+        /** \`Open CRM\` */
+        openPanel: (params?: OpenCRMParams) => trackOpenCRM(tracker, params),
+        /** \`crm.close\` */
+        close: () => trackCrmClose(tracker),
       },
-      { app_id: str, platform: str },
-    );
-    const out = await checks(
-      context(
-        config,
-        [
-          event("shop::buy", {
-            schema: {
-              plan_tier: { required: true },
-              name: {},
-              count: {},
-              tags: {},
-              "a b": {},
-              raw: { value: 3 },
-            },
-          }),
-          event("shop::view", { schema: {} }),
-        ],
-        { type: "generic", setBy: { app: ["app_id"], tracker: ["platform"] } },
-        {},
-        new Map([["tiers", ["free", "pro", "free"]]]),
-      ),
-    );
-    expect(
-      out,
-    ).toBe(`// Generated by \`opentp generate ts-checks\`. Do not edit: change the tracking plan and generate again.
-
-import type { EventRules } from "@opentp/sdk/validate";
-
-/** Field rules per event key on target web: import only in development builds */
-export const rules: EventRules = {
-  "shop::buy": {
-    fields: {
-      app_id: { type: "string" },
-      plan_tier: { type: "string", enum: ["free", "pro"], required: true },
-      name: { type: "string", minLength: 1, maxLength: 5, pattern: "^[a-z]+$", format: "email" },
-      count: { type: "integer", minimum: 0, exclusiveMaximum: 10, multipleOf: 2 },
-      tags: { type: "array", items: { type: "string", enum: ["a", "b"], maxLength: 3 }, minItems: 1, maxItems: 2, uniqueItems: true },
-      "a b": { type: "boolean" },
-      raw: { value: 3, required: true },
     },
-  },
-  "shop::view": {
-    fields: {
-      app_id: { type: "string" },
-    },
-  },
-};
-`);
-    expect(compile(out)).toEqual([]);
-  });
+    /** \`home\` */
+    home: () => trackHome(tracker),
+  };
+}`);
+      expect(
+        compile(
+          out,
+          'import { createAnalytics } from "./events";\ncreateAnalytics({ send() {} }).web.crm.close();\n',
+        ),
+      ).toEqual([]);
+    });
 
-  it("follows the target, versions and deprecation like the ts generator", async () => {
-    const config = plan({ step: { type: "integer" }, label: str }, {}, ["web", "ios"]);
-    const events = [
-      event(
-        "a::step",
-        {
-          current: "2.0.0",
-          "1.0.0": { schema: { step: {} } },
-          "2.0.0": { $ref: "1.0.0", schema: { label: { required: true } } },
-        } as unknown as EventPayload,
-        { lifecycle: { status: "deprecated" } },
-      ),
-      event("a::ios_only", { ios: { schema: { step: {} } } } as unknown as EventPayload),
-    ];
-    const web = await checks(context(config, events, null, { target: "web" }));
-    expect(web).toContain('      label: { type: "string", required: true },\n');
-    expect(web).not.toContain("a::ios_only");
-    const ios = await checks(context(config, events, null, { target: "ios", output: "c.ts" }));
-    expect(ios).toBeUndefined();
-    const file = await tsChecksGenerator.generate(
-      context(config, events, null, { target: "ios", output: "c.ts" }),
-    );
-    expect(file.files?.[0].path).toBe("c.ts");
-    expect(file.files?.[0].content).toContain('"a::ios_only"');
-    await expect(checks(context(config, events, null))).rejects.toThrow("choose one with --target");
-  });
+    it("refuses a name that is both a method and a group", async () => {
+      await expect(
+        generate(
+          context(
+            config,
+            [
+              event("a", { schema: {} }, { relativePath: "crm.yaml" }),
+              event("b", { schema: {} }, { relativePath: "crm/open.yaml" }),
+            ],
+            null,
+          ),
+        ),
+      ).rejects.toThrow(
+        "Event files 'crm.yaml' and 'crm/open.yaml': 'crm' is both a method and a group of the analytics object",
+      );
+    });
 
-  it("writes an empty rule set for a plan without events", async () => {
-    const out = await checks(context(plan({}), [], null));
-    expect(out).toContain("export const rules: EventRules = {};\n");
-    expect(compile(out)).toEqual([]);
+    it("refuses two events with the same function name, naming both keys", async () => {
+      await expect(
+        generate(
+          context(
+            config,
+            [
+              event("a::b_c", { schema: {} }),
+              event("a::bC", { schema: {} }, { relativePath: "x/y.yaml" }),
+            ],
+            null,
+          ),
+        ),
+      ).rejects.toThrow("Events 'a::b_c' and 'a::bC' are both the function 'trackABC'");
+    });
   });
 });
