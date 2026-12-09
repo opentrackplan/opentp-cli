@@ -36,7 +36,7 @@ import {
 export const CLI_SCHEMA_MODELINE =
   "# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json";
 
-/** The CLI versions a migrated plan pins: the minor line of this CLI (`>=0.10 <0.11`) */
+/** The CLI versions a migrated plan pins: the minor line of this CLI (`>=0.11 <0.12` for 0.11.x) */
 export function cliRange(version: string = VERSION): string {
   const [major, minor] = version.split(".").map((part) => Number.parseInt(part, 10));
   return major === 0 ? `>=0.${minor} <0.${minor + 1}` : `>=${major}.${minor} <${major + 1}`;

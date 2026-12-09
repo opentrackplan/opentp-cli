@@ -46,7 +46,7 @@ opentp validate             # check the result; fix what it reports
 git diff                    # review
 ```
 
-Then bump every pinned opentp to 0.10.x **in the same commit** (see [Next steps](#next-steps)) and commit.
+Then bump every pinned opentp to 0.11.x **in the same commit** (see [Next steps](#next-steps)) and commit.
 
 Running `opentp migrate` again changes nothing:
 
@@ -176,7 +176,7 @@ Key generation is a tool setting in 2026-09, and webhook checks are bound by the
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.10 <0.11"
+cli: ">=0.11 <0.12"
 
 keygen:
   template: "{area}::{event}"
@@ -250,7 +250,7 @@ Webhook checks bound in opentp.cli.yaml: webhook-1
 ✓ Migrated to 2026-09 changed=3 created=1 warnings=2 manual=0
 Next steps:
   1. Run "opentp validate" and fix what it reports (the manual items, if any).
-  2. Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to 0.10.x in the same commit.
+  2. Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to ">=0.11 <0.12" in the same commit.
 ```
 
 ### `--json`
@@ -338,7 +338,7 @@ stdout carries one JSON document and nothing else (also with `--verbose`):
     "keygenMoved": true,
     "nextSteps": [
       "Run \"opentp validate\" and fix what it reports (the manual items, if any).",
-      "Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to 0.10.x in the same commit."
+      "Bump every pinned opentp (OPENTP_VERSION, CI images, the cli range in opentp.cli.yaml) to ">=0.11 <0.12" in the same commit."
     ]
   }
 }
@@ -393,5 +393,5 @@ Also review these by hand; validate does not report them:
 ## Next steps
 
 1. Run `opentp validate` and fix what it reports.
-2. Bump every pinned opentp to 0.10.x **in the same commit** as the migrated plan: `OPENTP_VERSION` in CI and install scripts, CI and container images, and the `cli` range in `opentp.cli.yaml`. opentp 0.9.1 cannot read a 2026-09 plan, and 0.10 cannot read a 2026-01 plan. A repository that stays on 2026-01 can keep `OPENTP_VERSION=0.9.1`.
-3. Application repositories that pin this plan (`plan:` in their `opentp.cli.yaml`) must pin a plan ref that is on 2026-09 when they move to opentp 0.10.
+2. Bump every pinned opentp to 0.11.x **in the same commit** as the migrated plan: `OPENTP_VERSION` in CI and install scripts, CI and container images, and the `cli` range in `opentp.cli.yaml`. opentp 0.9.1 cannot read a 2026-09 plan, and 0.10 and later cannot read a 2026-01 plan. A repository that stays on 2026-01 can keep `OPENTP_VERSION=0.9.1`.
+3. Application repositories that pin this plan (`plan:` in their `opentp.cli.yaml`) must pin a plan ref that is on 2026-09 when they move to opentp 0.10 or later.

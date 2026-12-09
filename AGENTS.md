@@ -11,7 +11,7 @@ upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp 
   npm, now or later**; `package.json` is `"private": true` and the old npm package `opentp` (0.5.0) is
   obsolete. npm is only a development tool here. A Bun-only toolchain is a possible future direction,
   not decided.
-- **Version:** `package.json` `version` (**0.10.0**, released 2026-10-03 as tag `v0.10.0`).
+- **Version:** `package.json` `version` (**0.11.0**, released 2026-12-09 as tag `v0.11.0`).
   Release and installer state: see "Distribution state" under Known issues.
 - **Spec support:** **exactly `2026-09`** (`package.json` `specVersion`, read by `src/meta.ts`). A
   `2026-01` plan gets the migrate guidance (exit 2); any other `opentp:` value is a hard error.
@@ -804,7 +804,7 @@ User docs: `docs/migrate.md`. Contract points that the code and the fixture pin:
   that `webhookShapeProblems` (the binding's zod schema) still rejects stops the run with one error
   per problem at every source (file and path), never at the generated id in opentp.cli.yaml.
 - `opentp.cli.yaml` is created only when keygen or webhook bindings move (modeline, `opentp: 2026-09`,
-  `cli: ">=0.10 <0.11"`, LF line endings); an existing file is shape-checked first (`readCliConfig`;
+  `cli: ">=0.11 <0.12"`, LF line endings); an existing file is shape-checked first (`readCliConfig`;
   a shape error is exit 2) and merged (equal section = no-op, a different keygen = error, nothing
   written). Flow-style mappings that need an insertion stop the run (exit 1, `rewrite <path> in
   block style and run opentp migrate again`).
@@ -1013,7 +1013,7 @@ unusable until it is in both tables.
    breaking changes bumps the minor version (owner decision 2026-10-02). In `CHANGELOG.md`, rename
    `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` (drop its "Planned as" line) and add a new empty
    `## [Unreleased]` above it. If the minor version changed, update the `cli` range that `opentp
-   migrate` writes (`">=0.10 <0.11"`) and its fixture.
+   migrate` writes (`">=0.11 <0.12"`) and its fixture.
 3. The installers need no change: they install the latest GitHub Release unless `OPENTP_VERSION` pins
    one. Do not reintroduce a hard-coded version.
 4. Commit and tag `vX.Y.Z`. Only when asked (Rule 7), push `main` and the tag. The binaries print the

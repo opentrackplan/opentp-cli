@@ -10,6 +10,10 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-09
+
+Supported spec version: **`2026-09`** (unchanged). `opentp migrate` now writes `cli: ">=0.11 <0.12"`.
+
 ### Breaking changes
 
 - `validate` reports unknown keys of an event file and of `event` (`description`, `lifecylce`) as

@@ -16,7 +16,7 @@ The file is optional, and the plan stays meaningful without it: these settings a
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.10 <0.11"
+cli: ">=0.11 <0.12"
 
 keygen:
   template: "{area | slug}::{event | slug}"

@@ -159,7 +159,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.10 <0.11"
+cli: ">=0.11 <0.12"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -218,7 +218,7 @@ opentp migrate              # rewrite the files (text edits; comments and format
 opentp validate
 ```
 
-and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.10.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
+and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.11.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
 
 ## CLI Commands
 
