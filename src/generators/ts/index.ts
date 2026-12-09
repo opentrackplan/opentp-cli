@@ -1,6 +1,6 @@
 import type { TrackerFieldBinding, TrackerTargetBinding } from "../../cliconfig/tracker";
 import { getDictValues } from "../../core/dict";
-import { targetIds } from "../../core/fields";
+import { codeName, targetIds } from "../../core/fields";
 import { isAlwaysPresent } from "../../core/overlap";
 import { BaseFieldCache } from "../../core/payload";
 import type { ArrayItems, Field, ResolvedEvent, ScalarValue } from "../../types";
@@ -276,7 +276,27 @@ interface RenderedEvent {
   /** `<Name>Params`, or null without params */
   paramsType: string | null;
   params: Param[];
+  /** The function takes the application's fields (`app: AppFields`) */
+  usesApp: boolean;
   code: string;
+}
+
+/** A setBy.app field that the module places itself: its plan field and its name in AppFields */
+interface AppField {
+  field: string;
+  name: string;
+  definition: Field;
+}
+
+/** The name of a field in code: its `name` (the code-facing name), else its key, in camelCase */
+function paramName(field: string, definition: Field): string {
+  const code = codeName(field, definition);
+  return exportName(code) ?? exportName(field) ?? field;
+}
+
+/** Whether the module places a field itself: atomic columns are set once in the tracker */
+function placedByModule(binding: TrackerTargetBinding, entry: TrackerFieldBinding): boolean {
+  return !(binding.type === "snowplow" && entry.segments[0] === "atomic");
 }
 
 /** Helpers the module needs, emitted once */
@@ -306,6 +326,7 @@ function renderEvent(
   name: string,
   target: string,
   binding: TrackerTargetBinding,
+  appFields: ReadonlyMap<string, AppField>,
   context: GeneratorContext,
   needs: Needs,
 ): RenderedEvent {
@@ -325,34 +346,45 @@ function renderEvent(
   const contexts = new Map<string, Tree>();
   const struct = new Map<string, string>();
   const present = new Set<string>();
+  let usesApp = false;
 
   for (const [field, definition] of Object.entries(fields)) {
     const entry = fieldEntry(binding, placed, field);
     if (entry === undefined) throw new Error(`${where}: field '${field}' has no tracker path`);
-    if (entry.setBy) continue;
+    if (entry.setBy === "tracker") continue;
 
     const fixed = definition.value !== undefined;
-    const required = fixed || isAlwaysPresent(definition, deprecatedVersion);
+    // Snowplow structured events cannot go without a category and an action: the param of the
+    // field that carries them is required even when the plan lets the field be absent
+    const column = entry.segments[0] === "atomic" ? entry.segments[1] : undefined;
+    const structRequired =
+      binding.structured === true && (column === "se_category" || column === "se_action");
+    const required = fixed || structRequired || isAlwaysPresent(definition, deprecatedVersion);
     let expression: string;
-    if (fixed) {
+    if (entry.setBy === "app") {
+      const app = appFields.get(field);
+      if (app === undefined) continue; // set once in the tracker (an atomic column)
+      usesApp = true;
+      expression = `app.${app.name}`;
+    } else if (fixed) {
       expression = JSON.stringify(definition.value);
     } else {
-      const paramName = exportName(field) ?? field;
-      const other = names.get(paramName);
+      const name = paramName(field, definition);
+      const other = names.get(name);
       if (other !== undefined) {
         throw new Error(
-          `Event '${event.key}': fields '${other}' and '${field}' are both the param '${paramName}'`,
+          `Event '${event.key}': fields '${other}' and '${field}' are both the param '${name}'`,
         );
       }
-      names.set(paramName, field);
+      names.set(name, field);
       params.push({
         field,
-        name: paramName,
+        name,
         definition,
         required,
         type: fieldType(definition, context),
       });
-      expression = `params.${paramName}`;
+      expression = `params.${name}`;
     }
 
     const segments = entry.segments;
@@ -411,8 +443,11 @@ function renderEvent(
     lines.push(`export type ${paramsType} = {\n${members.join("\n")}\n};\n\n`);
   }
   const optional = params.every((param) => !param.required) ? " = {}" : "";
-  const signature =
-    paramsType !== null ? `tracker: Tracker, params: ${paramsType}${optional}` : "tracker: Tracker";
+  const signature = [
+    "tracker: Tracker",
+    ...(paramsType !== null ? [`params: ${paramsType}${optional}`] : []),
+    ...(usesApp ? ["app: AppFields = {}"] : []),
+  ].join(", ");
 
   const contextList = [...contexts].map(
     ([alias, tree]) =>
@@ -437,7 +472,7 @@ function renderEvent(
   lines.push(
     `${eventDoc(event, context)}export function ${fn}(${signature}): void {\n${call}\n}\n`,
   );
-  return { event, fn, paramsType, params, code: lines.join("") };
+  return { event, fn, paramsType, params, usesApp, code: lines.join("") };
 }
 
 /** An expression of the kind a structured event column takes (string or number) */
@@ -470,15 +505,19 @@ type AnalyticsNode =
   | { kind: "method"; file: string; rendered: RenderedEvent }
   | { kind: "group"; file: string; children: Map<string, AnalyticsNode> };
 
-/** The segments of an event's method: the folders of its event file, then the file name */
+/**
+ * The separators of a key: every run of characters that are not letters, digits, `_` or `-`
+ * (`::`, `.`, `/`, spaces). `_` and `-` join the words of one segment.
+ */
+const KEY_SEPARATOR = /[^\p{L}\p{N}\p{Mn}\p{Mc}_-]+/u;
+
+/** The segments of an event's method: the parts of its key between separators, in camelCase */
 function methodSegments(event: ResolvedEvent): string[] {
-  const parts = event.relativePath.replace(/\.ya?ml$/i, "").split("/");
+  const parts = event.key.split(KEY_SEPARATOR).filter((part) => part !== "");
   return parts.map((part) => {
     const name = exportName(part);
     if (name === null) {
-      throw new Error(
-        `Event '${event.key}': '${part}' in ${event.relativePath} has no letter or digit to name a method`,
-      );
+      throw new Error(`Event '${event.key}': '${part}' has no letter or digit to name a method`);
     }
     return name;
   });
@@ -488,7 +527,7 @@ function analyticsTree(rendered: readonly RenderedEvent[]): Map<string, Analytic
   const root = new Map<string, AnalyticsNode>();
   for (const item of rendered) {
     const segments = methodSegments(item.event);
-    const file = item.event.relativePath;
+    const file = item.event.key;
     let level = root;
     for (const [index, segment] of segments.entries()) {
       const node = level.get(segment);
@@ -503,7 +542,7 @@ function analyticsTree(rendered: readonly RenderedEvent[]): Map<string, Analytic
       }
       if (last || node.kind === "method") {
         throw new Error(
-          `Event files '${node.file}' and '${file}': '${segments.slice(0, index + 1).join(".")}' is both a method and a group of the analytics object`,
+          `Events '${node.file}' and '${file}': '${segments.slice(0, index + 1).join(".")}' is both a method and a group of the analytics object`,
         );
       }
       level = node.children;
@@ -523,11 +562,14 @@ function renderNodes(
       if (node.kind === "group") {
         return `${indent}${property}: {\n${renderNodes(node.children, `${indent}  `, context)}${indent}},\n`;
       }
-      const { event, fn, paramsType, params } = node.rendered;
+      const { event, fn, paramsType, params, usesApp } = node.rendered;
       const doc = eventDoc(event, context, indent);
-      if (paramsType === null) return `${doc}${indent}${property}: () => ${fn}(tracker),\n`;
+      const app = usesApp ? ", app()" : "";
+      if (paramsType === null) {
+        return `${doc}${indent}${property}: () => ${fn}(tracker${app}),\n`;
+      }
       const optional = params.every((param) => !param.required) ? "?" : "";
-      return `${doc}${indent}${property}: (params${optional}: ${paramsType}) => ${fn}(tracker, params),\n`;
+      return `${doc}${indent}${property}: (params${optional}: ${paramsType}) => ${fn}(tracker, params${app}),\n`;
     })
     .join("");
 }
@@ -562,11 +604,41 @@ ${
 
 /**
  * The Snowplow function this module calls. The functions of \`@snowplow/browser-tracker\` fit as
- * they are; with the JavaScript tag, wrap it:
- * \`{ ${binding.structured === true ? 'trackStructEvent: (event) => window.snowplow("trackStructEvent", event)' : 'trackSelfDescribingEvent: (event) => window.snowplow("trackSelfDescribingEvent", event)'} }\`
+ * they are; for the JavaScript tag, use \`jsTag(window.snowplow)\`.
  */
 export interface Tracker {
   ${method}
+}
+
+/**
+ * The Snowplow JavaScript tag (\`window.snowplow\`, \`window.sp\`) as the Tracker of this module.
+ * \`api: "v2"\` passes positional arguments, as tags before 3.0 expect.
+ */
+export function jsTag(
+  tag: (method: string, ...args: unknown[]) => void,
+  api: "v2" | "v3" = "v3",
+): Tracker {
+  return {
+${
+  binding.structured === true
+    ? `    trackStructEvent: (event) =>
+      api === "v2"
+        ? tag(
+            "trackStructEvent",
+            event.category,
+            event.action,
+            event.label ?? null,
+            event.property ?? null,
+            event.value ?? null,
+            event.context ?? [],
+          )
+        : tag("trackStructEvent", event),`
+    : `    trackSelfDescribingEvent: (event) =>
+      api === "v2"
+        ? tag("trackSelfDescribingEvent", event.event, event.context ?? [])
+        : tag("trackSelfDescribingEvent", event),`
+}
+  };
 }
 `;
 }
@@ -636,24 +708,47 @@ function contexts(list: SelfDescribingJson[]): SelfDescribingJson[] | undefined 
   return parts.join("\n");
 }
 
-function renderAppFields(
+/** The setBy.app fields the module places itself (not atomic columns), by plan field */
+function moduleAppFields(
   context: GeneratorContext,
   target: string,
   binding: TrackerTargetBinding,
-): string {
+): Map<string, AppField> {
   const lookup = (dict: string) => getDictValues(dict, context.dictionaries);
   const base = new BaseFieldCache(context.config, lookup).forTarget(target);
-  const lines: string[] = [];
-  for (const [name, entry] of Object.entries(binding.fields)) {
-    if (entry.setBy !== "app") continue;
-    const field = base.get(name)?.field ?? {};
-    const optional = isAlwaysPresent(field, false) ? "" : "?";
-    lines.push(
-      `${fieldDoc(field, "  ")}  ${propertyKey(name)}${optional}: ${fieldType(field, context)};`,
-    );
+  const fields = new Map<string, AppField>();
+  const names = new Map<string, string>();
+  for (const [field, entry] of Object.entries(binding.fields)) {
+    if (entry.setBy !== "app" || !placedByModule(binding, entry)) continue;
+    const definition = base.get(field)?.field ?? {};
+    const name = paramName(field, definition);
+    const other = names.get(name);
+    if (other !== undefined) {
+      throw new Error(`Fields '${other}' and '${field}' are both '${name}' in AppFields`);
+    }
+    names.set(name, field);
+    fields.set(field, { field, name, definition });
   }
-  if (lines.length === 0) return "";
-  return `/** Fields the application sets once in the tracker (setBy.app in opentp.cli.yaml); no tracking function takes them */\nexport type AppFields = {\n${lines.join("\n")}\n};\n`;
+  return fields;
+}
+
+function renderAppFields(
+  appFields: ReadonlyMap<string, AppField>,
+  context: GeneratorContext,
+): string {
+  if (appFields.size === 0) return "";
+  const lines = [...appFields.values()].map(
+    ({ name, definition }) =>
+      `${fieldDoc(definition, "  ")}  ${propertyKey(name)}?: ${fieldType(definition, context)};`,
+  );
+  return `/**
+ * Fields the application sets for every event (setBy.app in opentp.cli.yaml). They are not params:
+ * pass them as \`app\` of a tracking function, or once to createAnalytics as a function.
+ */
+export type AppFields = {
+${lines.join("\n")}
+};
+`;
 }
 
 function renderModule(context: GeneratorContext, target: string): string {
@@ -699,9 +794,11 @@ function renderModule(context: GeneratorContext, target: string): string {
     selfDescribing: false,
     structured: false,
   };
+  const appFields = moduleAppFields(context, target, binding);
   const rendered = events.map(({ event, effective, name }) =>
-    renderEvent(event, effective, name, target, binding, context, needs),
+    renderEvent(event, effective, name, target, binding, appFields, context, needs),
   );
+  const usesApp = rendered.some((item) => item.usesApp);
   const tree = analyticsTree(rendered);
 
   const info = context.config.info;
@@ -719,11 +816,11 @@ function renderModule(context: GeneratorContext, target: string): string {
   const parts = [
     `// Generated by \`opentp generate ts\` from ${info.title} ${String(info.version)}, target ${target}.\n// Do not edit: change the tracking plan and generate again.\n`,
     trackerInterface(binding),
-    renderAppFields(context, target, binding),
+    renderAppFields(appFields, context),
     constants.length > 0 ? `${constants.join("\n\n")}\n` : "",
     renderHelpers(needs),
     ...rendered.map(({ code }) => code),
-    `/**\n * Every event as a method, nested by the folders of its event file:\n * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;\n * import single \`track*\` functions to keep only those.\n */\nexport function createAnalytics(tracker: Tracker) {\n  return {\n${renderNodes(tree, "    ", context)}  };\n}\n`,
+    `/**\n * Every event as a method, nested by the parts of its key: \`analytics.<part>.<part>(params)\`.\n * Using it keeps every event of the module in the bundle; import single \`track*\` functions to\n * keep only those.\n */\nexport function createAnalytics(tracker: Tracker${usesApp ? ", app: () => AppFields = () => ({})" : ""}) {\n  return {\n${renderNodes(tree, "    ", context)}  };\n}\n`,
   ];
   return parts.filter((part) => part !== "").join("\n");
 }

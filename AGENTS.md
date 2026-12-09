@@ -703,8 +703,11 @@ All three plugin systems share one design:
   and writes `files[]` (relative paths against `--root`, directories created). `ts` writes a module
   that imports nothing: per event `track<Key>(tracker, params)` with the payload laid out from the
   resolved tracker binding (`snowplow` self-describing or structured, `generic` `send`; other types
-  throw), helpers emitted on demand, and `createAnalytics` nested by event file folders (not by key,
-  so it works in application repositories where keygen is not read).
+  throw), params named by `codeName` in camelCase, `setBy.app` fields outside `atomic.*` placed from
+  an `app: AppFields` argument, a `jsTag` adapter for Snowplow, helpers emitted on demand, and
+  `createAnalytics(tracker, app)` nested by the parts of the key (split at anything but letters,
+  digits, `_`, `-`; folders would carry untransliterated names, and keygen is not read in
+  application repositories).
 
 ## Ignore mechanism
 

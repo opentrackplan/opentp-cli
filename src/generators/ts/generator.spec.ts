@@ -239,17 +239,34 @@ describe("ts generator", () => {
 
         /**
          * The Snowplow function this module calls. The functions of \`@snowplow/browser-tracker\` fit as
-         * they are; with the JavaScript tag, wrap it:
-         * \`{ trackSelfDescribingEvent: (event) => window.snowplow("trackSelfDescribingEvent", event) }\`
+         * they are; for the JavaScript tag, use \`jsTag(window.snowplow)\`.
          */
         export interface Tracker {
           trackSelfDescribingEvent(event: SelfDescribingEvent): void;
         }
 
-        /** Fields the application sets once in the tracker (setBy.app in opentp.cli.yaml); no tracking function takes them */
+        /**
+         * The Snowplow JavaScript tag (\`window.snowplow\`, \`window.sp\`) as the Tracker of this module.
+         * \`api: "v2"\` passes positional arguments, as tags before 3.0 expect.
+         */
+        export function jsTag(
+          tag: (method: string, ...args: unknown[]) => void,
+          api: "v2" | "v3" = "v3",
+        ): Tracker {
+          return {
+            trackSelfDescribingEvent: (event) =>
+              api === "v2"
+                ? tag("trackSelfDescribingEvent", event.event, event.context ?? [])
+                : tag("trackSelfDescribingEvent", event),
+          };
+        }
+
+        /**
+         * Fields the application sets for every event (setBy.app in opentp.cli.yaml). They are not params:
+         * pass them as \`app\` of a tracking function, or once to createAnalytics as a function.
+         */
         export type AppFields = {
-          application_id: string;
-          user_id?: string;
+          userId?: string;
         };
 
         const EVENT = "iglu:com.acme/event/jsonschema/1-0-0";
@@ -313,9 +330,10 @@ describe("ts generator", () => {
          * - Area: auth
          * - Trigger: Login *\\/ button
          */
-        export function trackAuthLogin(tracker: Tracker, params: AuthLoginParams = {}): void {
+        export function trackAuthLogin(tracker: Tracker, params: AuthLoginParams = {}, app: AppFields = {}): void {
           tracker.trackSelfDescribingEvent(selfDescribing({
             event_name: "login",
+            user_id: app.userId,
             auth_method: params.authMethod,
           }, [
             { schema: CONTEXTS.dims, data: {
@@ -334,19 +352,20 @@ describe("ts generator", () => {
         };
 
         /** \`onboarding::step\` */
-        export function trackOnboardingStep(tracker: Tracker, params: OnboardingStepParams): void {
+        export function trackOnboardingStep(tracker: Tracker, params: OnboardingStepParams, app: AppFields = {}): void {
           tracker.trackSelfDescribingEvent(selfDescribing({
             event_name: "step",
+            user_id: app.userId,
             step: params.step,
           }, []));
         }
 
         /**
-         * Every event as a method, nested by the folders of its event file:
-         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
-         * import single \`track*\` functions to keep only those.
+         * Every event as a method, nested by the parts of its key: \`analytics.<part>.<part>(params)\`.
+         * Using it keeps every event of the module in the bundle; import single \`track*\` functions to
+         * keep only those.
          */
-        export function createAnalytics(tracker: Tracker) {
+        export function createAnalytics(tracker: Tracker, app: () => AppFields = () => ({})) {
           return {
             auth: {
               /**
@@ -355,11 +374,11 @@ describe("ts generator", () => {
                * - Area: auth
                * - Trigger: Login *\\/ button
                */
-              login: (params?: AuthLoginParams) => trackAuthLogin(tracker, params),
+              login: (params?: AuthLoginParams) => trackAuthLogin(tracker, params, app()),
             },
             onboarding: {
               /** \`onboarding::step\` */
-              step: (params: OnboardingStepParams) => trackOnboardingStep(tracker, params),
+              step: (params: OnboardingStepParams) => trackOnboardingStep(tracker, params, app()),
             },
           };
         }
@@ -557,6 +576,29 @@ analytics.onboarding.step({});
     expect(compile(out)).toEqual([]);
   });
 
+  it("names a param by the field's name (code-facing name); the payload keeps the key", async () => {
+    const config = plan({ dimension_1: str, dimension_2: str });
+    const out = await generate(
+      context(
+        config,
+        [
+          event("a::b", {
+            schema: {
+              dimension_1: { name: "orgType", title: "Org" },
+              dimension_2: { name: "Chart type" },
+            },
+          }),
+        ],
+        { type: "generic", map: { "dimension_*": "cd.*" } },
+      ),
+    );
+    expect(out).toContain("  orgType?: string;\n  chartType?: string;");
+    const { calls, tracker } = recorder();
+    load(out).trackAB(tracker, { orgType: "x", chartType: "line" });
+    expect(calls).toEqual([["send", "a::b", { cd: { "1": "x", "2": "line" } }]]);
+    expect(compile(out)).toEqual([]);
+  });
+
   it("refuses two fields of one event with the same param name", async () => {
     const config = plan({ auth_method: str, authMethod: str });
     await expect(
@@ -625,11 +667,34 @@ analytics.onboarding.step({});
 
         /**
          * The Snowplow function this module calls. The functions of \`@snowplow/browser-tracker\` fit as
-         * they are; with the JavaScript tag, wrap it:
-         * \`{ trackStructEvent: (event) => window.snowplow("trackStructEvent", event) }\`
+         * they are; for the JavaScript tag, use \`jsTag(window.snowplow)\`.
          */
         export interface Tracker {
           trackStructEvent(event: StructuredEvent): void;
+        }
+
+        /**
+         * The Snowplow JavaScript tag (\`window.snowplow\`, \`window.sp\`) as the Tracker of this module.
+         * \`api: "v2"\` passes positional arguments, as tags before 3.0 expect.
+         */
+        export function jsTag(
+          tag: (method: string, ...args: unknown[]) => void,
+          api: "v2" | "v3" = "v3",
+        ): Tracker {
+          return {
+            trackStructEvent: (event) =>
+              api === "v2"
+                ? tag(
+                    "trackStructEvent",
+                    event.category,
+                    event.action,
+                    event.label ?? null,
+                    event.property ?? null,
+                    event.value ?? null,
+                    event.context ?? [],
+                  )
+                : tag("trackStructEvent", event),
+          };
         }
 
         const CONTEXTS = {
@@ -700,9 +765,9 @@ analytics.onboarding.step({});
         }
 
         /**
-         * Every event as a method, nested by the folders of its event file:
-         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
-         * import single \`track*\` functions to keep only those.
+         * Every event as a method, nested by the parts of its key: \`analytics.<part>.<part>(params)\`.
+         * Using it keeps every event of the module in the bundle; import single \`track*\` functions to
+         * keep only those.
          */
         export function createAnalytics(tracker: Tracker) {
           return {
@@ -737,6 +802,64 @@ analytics.onboarding.step({});
         ],
         ["trackStructEvent", { category: "Catalog", action: "close" }],
       ]);
+    });
+
+    it("makes the param of category or action required when the plan lets the field be absent", async () => {
+      const out = await generate(
+        context(
+          config,
+          [
+            event("catalog::open", {
+              schema: { event_category: { value: "Catalog" }, event_action: {} },
+            }),
+          ],
+          structured,
+        ),
+      );
+      expect(out).toContain(
+        'export type CatalogOpenParams = {\n  eventAction: "open" | "close";\n};',
+      );
+      expect(compile(out)).toEqual([]);
+    });
+
+    it("jsTag: the JavaScript tag, positional (v2) or with one object (v3)", async () => {
+      const out = await generate(
+        context(
+          config,
+          [
+            event("catalog::open", {
+              schema: {
+                event_category: { value: "Catalog" },
+                event_action: { value: "open" },
+                dimension_3: {},
+              },
+            }),
+          ],
+          structured,
+        ),
+      );
+      const { trackCatalogOpen, jsTag } = load(out);
+      const calls: unknown[][] = [];
+      const tag = (...args: unknown[]) => calls.push(args);
+      trackCatalogOpen(jsTag(tag, "v2"), { dimension_3: "d" });
+      trackCatalogOpen(jsTag(tag));
+      expect(calls).toEqual([
+        [
+          "trackStructEvent",
+          "Catalog",
+          "open",
+          null,
+          null,
+          null,
+          [{ schema: "iglu:com.acme/cd/jsonschema/1-0-0", data: { "3": "d" } }],
+        ],
+        ["trackStructEvent", { category: "Catalog", action: "open" }],
+      ]);
+      const usage = `import { createAnalytics, jsTag } from "./events";
+declare const window: { sp: (...args: any[]) => void };
+createAnalytics(jsTag(window.sp, "v2")).catalog.open();
+`;
+      expect(compile(out, usage)).toEqual([]);
     });
 
     it("refuses an event that may not send category or action", async () => {
@@ -801,9 +924,9 @@ analytics.onboarding.step({});
         }
 
         /**
-         * Every event as a method, nested by the folders of its event file:
-         * \`analytics.<folder>.<file>(params)\`. Using it keeps every event of the module in the bundle;
-         * import single \`track*\` functions to keep only those.
+         * Every event as a method, nested by the parts of its key: \`analytics.<part>.<part>(params)\`.
+         * Using it keeps every event of the module in the bundle; import single \`track*\` functions to
+         * keep only those.
          */
         export function createAnalytics(tracker: Tracker) {
           return {
@@ -821,23 +944,29 @@ analytics.onboarding.step({});
       expect(calls).toEqual([["send", "a::view", { page: "home", step: 2, user_id: "u" }]]);
     });
 
-    it("nests the payload by the paths of a generic binding and leaves setBy fields out", async () => {
+    it("nests the payload by the paths of a generic binding; setBy.app fields come from app", async () => {
       const out = await generate(
         context(config, events, {
           type: "generic",
-          map: { page: "ctx.page", step: "ctx.flow.step" },
+          map: { page: "ctx.page", step: "ctx.flow.step", user_id: "who" },
           setBy: { app: ["user_id"], tracker: ["platform"] },
         }),
       );
-      expect(out).toContain("export type AppFields = {\n  user_id?: string;\n};");
-      expect(out).not.toContain("userId");
+      expect(out).toContain("export type AppFields = {\n  userId?: string;\n};");
+      expect(out).toContain(
+        "export function trackAView(tracker: Tracker, params: AViewParams = {}, app: AppFields = {}): void {",
+      );
+      expect(out).not.toContain("platform");
       expect(compile(out)).toEqual([]);
       const { calls, tracker } = recorder();
-      load(out).trackAView(tracker, { step: 1 });
-      load(out).trackAView(tracker);
+      const module = load(out);
+      module.trackAView(tracker, { step: 1 }, { userId: "u" });
+      module.trackAView(tracker);
+      module.createAnalytics(tracker, () => ({ userId: "v" })).a.view();
       expect(calls).toEqual([
-        ["send", "a::view", { ctx: { page: "home", flow: { step: 1 } } }],
+        ["send", "a::view", { who: "u", ctx: { page: "home", flow: { step: 1 } } }],
         ["send", "a::view", { ctx: { page: "home" } }],
+        ["send", "a::view", { who: "v", ctx: { page: "home" } }],
       ]);
     });
 
@@ -910,17 +1039,17 @@ analytics.onboarding.step({});
   describe("analytics object", () => {
     const config = plan({ page: str });
 
-    it("nests methods by the folders of the event files, whatever the key looks like", async () => {
+    it("nests methods by the parts of the key, whatever the separator", async () => {
       const out = await generate(
         context(
           config,
           [
             event(
-              "Open CRM",
+              "alfa_metrika::grafiki::open-panel",
               { schema: { page: {} } },
-              { relativePath: "web/crm/open-panel.yaml" },
+              { relativePath: "Альфа/Графики/Открыть.yaml" },
             ),
-            event("crm.close", { schema: {} }, { relativePath: "web/crm/close.yml" }),
+            event("alfa_metrika.grafiki.close", { schema: {} }, { relativePath: "x/close.yaml" }),
             event("home", { schema: {} }, { relativePath: "home.yaml" }),
           ],
           null,
@@ -928,12 +1057,12 @@ analytics.onboarding.step({});
       );
       expect(out).toContain(`export function createAnalytics(tracker: Tracker) {
   return {
-    web: {
-      crm: {
-        /** \`Open CRM\` */
-        openPanel: (params?: OpenCRMParams) => trackOpenCRM(tracker, params),
-        /** \`crm.close\` */
-        close: () => trackCrmClose(tracker),
+    alfaMetrika: {
+      grafiki: {
+        /** \`alfa_metrika::grafiki::open-panel\` */
+        openPanel: (params?: AlfaMetrikaGrafikiOpenPanelParams) => trackAlfaMetrikaGrafikiOpenPanel(tracker, params),
+        /** \`alfa_metrika.grafiki.close\` */
+        close: () => trackAlfaMetrikaGrafikiClose(tracker),
       },
     },
     /** \`home\` */
@@ -943,7 +1072,7 @@ analytics.onboarding.step({});
       expect(
         compile(
           out,
-          'import { createAnalytics } from "./events";\ncreateAnalytics({ send() {} }).web.crm.close();\n',
+          'import { createAnalytics } from "./events";\ncreateAnalytics({ send() {} }).alfaMetrika.grafiki.close();\n',
         ),
       ).toEqual([]);
     });
@@ -951,17 +1080,10 @@ analytics.onboarding.step({});
     it("refuses a name that is both a method and a group", async () => {
       await expect(
         generate(
-          context(
-            config,
-            [
-              event("a", { schema: {} }, { relativePath: "crm.yaml" }),
-              event("b", { schema: {} }, { relativePath: "crm/open.yaml" }),
-            ],
-            null,
-          ),
+          context(config, [event("crm", { schema: {} }), event("crm::open", { schema: {} })], null),
         ),
       ).rejects.toThrow(
-        "Event files 'crm.yaml' and 'crm/open.yaml': 'crm' is both a method and a group of the analytics object",
+        "Events 'crm' and 'crm::open': 'crm' is both a method and a group of the analytics object",
       );
     });
 

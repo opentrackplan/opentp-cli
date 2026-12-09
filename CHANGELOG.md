@@ -26,10 +26,13 @@ Releases up to 0.7.4 are described only in their
   `opentp.cli.yaml`: `trackSelfDescribingEvent` or `trackStructEvent` for `snowplow` (the functions of
   `@snowplow/browser-tracker` fit as they are), `send(key, payload)` for `generic` and without a
   `tracker` section. `ga4`, `amplitude` and `segment` stop the generator for now. Params take the
-  field names in camelCase, enum and dict values become unions per event, a param is required when
-  the field is always present, `setBy` fields are left out, and JSDoc comes from the plan.
-  `createAnalytics(tracker)` returns every event as a method nested by the folders of its event file
-  (`crm/panel-toggle.yaml` -> `analytics.crm.panelToggle(params)`).
+  code-facing names of the fields (`name`, else the key) in camelCase, enum and dict values become
+  unions per event, a param is required when the field is always present (and always for
+  `se_category` and `se_action` of structured events), and JSDoc comes from the plan. `setBy.app`
+  fields outside `atomic.*` are placed by the module from an `app` argument (`AppFields`);
+  `jsTag(tag, "v2" | "v3")` adapts the Snowplow JavaScript tag. `createAnalytics(tracker, app)`
+  returns every event as a method nested by the parts of its key
+  (`alfa_metrika::grafiki::open-panel` -> `analytics.alfaMetrika.grafiki.openPanel(params)`).
 - **`--target <id>`** and **`--taxonomy <field>=<value>`** (repeatable) for `opentp generate <name>`:
   only the events that cover the target and whose taxonomy matches, the same filters as `target` and
   `events` of a `generate.run` entry. Any taxonomy field or fragment works, so a folder of the events
