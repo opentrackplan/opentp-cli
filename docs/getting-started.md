@@ -20,23 +20,23 @@ curl -fsSL https://opentp.dev/install | bash
 **Windows (PowerShell):**
 
 ```powershell
-irm opentp.dev/install.ps1 | iex
+irm https://opentp.dev/install.ps1 | iex
 ```
 
 The installers download the latest GitHub release into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release. Releases up to 0.7.4 have no `SHA256SUMS` and are installed with a warning; for any later release a missing `SHA256SUMS` or a checksum mismatch aborts the install. Two optional environment variables change what is installed. Set them on the shell that runs the installer, not on `curl`:
 
-- `OPENTP_VERSION` pins a release, e.g. `0.7.4`.
+- `OPENTP_VERSION` pins a release, e.g. `0.11.0` (`0.9.1` is the last release for `2026-01` plans).
 - `OPENTP_DOWNLOAD_BASE` points at an internal mirror of the release assets (its `.../releases/download` URL). A pinned version is downloaded from `$OPENTP_DOWNLOAD_BASE/v<version>/`; the latest release is resolved only when the base ends with `/releases/download` and redirects `latest/download/<asset>` to `<tag>/<asset>` (GitHub and GitHub Enterprise), so set `OPENTP_VERSION` for any other mirror layout.
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.7.4 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.11.0 bash
 
 curl -fsSL https://opentp.dev/install | \
   OPENTP_DOWNLOAD_BASE="https://github.mycompany.com/<org>/opentp-cli/releases/download" bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.7.4"; irm opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.11.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -65,7 +65,7 @@ node dist/index.cjs --version
 
 ## Quick Start
 
-opentp 0.10 reads OpenTrackPlan `2026-09` plans. If you have a `2026-01` plan, upgrade it with [`opentp migrate`](/cli/migrate) first.
+opentp 0.10 and later read OpenTrackPlan `2026-09` plans. If you have a `2026-01` plan, upgrade it with [`opentp migrate`](/cli/migrate) first.
 
 ### 1. Create `opentp.yaml`
 
@@ -229,15 +229,15 @@ opentp: 2026-09
 
 Available schemas:
 
-- `https://opentp.dev/schemas/2026-09/opentp.schema.json` — the plan (`opentp.yaml`)
-- `https://opentp.dev/schemas/2026-09/event.schema.json` — events
-- `https://opentp.dev/schemas/2026-09/dict.schema.json` — dictionaries
-- `https://opentp.dev/schemas/cli/opentp.cli.schema.json` — CLI settings (`opentp.cli.yaml`)
+- `https://opentp.dev/schemas/2026-09/opentp.schema.json`: the plan (`opentp.yaml`)
+- `https://opentp.dev/schemas/2026-09/event.schema.json`: events
+- `https://opentp.dev/schemas/2026-09/dict.schema.json`: dictionaries
+- `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`)
 
 ## Next Steps
 
-- [CLI Reference](/cli) — learn all available commands
-- [opentp.cli.yaml](/cli/config) — CLI settings: keygen, checks, plugins, generator runs
-- [Configuration](/schema/opentp-yaml) — detailed configuration options
-- [Transforms](/transforms) — string transformation pipelines
-- [Checks](/rules) — portable constraints and checks
+- [CLI Reference](/cli): learn all available commands
+- [opentp.cli.yaml](/cli/config): CLI settings (keygen, checks, plugins, generator runs)
+- [Configuration](/schema/opentp-yaml): detailed configuration options
+- [Transforms](/transforms): string transformation pipelines
+- [Checks](/rules): portable constraints and checks

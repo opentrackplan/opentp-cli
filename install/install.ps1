@@ -22,8 +22,8 @@
 # missing SHA256SUMS, a missing entry or a checksum mismatch aborts the install.
 #
 # Examples:
-#   irm opentp.dev/install.ps1 | iex
-#   $env:OPENTP_VERSION = "0.7.4"; irm opentp.dev/install.ps1 | iex
+#   irm https://opentp.dev/install.ps1 | iex
+#   $env:OPENTP_VERSION = "0.11.0"; irm https://opentp.dev/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
 

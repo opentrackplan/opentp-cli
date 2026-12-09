@@ -10,7 +10,7 @@ sidebar:
 
 The `opentp` command-line interface validates, fixes, exports and migrates your tracking plan, and serves it to AI agents.
 
-opentp 0.10 reads OpenTrackPlan **2026-09** plans, and only those. A plan on `2026-01` stops every command with exit code `2` and a pointer to [`opentp migrate`](/cli/migrate), which upgrades it; a repository that has to stay on `2026-01` can keep opentp 0.9.1 (`OPENTP_VERSION=0.9.1`).
+opentp 0.10 and later read OpenTrackPlan **2026-09** plans, and only those. A plan on `2026-01` stops every command with exit code `2` and a pointer to [`opentp migrate`](/cli/migrate), which upgrades it; a repository that has to stay on `2026-01` can keep opentp 0.9.1 (`OPENTP_VERSION=0.9.1`).
 
 ## Files
 

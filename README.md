@@ -52,17 +52,17 @@ curl -fsSL https://opentp.dev/install | bash
 
 **Windows (PowerShell):**
 ```powershell
-irm opentp.dev/install.ps1 | iex
+irm https://opentp.dev/install.ps1 | iex
 ```
 
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.7.4 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.11.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.7.4"; irm opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.11.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -210,7 +210,7 @@ Validation fails closed (exit code `1`): event or dictionary files that cannot b
 
 ### Upgrading a 2026-01 plan
 
-opentp 0.10 reads only OpenTrackPlan `2026-09`. In a plan repository on `2026-01`, run:
+opentp 0.10 and later read only OpenTrackPlan `2026-09`. In a plan repository on `2026-01`, run:
 
 ```bash
 opentp migrate --dry-run    # see what would change
@@ -482,10 +482,10 @@ event:
 ```
 
 Available schemas:
-- `https://opentp.dev/schemas/2026-09/opentp.schema.json` — the plan (`opentp.yaml`)
-- `https://opentp.dev/schemas/2026-09/event.schema.json` — events
-- `https://opentp.dev/schemas/2026-09/dict.schema.json` — dictionaries
-- `https://opentp.dev/schemas/cli/opentp.cli.schema.json` — CLI settings (`opentp.cli.yaml`; this repository's `schemas/opentp.cli.schema.json`)
+- `https://opentp.dev/schemas/2026-09/opentp.schema.json`: the plan (`opentp.yaml`)
+- `https://opentp.dev/schemas/2026-09/event.schema.json`: events
+- `https://opentp.dev/schemas/2026-09/dict.schema.json`: dictionaries
+- `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`; this repository's `schemas/opentp.cli.schema.json`)
 
 ## Enterprise Installation
 
@@ -498,7 +498,7 @@ curl -fsSL https://opentp.dev/install | \
 
 ```powershell
 $env:OPENTP_DOWNLOAD_BASE = "https://github.mycompany.com/<org>/opentp-cli/releases/download"
-irm opentp.dev/install.ps1 | iex
+irm https://opentp.dev/install.ps1 | iex
 ```
 
 How the download URL is built:
