@@ -47,7 +47,9 @@ After a successful import, the plan has three events, including the original log
 
 The file path comes from the events template (`spec.paths.events.template`). Its fields are taken from `event.taxonomy` of the document; the ones it does not have are read from `event.key` with the `keygen` template of [`opentp.cli.yaml`](/cli/config#keygen). With the template `{area}/{event}.yaml` and keygen `{area}::{event}`, the key `crm::open` goes to `events/crm/open.yaml`.
 
-An event whose path fields cannot be found is an error. A key that keygen does not give back from the taxonomy is reported by validation as a key mismatch.
+If key generation changes case, replaces spaces, transliterates or truncates text, the key can lose information. Include the original path values in `event.taxonomy` when assembling the batch. For example, suppose the plan uses `{area}/{event}.yaml` and a transform turns `Product Catalog` into `product_catalog`. With `key: product_catalog::filters`, set `area: Product Catalog` in the taxonomy to import into `events/Product Catalog/filters.yaml`. Without that field the CLI tries `product_catalog`, which can fail a dictionary check or select a different directory.
+
+Use `--dry-run` to check the destination. A path field missing from both sources is an error. The key must still match the one generated from the taxonomy. [`fix`](/cli/fix) recomputes keys for existing event files. It cannot recover original folder names from a transformed key.
 
 ## Validation
 

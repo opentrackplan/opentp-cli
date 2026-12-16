@@ -258,14 +258,27 @@ pub fn propose(
     if !drafts.is_empty() {
         issues.extend(draft::validate(plan, &drafts, fail_on, None).0)
     }
-    let selected: HashMap<_, _> = drafts.iter().map(|ev| &ev.path).zip(&out.events).collect();
-    for issue in issues {
+    let selected: HashMap<_, _> = drafts
+        .iter()
+        .zip(&out.events)
+        .map(|(draft, event)| (&draft.path, (draft, event)))
+        .collect();
+    for mut issue in issues {
         let list = if issue.is_error() {
             &mut out.errors
         } else {
             &mut out.warnings
         };
-        if let Some(event) = selected.get(&issue.event) {
+        if let Some((draft, event)) = selected.get(&issue.event) {
+            if issue.is_error()
+                && let Some(field) = issue.path.strip_prefix("taxonomy.")
+                && fields.iter().any(|name| name == field)
+                && draft.raw()["taxonomy"].get(field).is_none()
+            {
+                issue.message.push_str(&format!(
+                    ". Import inferred this path value from event.key. Set event.taxonomy.{field} to the original value before key generation."
+                ));
+            }
             list.push(Problem::new(
                 event.document,
                 Some(&event.key),

@@ -90,6 +90,46 @@ fn writes_and_rechecks_after_preflight() {
     assert_eq!(open(&plan.root).events.len(), 2)
 }
 #[test]
+fn import_needs_original_path_values_after_key_transforms() {
+    let (dir, _) = fixture();
+    let root = dir.path();
+    fs::write(
+        root.join("opentp.yaml"),
+        CONFIG.replace("title: Area,", "title: Area, enum: ['Product Catalog'],"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("opentp.cli.yaml"),
+        "opentp: 2026-09\nkeygen:\n  template: '{area | slug}::{event}'\n  transforms:\n    slug: [lower, { replace: { from: ' ', to: '_' } }]\n",
+    )
+    .unwrap();
+    let plan = open(root);
+    let input = event("product_catalog::filters", "Filter");
+    let missing = propose(&plan, &input, true, &[]).unwrap();
+    assert_eq!(missing.errors.len(), 1, "{missing:?}");
+    let issue = &missing.errors[0];
+    assert_eq!(issue.path, "taxonomy.area");
+    assert!(issue.message.contains("not in allowed values"));
+    assert!(issue.message.contains("event.taxonomy.area"), "{issue:?}");
+    assert!(write(&plan, &missing).is_err());
+    assert!(fs::read_dir(plan.events_dir()).unwrap().next().is_none());
+
+    let bad = input.replace("taxonomy: {}", "taxonomy: { area: product_catalog }");
+    let explicit = propose(&plan, &bad, false, &[]).unwrap();
+    assert_eq!(explicit.errors.len(), 1);
+    assert!(!explicit.errors[0].message.contains("event.taxonomy.area"));
+
+    let good = input.replace("taxonomy: {}", "taxonomy: { area: Product Catalog }");
+    let ready = propose(&plan, &good, false, &[]).unwrap();
+    assert!(ready.errors.is_empty(), "{ready:?}");
+    assert_eq!(ready.events[0].file, "events/Product Catalog/filters.yaml");
+    write(&plan, &ready).unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join(&ready.events[0].file)).unwrap(),
+        good
+    );
+}
+#[test]
 fn overlap_in_batch_and_on_disk() {
     let (_temp, plan) = fixture();
     let a = event("crm::one", "Open");

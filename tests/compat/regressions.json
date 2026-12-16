@@ -186,5 +186,11 @@
     "file": "tests/removed_plugins.rs",
     "case": "unknown_rule_cannot_be_provided_by_a_late_plugin",
     "asserts": "Catch unresolved rule bindings before exporting or editing a plan, even when the plugin list has already been removed."
+  },
+  {
+    "id": "RS-1028",
+    "file": "tests/import.rs",
+    "case": "import_needs_original_path_values_after_key_transforms",
+    "asserts": "Explain a rejected path inferred from a transformed key and use the explicit taxonomy value to restore the original folder."
   }
 ]

@@ -35,6 +35,8 @@ Releases up to 0.7.4 are described only in their
 - `import` rejects a batch if two documents resolve to the same file, even with different keys,
   `--force` or `--dry-run`. The diagnostic identifies both documents and their shared path.
 - Plan and dictionary errors are reported by `import` even when each new event is valid.
+- When a path value inferred from an event key fails validation, `import` names the
+  `event.taxonomy` field to supply before applying any key transforms.
   A file created after planning cannot be overwritten as a new event.
 - The Windows installer separates the new directory from a single existing user PATH entry.
 
