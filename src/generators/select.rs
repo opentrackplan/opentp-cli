@@ -1,5 +1,5 @@
 //! Shared filtering and containment for named generators and configured runs.
-use super::names;
+use super::BUILTINS;
 use crate::{
     cli::Options,
     config::{files, plan::Plan},
@@ -132,7 +132,7 @@ pub fn run_problems(plan: &Plan, dir: &Path, i: usize, entry: &Value, cli: bool)
     let mut out = vec![];
     let name = text(&entry["generator"]);
     if cli {
-        let available = names(plan);
+        let available = BUILTINS;
         if !available.contains(&name) {
             out.push(format!(
                 "generator: unknown generator '{name}' (available: {})",

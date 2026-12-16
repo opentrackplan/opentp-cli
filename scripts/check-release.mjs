@@ -1,4 +1,4 @@
-// Check the Cargo package, executable, TS reference and public schema coordinates.
+// Check the Cargo package, executable and public schema coordinates.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -12,21 +12,20 @@ const cargo = JSON.parse(
 );
 assert.equal(cargo.packages.length, 1);
 const pkg = cargo.packages[0];
-const { version, specVersion: spec } = json("package.json");
+const { version } = pkg;
+const spec = json("schemas/spec/version.schema.json").const;
+assert.match(spec, /^\d{4}-\d{2}$/);
 assert.equal(pkg.name, "opentp");
 assert.deepEqual(
   pkg.targets.filter((t) => t.kind.includes("bin")).map((t) => t.name),
   ["opentp"],
 );
-assert.equal(pkg.version, version, "Cargo and the TypeScript reference disagree");
-assert.equal(json("package-lock.json").version, version);
-assert.equal(json("package-lock.json").packages[""].version, version);
+assert.doesNotMatch(read("Cargo.lock"), /^name = ".*quickjs.*"$/im);
 assert.ok(
   read("Cargo.lock")
     .replaceAll("\r\n", "\n")
     .includes(`\nname = "opentp"\nversion = "${version}"\n`),
 );
-assert.equal(json("schemas/spec/version.schema.json").const, spec);
 const files = readdirSync("schemas/spec")
   .filter((file) => file.endsWith(".json"))
   .sort();

@@ -1,12 +1,11 @@
-//! Exports, text templates, TypeScript generation and the JavaScript plugin
-//! contract use the same selected events and resolved fields as validation.
+//! Generators share event selection and effective payload resolution with validation.
 pub mod select;
 mod template;
 pub mod typescript;
 use crate::{
     config::{files, plan::Plan, tracker, validate::validate_config},
     diagnostics::Issue,
-    model::{Event, array, js_order, text},
+    model::{Event, js_order, text},
     resolver::{UNVERSIONED, effective, layers::target_ids},
     validation::{fields::deprecated, ignore::schema_errors},
 };
@@ -14,15 +13,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::Path;
 pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts"];
-pub fn names(p: &Plan) -> Vec<&str> {
-    let mut list = BUILTINS.to_vec();
-    for name in p.plugins.names("generate") {
-        if !list.contains(&name.as_str()) {
-            list.push(name)
-        }
-    }
-    list
-}
 
 pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
     validate_config(&p.config, &p.walk)
@@ -96,52 +86,17 @@ pub fn payload(plan: &Plan, event: &Event) -> Value {
     out
 }
 
-pub fn plugin_event(event: &Event) -> Value {
-    raw(event, true)
-}
-fn raw(event: &Event, full: bool) -> Value {
+fn raw(event: &Event) -> Value {
     let mut v = json!({});
-    if full {
-        v["filePath"] = json!(event.file);
-        v["relativePath"] = json!(event.path);
-        if let Some(ver) = event.doc.get("opentp") {
-            v["opentp"] = ver.clone()
-        }
-    }
     if let Some(key) = event.raw().get("key") {
         v["key"] = key.clone()
-    }
-    if full {
-        v["expectedKey"] = json!(event.expected);
-        if let Some(e) = &event.key_error {
-            v["keygenError"] = json!(e)
-        }
     }
     v["taxonomy"] = event.taxonomy.clone();
     if let Some(l) = event.raw().get("lifecycle") {
         v["lifecycle"] = l.clone()
     }
-    if full {
-        if let Some(a) = event.raw().get("aliases") {
-            v["aliases"] = a.clone()
-        }
-        v["ignore"] = json!(event.ignore());
-    }
     if let Some(p) = event.raw().get("payload") {
         v["payload"] = p.clone()
-    }
-    if full {
-        let issues = |list: &[Issue]| {
-            Value::Array(
-                list.iter()
-                    .map(|e| json!({"path":e.path,"message":e.message}))
-                    .collect(),
-            )
-        };
-        v["fileIssues"] = issues(&event.walk.issues);
-        v["schemaIssues"] = issues(&event.structure);
-        v["checkRefs"] = json!(event.walk.checks);
-        v["dictRefs"] = json!(event.walk.dicts);
     }
     v
 }
@@ -177,7 +132,7 @@ impl Context<'_> {
             self.events
                 .iter()
                 .map(|ev| {
-                    let mut raw = raw(ev, false);
+                    let mut raw = raw(ev);
                     raw["effectivePayload"] = payload(p, ev);
                     raw
                 })
@@ -194,35 +149,7 @@ impl Context<'_> {
         js_order(&mut data);
         data
     }
-    fn plugin(&self, name: &str) -> Result<Output, String> {
-        let p = self.plan;
-        let events: Vec<_> = self.events.iter().map(|e| plugin_event(e)).collect();
-        let resolved: Vec<_> = self.events.iter().map(|e| payload(p, e)).collect();
-        let args = json!([{"config":p.config,"events":events,"dictionaries":p.dicts,"options":self.options,"tracker":self.tracker,"cliConfig":p.settings},resolved]);
-        let result = p.plugins.call("generate", name, args)?;
-        if !result.is_object() {
-            return Err("Expected a generator result".into());
-        }
-        let mut files = vec![];
-        for file in array(&result["files"]) {
-            let path = file["path"].as_str().ok_or("Generated file needs a path")?;
-            let content = file["content"]
-                .as_str()
-                .ok_or("Generated file needs content")?;
-            files.push(Generated {
-                path: path.to_owned(),
-                content: content.to_owned(),
-            });
-        }
-        Ok(Output {
-            stdout: result["stdout"].as_str().map(str::to_owned),
-            files,
-        })
-    }
     pub fn generate(&self, name: &str) -> Result<Output, String> {
-        if self.plan.plugins.has("generate", name) {
-            return self.plugin(name);
-        }
         let content = match name {
             "json" => {
                 let data = self.export();

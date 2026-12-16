@@ -1,8 +1,5 @@
-mod builtins;
-pub mod javascript;
-pub mod plugins;
+pub mod pattern;
 pub mod rules;
-mod runtime;
 pub mod webhook;
 
 use crate::{
@@ -15,9 +12,8 @@ use crate::{
     },
 };
 use indexmap::IndexSet;
-use plugins::Plugins;
 use rules::{NAMES, builtin, fail};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,24 +30,22 @@ pub fn tool_rule(v: &Value) -> bool {
 }
 pub fn unknown(id: &str) -> String {
     format!(
-        "Unknown check '{id}': not in spec.checks, not a built-in or plugin check, not bound in opentp.cli.yaml"
+        "Unknown check '{id}': not in spec.checks, not a built-in check, not bound in opentp.cli.yaml"
     )
 }
 pub struct Checks<'a> {
     spec: &'a Value,
     bindings: &'a Value,
-    plugins: &'a Plugins,
     pub plan_webhooks: &'a [String],
     pub skipped: RefCell<IndexSet<String>>,
     webhooks: bool,
     client: webhook::Client,
 }
 impl<'a> Checks<'a> {
-    pub fn new(spec: &'a Value, bindings: &'a Value, plugins: &'a Plugins, webhooks: bool) -> Self {
+    pub fn new(spec: &'a Value, bindings: &'a Value, webhooks: bool) -> Self {
         Self {
             spec,
             bindings,
-            plugins,
             plan_webhooks: &[],
             skipped: Default::default(),
             webhooks,
@@ -59,7 +53,7 @@ impl<'a> Checks<'a> {
         }
     }
     pub fn has(&self, id: &str) -> bool {
-        NAMES.contains(&id) || self.plugins.has("validate", id)
+        NAMES.contains(&id)
     }
     pub fn kind(&self, id: &str) -> Kind {
         if id == "webhook" {
@@ -95,7 +89,7 @@ impl<'a> Checks<'a> {
             }
             if self.has(id) {
                 out.push(format!(
-                    "{path}: '{id}' is already a built-in or plugin check; choose another id"
+                    "{path}: '{id}' is already a built-in check; choose another id"
                 ))
             }
             if self.spec.get(id).is_some() {
@@ -109,7 +103,7 @@ impl<'a> Checks<'a> {
                         "{path}.rule: 'webhook' is not a rule; bind it as {{ webhook: {{ url }} }}"
                     ))
                 } else if !self.has(rule) && !skipped {
-                    out.push(format!("{path}.rule: unknown rule '{rule}' (built-in checks, or plugins from checks.plugins or --external-rules)"))
+                    out.push(format!("{path}.rule: unknown rule '{rule}' (use a built-in check or a webhook binding)"))
                 }
             }
         }
@@ -133,9 +127,7 @@ impl<'a> Checks<'a> {
                         "Unknown check '{id}': its webhook binding comes from the plan repository's opentp.cli.yaml and is not run in an application repository"
                     )
                 } else if let Some(rule) = self.bindings[id]["rule"].as_str() {
-                    format!(
-                        "Check '{id}' is bound to rule '{rule}', which is not loaded: plugins from checks.plugins load only with --allow-plugins or OPENTP_ALLOW_PLUGINS=1"
-                    )
+                    format!("Check '{id}' is bound to rule '{rule}', which is not a built-in check")
                 } else {
                     unknown(id)
                 };
@@ -213,15 +205,7 @@ impl<'a> Checks<'a> {
                     } else {
                         (id.as_str(), params)
                     };
-                    if self.plugins.has("validate", name) {
-                        self.plugins
-                            .call("validate", name, json!([value, params, ctx]))
-                            .unwrap_or_else(|e| {
-                                fail("CHECK_FAILED", format!("check {id} failed: {e}"))
-                            })
-                    } else {
-                        builtin(name, value, params)
-                    }
+                    builtin(name, value, params)
                 }
             };
             if result["valid"] != true {

@@ -1,0 +1,78 @@
+// Release-specific changes to the immutable 0.11 corpus. Keep the inputs,
+// results and checksums from capture intact. Only adjust named cases.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const root = new URL("../../", import.meta.url);
+const read = (file) => readFileSync(new URL(file, root), "utf8");
+export const [, version] = read("Cargo.toml").match(/^version = "([^"]+)"/m);
+const range = ">=0.12 <0.13";
+const oldRange = ">=0.11 <0.12";
+const checksum = (data) => createHash("sha256").update(data).digest("hex");
+
+export function applyReleaseChanges(suite) {
+  const settings = "tests/data/migrate-2026-01.expected/opentp.cli.yaml";
+  const oldSettings = suite.inputs[settings];
+  const updated = oldSettings.replace(oldRange, range);
+  assert.notEqual(updated, oldSettings);
+  assert.equal(updated, read(settings));
+  suite.inputs[settings] = updated;
+
+  for (const test of suite.cases) {
+    const expected = test.expected;
+    switch (test.id) {
+      case "version":
+      case "help":
+        expected.stdout = expected.stdout.replace("v0.11.0", `v${version}`);
+        if (test.id === "help") {
+          expected.stdout = expected.stdout
+            .replace(
+              /^ {2}--(?:allow-plugins|external-[a-z]+).*\n|^ {2}OPENTP_ALLOW_PLUGINS.*\n/gm,
+              "",
+            )
+            .replace(/^Plugin directories given.*\n.*\n.*\n/m, "")
+            .replace("its plugins and webhook bindings", "its webhook bindings");
+        }
+        break;
+      case "unsupported-plan-version":
+        expected.stderr = expected.stderr.replace("opentp 0.11.0 reads", `opentp ${version} reads`);
+        break;
+      case "example-extensions":
+      case "invalid":
+        expected.stdout = expected.stdout.replaceAll(
+          "not a built-in or plugin check",
+          "not a built-in check",
+        );
+        break;
+      case "external-rule": {
+        const usage = suite.cases.find((entry) => entry.id === "usage").expected.stderr;
+        expected.exit = 2;
+        expected.stdout = "";
+        expected.stderr = usage.replace(
+          "Unknown command 'valdiate'",
+          "Option '--external-rules' was removed in opentp 0.12. JavaScript plugins are no longer supported. Remove plugin settings and flags. Use built-in checks, transforms or generators, or compile a custom Rust build.",
+        );
+        break;
+      }
+      case "migration-check":
+      case "migration-dry":
+      case "migration-write":
+        expected.stdout = expected.stdout.replace(oldRange, range);
+        if (test.id === "migration-write") {
+          const file = settings.replace(".expected/", "/");
+          assert.equal(expected.fileChanges[file], checksum(oldSettings));
+          expected.fileChanges[file] = checksum(updated);
+        }
+        break;
+      case "mcp-smoke":
+        assert.deepEqual(test.args.splice(3), [
+          "--external-transforms",
+          "tests/data/mcp-noisy-plugins/transforms",
+          "--external-rules",
+          "tests/data/mcp-noisy-plugins/rules",
+        ]);
+        break;
+    }
+  }
+}

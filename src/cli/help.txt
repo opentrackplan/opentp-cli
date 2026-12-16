@@ -38,9 +38,6 @@ Options (validate, fix):
   --json                           Print the result as one JSON document on stdout
   --fail-on <id>[,<id>...]         Report these tool rules as errors: overlap, unknownCheck
                                    (repeatable; default severity: warning)
-  --allow-plugins                  Load the plugins named in opentp.cli.yaml
-  --external-rules <dir>           Load custom checks from <dir> (repeatable)
-  --external-transforms <dir>      Load custom transform steps from <dir> (repeatable)
 
 Options (generate):
   -o, --output <path>              Output file, relative to --root (default: stdout)
@@ -50,34 +47,22 @@ Options (generate):
                                    the module of this target
   --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
                                    the same field twice matches either value)
-  --allow-plugins                  Load the plugins named in opentp.cli.yaml
-  --external-generators <dir>      Load custom generators from <dir> (repeatable)
-  --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
   (-o, --file, --pretty, --target and --taxonomy need a generator name; generate.run entries set
   their own, inside the directory of opentp.cli.yaml)
 
 Options (mcp):
   --fail-on <id>[,<id>...]         Report these tool rules as errors (see validate)
-  --allow-plugins                  Load the plugins named in opentp.cli.yaml
-  --external-rules <dir>           Load custom checks used by the validation tools (repeatable)
-  --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
 
 Options (import):
   --dry-run                        Validate and show the files; write nothing
   --force                          Replace event files that are already at an event's path
   --json                           Print the result as one JSON document on stdout
-  --allow-plugins                  Load the plugins named in opentp.cli.yaml
-  --external-rules <dir>           Load custom checks (repeatable)
-  --external-transforms <dir>      Load custom transform steps used by keygen (repeatable)
 
 Options (migrate):
   --check                          Write nothing; exit 1 when a file would change
   --dry-run                        Write nothing; show what would change
   --json                           Print the result as one JSON document on stdout
 
-Plugin directories given with --external-* are resolved against the current directory and always
-load. Plugins named in opentp.cli.yaml (keygen.plugins, checks.plugins, generate.plugins) resolve
-against that file's directory and load only with --allow-plugins or OPENTP_ALLOW_PLUGINS=1.
 Logs go to stderr; stdout carries only the command output (the validation report, the --json
 document, generator output, or the MCP protocol for 'mcp').
 
@@ -86,13 +71,12 @@ plan that plan: names: a directory (relative to opentp.cli.yaml) or a git URL wi
 SHA (git+ssh://, git+https:// or git+file://, e.g. git+ssh://git@example.com/acme/plan.git#v1.0.0).
 A git plan is cloned once into the cache and never refreshed (delete it to fetch again). validate,
 generate and mcp work there (no key checks; the plan repository's tracker, rule bindings and
-check severity are merged in, its plugins and webhook bindings never run); fix and migrate run in
+check severity are merged in, its webhook bindings never run); fix and migrate run in
 the plan repository.
 
 Environment:
   OPENTP_ROOT            Default for --root
   OPENTP_LOG_LEVEL       trace, debug, info (default), warn, error or fatal
-  OPENTP_ALLOW_PLUGINS   1: same as --allow-plugins
   OPENTP_WEBHOOK_ENV     Variables that webhook bindings may use in ${VAR} (comma-separated;
                          unset: none)
   OPENTP_CACHE_DIR       Cache of git plans (default: ~/.cache/opentp or $XDG_CACHE_HOME/opentp,

@@ -1,11 +1,11 @@
 pub mod template;
 use crate::{
-    checks::{javascript, plugins::Plugins},
+    checks::pattern,
     diagnostics::Issue,
     model::{array, display, entries, text},
 };
 use indexmap::IndexSet;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashSet;
 
 pub const STEPS: &[&str] = &[
@@ -37,17 +37,18 @@ fn parse_step(v: &Value) -> Result<(&str, &Value), String> {
         "Invalid transform step {v}: expected a step name or a single-key mapping {{ <step>: <params> }}"
     ))
 }
-pub fn check_step<'a>(step: &'a Value, plugins: &Plugins) -> Result<(&'a str, &'a Value), String> {
+pub fn check_step(step: &Value) -> Result<(&str, &Value), String> {
     let (name, params) = parse_step(step)?;
-    if !STEPS.contains(&name) && !plugins.has("factory", name) {
+    if !STEPS.contains(&name) {
         return Err(format!(
-            "Unknown transform step '{name}' (custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)"
+            "Unknown transform step '{name}' (available: {})",
+            STEPS.join(", ")
         ));
     }
     Ok((name, params))
 }
 
-pub fn keygen_problems(keygen: &Value, config: &Value, plugins: &Plugins) -> Vec<Issue> {
+pub fn keygen_problems(keygen: &Value, config: &Value) -> Vec<Issue> {
     if keygen.is_null() {
         return vec![];
     }
@@ -73,7 +74,7 @@ pub fn keygen_problems(keygen: &Value, config: &Value, plugins: &Plugins) -> Vec
             ))
         }
         for (i, v) in array(steps).iter().enumerate() {
-            if let Err(e) = check_step(v, plugins) {
+            if let Err(e) = check_step(v) {
                 out.push(Issue::new(format!("keygen.transforms.{name}[{i}]"), e))
             }
         }
@@ -151,21 +152,16 @@ fn transliterate(s: &str, map: &Value) -> String {
     }
     out
 }
-pub fn apply(name: &str, params: &Value, s: &str, plugins: &Plugins) -> Result<String, String> {
-    if plugins.has("factory", name) {
-        return plugins
-            .call("factory", name, json!([params, s]))
-            .map(|v| display(&v));
-    }
+pub fn apply(name: &str, params: &Value, s: &str) -> Result<String, String> {
     let chars = text(&params["chars"]);
     let result = match name {
         "lower" => s.to_lowercase(),
         "upper" => s.to_uppercase(),
-        "trim" if !chars.is_empty() => javascript::remove(&format!("^[{chars}]+|[{chars}]+$"), s)?,
+        "trim" if !chars.is_empty() => pattern::remove(&format!("^[{chars}]+|[{chars}]+$"), s)?,
         "trim" => s
             .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
             .to_owned(),
-        "keep" if !chars.is_empty() => javascript::remove(&format!("[^{chars}]"), s)?,
+        "keep" if !chars.is_empty() => pattern::remove(&format!("[^{chars}]"), s)?,
         "keep" => s.to_owned(),
         "replace" => {
             let from = text(&params["from"]);
@@ -215,10 +211,10 @@ pub fn apply(name: &str, params: &Value, s: &str, plugins: &Plugins) -> Result<S
     };
     Ok(result)
 }
-pub fn pipeline(steps: &Value, mut input: String, plugins: &Plugins) -> Result<String, String> {
+pub fn pipeline(steps: &Value, mut input: String) -> Result<String, String> {
     for v in array(steps) {
-        let (name, params) = check_step(v, plugins)?;
-        input = apply(name, params, &input, plugins)?;
+        let (name, params) = check_step(v)?;
+        input = apply(name, params, &input)?;
     }
     Ok(input)
 }

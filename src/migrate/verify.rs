@@ -1,6 +1,6 @@
 //! Preflight every proposed YAML file and validate the resulting in-memory plan.
 //! Reads use the proposed contents even when a file has another symlink name.
-//! No plugins, key rewriting, webhooks, tracker checks or overlap comparisons run.
+//! No key rewriting, webhooks, tracker checks or overlap comparisons run.
 use super::{
     edit,
     report::{Finding, Findings, MERGE_KEY},
@@ -232,7 +232,7 @@ pub fn verify(
             map.remove("keygen");
         }
     }
-    let mut plan = Plan::from_documents(root, doc, options, None, None, Default::default());
+    let mut plan = Plan::from_documents(root, doc, options, None, None);
     let quiet = Log::new("fatal", false).expect("known level");
     plan.load_with(quiet, &mut |path| {
         let key = if proposed.contains_key(path) {

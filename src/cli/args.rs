@@ -1,3 +1,4 @@
+use crate::config::settings::REMOVED_PLUGINS;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,10 +21,6 @@ pub struct Options {
     pub cli_config: Option<PathBuf>,
     pub verbose: bool,
     pub json: bool,
-    pub allow_plugins: bool,
-    pub external_rules: Vec<PathBuf>,
-    pub external_transforms: Vec<PathBuf>,
-    pub external_generators: Vec<PathBuf>,
     pub fail_on: Vec<String>,
     pub check: bool,
     pub dry_run: bool,
@@ -54,9 +51,6 @@ const NAMED: &[&str] = &[
 const STRINGS: &[&str] = &[
     "root",
     "cli-config",
-    "external-rules",
-    "external-transforms",
-    "external-generators",
     "fail-on",
     "output",
     "file",
@@ -66,7 +60,6 @@ const STRINGS: &[&str] = &[
 const SWITCHES: &[&str] = &[
     "json",
     "fix",
-    "allow-plugins",
     "check",
     "dry-run",
     "verbose",
@@ -99,6 +92,14 @@ fn tokens(args: Vec<String>) -> Result<(Vec<Flag>, Vec<String>), String> {
             continue;
         }
         let mut push = |name: &str, raw: String, inline: Option<String>| -> Result<(), String> {
+            if matches!(
+                name,
+                "allow-plugins" | "external-rules" | "external-transforms" | "external-generators"
+            ) {
+                return Err(format!(
+                    "Option '{raw}' was removed in opentp 0.12. {REMOVED_PLUGINS}"
+                ));
+            }
             let value = if STRINGS.contains(&name) {
                 if inline.is_some() {
                     inline
@@ -217,9 +218,7 @@ impl Options {
                 "check" => command == Command::Migrate,
                 "dry-run" => matches!(command, Command::Migrate | Command::Import),
                 "force" => command == Command::Import,
-                "allow-plugins" | "external-transforms" => command != Command::Migrate,
                 "fail-on" => matches!(command, Command::Validate | Command::Fix | Command::Mcp),
-                "external-rules" => !matches!(command, Command::Generate | Command::Migrate),
                 _ => command == Command::Generate,
             };
             if !ok {
@@ -241,10 +240,6 @@ impl Options {
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
                 "force" => o.force = true,
-                "allow-plugins" => o.allow_plugins = true,
-                "external-rules" => o.external_rules.push(v.into()),
-                "external-transforms" => o.external_transforms.push(v.into()),
-                "external-generators" => o.external_generators.push(v.into()),
                 "output" => o.output = Some(v),
                 "file" => o.file = Some(v),
                 "target" => o.target = Some(v),
@@ -295,34 +290,16 @@ impl Options {
         Ok(o)
     }
 
-    pub fn plugins_allowed(flag: bool, env: Option<&str>) -> bool {
-        flag || env == Some("1")
-    }
     pub fn from_env(args: Vec<String>) -> Result<Self, String> {
         let root = std::env::var_os("OPENTP_ROOT")
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-        let mut o = Self::parse(args, root)?;
-        if matches!(o.command, Command::Help | Command::Version) {
-            return Ok(o);
-        }
-        o.allow_plugins = Self::plugins_allowed(
-            o.allow_plugins,
-            std::env::var("OPENTP_ALLOW_PLUGINS").ok().as_deref(),
-        );
-        for (kind, dirs) in [
-            ("rules", &o.external_rules),
-            ("transforms", &o.external_transforms),
-            ("generators", &o.external_generators),
-        ] {
-            for dir in dirs {
-                if !dir.is_dir() {
-                    let abs = std::path::absolute(dir).map_err(|e| e.to_string())?;
-                    return Err(format!(
-                        "--external-{kind}: directory not found: {}",
-                        abs.display()
-                    ));
+        let o = Self::parse(args, root)?;
+        if !matches!(o.command, Command::Help | Command::Version) {
+            for name in ["OPENTP_ALLOW_PLUGINS", "OPENTP_PLUGIN_RUNTIME"] {
+                if std::env::var_os(name).is_some_and(|v| !v.is_empty()) {
+                    return Err(format!("Unset {name}. {REMOVED_PLUGINS}"));
                 }
             }
         }

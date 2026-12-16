@@ -21,7 +21,7 @@ export function fixture(root, config, cli, options) {
   const settings = structuredClone(cli?.config ?? {});
   settings.checks ??= {};
   settings.checks.severity = { ...settings.checks.severity, ...options.severities };
-  return call({ op: "fixture", root, config, settings, rules: options.externalRules });
+  return call({ op: "fixture", root, config, settings });
 }
 export const splitDocuments = (source) => call({ op: "splitDocuments", source });
 export const planImport = (plan, source, options = {}) =>

@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { applyReleaseChanges } from "./current.mjs";
 
 const [binary, through = "P9", ...extra] = process.argv.slice(2);
 if (!binary || !/^P[1-9]$/.test(through) || extra.length) {
@@ -32,6 +33,7 @@ if (
   JSON.parse(readFileSync(new URL("./test-map.json", import.meta.url), "utf8")).reference
 )
   throw Error("Wrong reference");
+applyReleaseChanges(suite);
 const exe = realpathSync(binary);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
 const selected = suite.cases.filter(
@@ -62,7 +64,7 @@ function snapshot(root, dir = root, files = new Map()) {
 function stdoutMatches(test, actual) {
   const expected = test.expected.stdout;
   if (expected === actual) return true;
-  if (!["invalid", "external-rule"].includes(test.id)) return false;
+  if (test.id !== "invalid") return false;
   // Only reorder whole diagnostic entries. Preserve duplicates and JSON formatting.
   const normalize = (text) => {
     const doc = JSON.parse(text);

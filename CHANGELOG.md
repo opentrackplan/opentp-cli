@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to the `opentp` CLI are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Cargo and the TypeScript reference share a version.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Cargo defines the CLI version.
 Release tags use `v<version>`. When a version is released, the release workflow copies its section into the GitHub
 Release notes.
 
@@ -10,7 +10,18 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
 ### Breaking changes
+
+- External JavaScript checks, transforms and generators have been removed. The CLI exits with
+  code 2 for `checks.plugins`, `keygen.plugins`, `generate.plugins`, `--allow-plugins`, the
+  `--external-*` options and the old plugin environment variables. Replace custom behavior
+  with portable checks, built-in steps, webhook bindings or changes to the Rust source
+  before removing the settings. Keep using 0.11.0 until that work is complete.
+- Plans that pin the previous minor version in `opentp.cli.yaml` need a matching pin such
+  as `cli: ">=0.12 <0.13"`. The plan format remains `2026-09`. Use `opentp migrate` only
+  for plans on `2026-01`.
 
 - The CLI checks plan, event and dictionary files against the bundled `2026-09` JSON Schemas.
   Plans accepted by 0.11.0 may now fail. Use `required: true` or `required: false` without quotes,
@@ -26,14 +37,14 @@ Releases up to 0.7.4 are described only in their
   A file created after planning cannot be overwritten as a new event.
 - The Windows installer separates the new directory from a single existing user PATH entry.
 
-### Native candidate
+### Changed
 
-- A single Rust package builds the standalone `opentp` executable. It supports validation, key
-  fixes, import, migration, JSON, YAML, template and TypeScript generation, pinned plans and MCP.
-  Release assets and the supported spec stay the same. The current public release still uses Bun.
-- JavaScript plugins run in embedded QuickJS by default. For plugins that require Node.js or Bun
-  APIs, set `OPENTP_PLUGIN_RUNTIME` to an absolute executable path. The existing permission rules
-  still apply. Test runtime-specific plugins before switching.
+- One Rust package builds the standalone `opentp` executable for the same four release
+  platforms. All commands remain available, including `generate ts`. No JS runtime is needed.
+- The built-in `pattern` check and `keep` and `trim` transforms use a Rust regular expression
+  engine with ECMAScript syntax. A two-second match limit guards against excessive backtracking.
+- CI runs the original 996 tests from a pinned Git commit and compares the new CLI with
+  that reference. Releases reuse the four tested binaries and their SHA-256 manifest.
 - Large reports drain correctly on child-process pipes. A reader that closes its pipe early no
   longer triggers a spurious generator error on Windows.
 - Migration checks for concurrent edits and stages settings before writing event files. It attempts

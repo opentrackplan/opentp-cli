@@ -1,10 +1,9 @@
 //! Test-only stdin bridge. Preserve the original Vitest inputs, TypeScript
 //! compiler, fake trackers and assertion code while invoking native functions.
 use opentp::{
-    checks::plugins::Plugins,
     cli::{self, Options},
+    diagnostics::Issue,
     diagnostics::Log,
-    generators::plugin_event,
     import,
     model::strings,
     validation::Validator,
@@ -19,6 +18,53 @@ use opentp::{
 use serde_json::{Value, json};
 use std::io;
 
+fn reference_event(event: &Event) -> Value {
+    let mut v = json!({});
+    {
+        v["filePath"] = json!(event.file);
+        v["relativePath"] = json!(event.path);
+        if let Some(ver) = event.doc.get("opentp") {
+            v["opentp"] = ver.clone()
+        }
+    }
+    if let Some(key) = event.raw().get("key") {
+        v["key"] = key.clone()
+    }
+    {
+        v["expectedKey"] = json!(event.expected);
+        if let Some(e) = &event.key_error {
+            v["keygenError"] = json!(e)
+        }
+    }
+    v["taxonomy"] = event.taxonomy.clone();
+    if let Some(l) = event.raw().get("lifecycle") {
+        v["lifecycle"] = l.clone()
+    }
+    {
+        if let Some(a) = event.raw().get("aliases") {
+            v["aliases"] = a.clone()
+        }
+        v["ignore"] = json!(event.ignore());
+    }
+    if let Some(p) = event.raw().get("payload") {
+        v["payload"] = p.clone()
+    }
+    {
+        let issues = |list: &[Issue]| {
+            Value::Array(
+                list.iter()
+                    .map(|e| json!({"path":e.path,"message":e.message}))
+                    .collect(),
+            )
+        };
+        v["fileIssues"] = issues(&event.walk.issues);
+        v["schemaIssues"] = issues(&event.structure);
+        v["checkRefs"] = json!(event.walk.checks);
+        v["dictRefs"] = json!(event.walk.dicts);
+    }
+    v
+}
+
 fn fixture(input: &Value) -> Result<Value, String> {
     let path = std::path::Path::new(text(&input["root"]));
     let doc = Document {
@@ -26,11 +72,7 @@ fn fixture(input: &Value) -> Result<Value, String> {
         root: None,
         merges: vec![],
     };
-    let mut plugins = Plugins::default();
-    for dir in strings(&input["rules"]) {
-        plugins.load("validate", std::path::Path::new(dir))?
-    }
-    let mut plan = Plan::from_documents(path, doc, input["settings"].clone(), None, None, plugins);
+    let mut plan = Plan::from_documents(path, doc, input["settings"].clone(), None, None);
     let log = Log::new("fatal", false)?;
     plan.load(log)?;
     for (ev, over) in plan.events.iter_mut().zip(array(&input["events"])) {
@@ -39,7 +81,7 @@ fn fixture(input: &Value) -> Result<Value, String> {
     let validator = Validator::new(&plan, &[], false);
     match text(&input["op"]) {
         "loadEvents" => {
-            let events = plan.events.iter().map(plugin_event).collect::<Vec<_>>();
+            let events = plan.events.iter().map(reference_event).collect::<Vec<_>>();
             let issues = plan
                 .event_errors
                 .iter()
@@ -60,6 +102,29 @@ fn call(input: Value) -> Result<Value, String> {
     let name = text(&input["name"]);
     use opentp::search;
     match text(&input["op"]) {
+        "context" => {
+            let options = Options::from_env(strings(&input["args"]).map(str::to_owned).collect())?;
+            let mut plan = cli::open(&options, Log::new("fatal", false)?)?;
+            plan.events
+                .sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
+            let tracker = opentp::config::tracker::resolve(
+                &plan.settings["tracker"],
+                &plan.config,
+                &plan.tracker_origin,
+            );
+            let events = plan.events.iter().map(reference_event).collect::<Vec<_>>();
+            let effective = plan
+                .events
+                .iter()
+                .map(|event| opentp::generators::payload(&plan, event))
+                .collect::<Vec<_>>();
+            let settings = plan.settings_path.as_ref().map(|_| &plan.settings);
+            return Ok(json!([{
+                "cliConfig": settings, "tracker": tracker.binding, "events": events,
+                "dictionaries": plan.dicts.iter().collect::<Vec<_>>(), "config": plan.config,
+                "options": {}
+            }, effective]));
+        }
         "yaml" => {
             return Ok(Value::String(opentp::parser::yaml::stringify(
                 &input["value"],
@@ -139,7 +204,6 @@ fn call(input: Value) -> Result<Value, String> {
         ctx["cliConfig"].clone(),
         None,
         None,
-        Default::default(),
     );
     plan.dicts = serde_json::from_value(ctx["dictionaries"].clone()).map_err(|e| e.to_string())?;
     plan.bases = bases(&plan.config, &plan.dicts);
@@ -203,7 +267,7 @@ fn store(input: &Value) -> opentp::mcp::Store {
         fail_on: strings(&input["failOn"]).map(str::to_owned).collect(),
         ..Default::default()
     };
-    opentp::mcp::Store::new(&options, Default::default())
+    opentp::mcp::Store::new(&options)
 }
 fn mcp(input: &Value, store: &mut opentp::mcp::Store) -> Result<Value, String> {
     use opentp::{mcp::Groups, validation::draft};
@@ -212,9 +276,9 @@ fn mcp(input: &Value, store: &mut opentp::mcp::Store) -> Result<Value, String> {
     if input["op"] == "current" {
         return Ok(json!({
             "root":p.root,"keyChecks":p.pinned.is_none(),"keygen":p.keygen(),"eventsRoot":draft::prefix(p),
-            "events":p.events.iter().map(plugin_event).collect::<Vec<_>>(),
+            "events":p.events.iter().map(reference_event).collect::<Vec<_>>(),
             "generation":snap.generation,
-            "cli":{"config":p.settings,"application":{"planPlugins":p.plan_plugins,"planWebhooks":p.plan_webhooks}}
+            "cli":{"config":p.settings,"application":{"planPlugins":[],"planWebhooks":p.plan_webhooks}}
         }));
     }
     if input["op"] == "index" {

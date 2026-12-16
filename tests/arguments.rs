@@ -16,14 +16,10 @@ fn arguments_and_defaults() {
     let empty = parse("");
     assert_eq!(empty.command, Command::Validate);
     assert_eq!(empty.root, Path::new("/plan"));
-    assert!(!empty.allow_plugins && empty.fail_on.is_empty());
-    let o = parse(
-        "-r ./a -v validate --json --external-rules r1 --external-rules=r2 --external-transforms t1",
-    );
+    assert!(empty.fail_on.is_empty());
+    let o = parse("-r ./a -v validate --json");
     assert_eq!(o.root, Path::new("./a"));
     assert!(o.verbose && o.json);
-    assert_eq!(o.external_rules, [PathBuf::from("r1"), PathBuf::from("r2")]);
-    assert_eq!(o.external_transforms, [PathBuf::from("t1")]);
     assert_eq!(parse("--root=./b -f").command, Command::Fix);
     assert!(parse("fix --json").json);
     let imported = parse("import task.yaml --force");
@@ -32,8 +28,7 @@ fn arguments_and_defaults() {
         imported.import_file.as_deref(),
         Some(Path::new("task.yaml"))
     );
-    let o = parse("--cli-config ci/opentp.cli.yaml --allow-plugins --fail-on overlap");
-    assert!(o.allow_plugins);
+    let o = parse("--cli-config ci/opentp.cli.yaml --fail-on overlap");
     assert_eq!(
         o.cli_config.as_deref(),
         Some(Path::new("ci/opentp.cli.yaml"))
@@ -43,15 +38,10 @@ fn arguments_and_defaults() {
         parse("fix --fail-on=unknownCheck,overlap --fail-on overlap").fail_on,
         ["unknownCheck", "overlap"]
     );
-    let o = parse(
-        "mcp -r ./plan --external-rules r --external-transforms t --fail-on unknownCheck --allow-plugins",
-    );
+    let o = parse("mcp -r ./plan --fail-on unknownCheck");
     assert_eq!(o.command, Command::Mcp);
     assert_eq!(o.root, Path::new("./plan"));
-    assert_eq!(o.external_rules, [PathBuf::from("r")]);
-    assert_eq!(o.external_transforms, [PathBuf::from("t")]);
     assert_eq!(o.fail_on, ["unknownCheck"]);
-    assert!(o.allow_plugins);
 }
 #[test]
 fn named_and_configured_generators() {
@@ -66,13 +56,8 @@ fn named_and_configured_generators() {
         assert_eq!(o.generator.as_deref(), Some("json"));
         assert_eq!(o.output.as_deref(), Some("x.json"));
     }
-    let template = parse(
-        "generate template --file t.hbs --external-generators g --external-transforms=t --cli-config=x.yml --allow-plugins",
-    );
+    let template = parse("generate template --file t.hbs --cli-config=x.yml");
     assert_eq!(template.file.as_deref(), Some("t.hbs"));
-    assert_eq!(template.external_generators, [PathBuf::from("g")]);
-    assert_eq!(template.external_transforms, [PathBuf::from("t")]);
-    assert!(template.allow_plugins);
     assert_eq!(template.cli_config.as_deref(), Some(Path::new("x.yml")));
     assert_eq!(
         parse("generate json --taxonomy area=auth --taxonomy=area=crm --taxonomy x=a=b").taxonomy,
@@ -93,8 +78,8 @@ fn named_and_configured_generators() {
     ] {
         assert_eq!(parse(&format!("generate json {flags}")).pretty, expected)
     }
-    for line in ["generate", "generate --allow-plugins"] {
-        let o = parse(line);
+    {
+        let o = parse("generate");
         assert_eq!(o.command, Command::Generate);
         assert!(
             o.generator.is_none() && o.output.is_none() && o.target.is_none() && o.pretty.is_none()
@@ -155,6 +140,11 @@ fn invalid_arguments() {
         serde_json::from_str(include_str!("compat/invalid-arguments.json")).unwrap();
     assert_eq!(cases.len(), 34);
     for (i, (args, message)) in cases.into_iter().enumerate() {
+        let message = if matches!(45 + i, 58 | 59 | 71) {
+            message.replace("cannot be used", "was removed in opentp 0.12")
+        } else {
+            message
+        };
         let err = Options::parse(args, PathBuf::new()).unwrap_err();
         assert!(
             err.contains(&message),

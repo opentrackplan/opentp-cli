@@ -1,10 +1,12 @@
 // Compare complete stdio sessions, including structured and rendered results.
 // Accept a second executable (or the reference .cjs bundle) for differential tests.
+
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { version } from "./current.mjs";
 
 const [candidate, reference] = process.argv.slice(2);
 if (!candidate) throw Error("Usage: node tests/compat/protocol.mjs <executable> [reference]");
@@ -102,8 +104,24 @@ async function session(command, modern) {
 for (const modern of [false, true]) {
   const protocol = modern ? "2026-07-28" : "2025-06-18";
   const replies = await session(candidate, modern);
+  function implementation(row) {
+    return modern
+      ? row.result?._meta?.["io.modelcontextprotocol/serverInfo"]
+      : row.result?.serverInfo;
+  }
+  assert.equal(implementation(replies[0]).version, version);
+  for (const row of replies) {
+    if (implementation(row)) assert.equal(implementation(row).version, version);
+  }
   if (reference) {
     const original = await session(reference, modern);
+    for (const row of original) {
+      const info = implementation(row);
+      if (info) {
+        assert.equal(info.version, "0.11.0");
+        info.version = version;
+      }
+    }
     for (const [i, row] of replies.entries()) {
       const [method, params] = cases[i - 1] ?? ["handshake"];
       assert.deepEqual(row, original[i], `${protocol} ${method} ${params?.name ?? ""}`);

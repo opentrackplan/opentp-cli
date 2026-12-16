@@ -1,7 +1,6 @@
 //! Table-driven checks from the historical Vitest calls. Each vector records
 //! the original test ID so regressions are attributable even in shared cases.
 use opentp::{
-    checks::plugins::Plugins,
     config::validate::validate_config,
     diagnostics::Issue,
     model::text,
@@ -21,6 +20,29 @@ struct Vector {
     #[serde(default)]
     error: bool,
 }
+// Only the documented plugin removal changes the frozen expectations. The
+// underlying inputs and legacy results are still checked by their digest.
+fn expected(row: &Vector) -> Value {
+    match row.id.as_str() {
+        "TS-0003" | "TS-0009" | "TS-0439" | "TS-0905" | "TS-0912" => {
+            let text = row.output.to_string()
+                .replace("a built-in or plugin check", "a built-in check")
+                .replace("(built-in checks, or plugins from checks.plugins or --external-rules)", "(use a built-in check or a webhook binding)")
+                .replace("(custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)", "(available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)");
+            serde_json::from_str(&text).unwrap()
+        }
+        // Three JS rules in the archived case could throw. The fourth check
+        // is the built-in length check and still has to report its failure.
+        "TS-0843" if row.op == "validateWithRules" => {
+            let results = row.output.as_array().unwrap();
+            assert_eq!(results.len(), 4);
+            assert!(results[..3].iter().all(|v| v["code"] == "CHECK_FAILED"));
+            json!([results[3]])
+        }
+        _ => row.output.clone(),
+    }
+}
+
 fn replay(source: &str, mut execute: impl FnMut(&Vector) -> Result<Value, String>) {
     let mut failures = 0;
     let rows: Vec<Vector> = serde_json::from_str(source).unwrap();
@@ -30,11 +52,12 @@ fn replay(source: &str, mut execute: impl FnMut(&Vector) -> Result<Value, String
             Ok(value) => (false, value),
             Err(e) => (true, Value::String(e)),
         };
-        if r.error != error || result != r.output {
+        let wanted = expected(&r);
+        if r.error != error || result != wanted {
             if failures < 12 {
                 eprintln!(
                     "{} {} expected error={} {}\n got error={error} {result}",
-                    r.id, r.op, r.error, r.output
+                    r.id, r.op, r.error, wanted
                 )
             }
             failures += 1
@@ -63,7 +86,7 @@ fn config_cases() {
                 };
                 validate_config(&d.value, &Walk::new(&d, false))
             }
-            "getKeygenProblems" => transforms::keygen_problems(&a[0], &a[1], &Plugins::default()),
+            "getKeygenProblems" => transforms::keygen_problems(&a[0], &a[1]),
             _ => panic!("unknown action"),
         };
         Ok(issues(result))
@@ -71,14 +94,13 @@ fn config_cases() {
 }
 #[test]
 fn transform_cases() {
-    let plugins = Plugins::default();
     replay(include_str!("compat/transforms.json"), |r| {
         let a = &r.args;
         Ok(match r.op.as_str() {
-            "step" => transforms::apply(text(&a[0]), &a[1], text(&a[2]), &plugins)?.into(),
+            "step" => transforms::apply(text(&a[0]), &a[1], text(&a[2]))?.into(),
             "getStepNames" => json!(STEPS),
             "getStepProblem" => {
-                let err = transforms::check_step(&a[0], &plugins).err();
+                let err = transforms::check_step(&a[0]).err();
                 // JSON represents a missing JavaScript argument as null.
                 if a[0].is_null() {
                     json!(err.map(|e| e.replacen("step null", "step undefined", 1)))
@@ -87,7 +109,7 @@ fn transform_cases() {
                 }
             }
             "pipeline" | "createTransform" => {
-                transforms::pipeline(&a[0], text(&a[1]).to_owned(), &plugins)?.into()
+                transforms::pipeline(&a[0], text(&a[1]).to_owned())?.into()
             }
             _ => panic!("unknown action"),
         })
@@ -95,13 +117,12 @@ fn transform_cases() {
 }
 #[test]
 fn step_registry() {
-    let plugins = Plugins::default();
-    assert!(transforms::check_step(&json!("lower"), &plugins).is_ok());
+    assert!(transforms::check_step(&json!("lower")).is_ok());
     assert_eq!(
-        transforms::apply("lower", &Value::Null, "HELLO", &plugins).unwrap(),
+        transforms::apply("lower", &Value::Null, "HELLO").unwrap(),
         "hello"
     );
-    assert!(transforms::check_step(&json!("missing"), &plugins).is_err());
+    assert!(transforms::check_step(&json!("missing")).is_err());
 }
 fn dictionaries() -> opentp::model::Dictionaries {
     serde_json::from_value(
@@ -222,23 +243,7 @@ fn predicate_cases() {
 #[test]
 fn rule_cases() {
     use opentp::checks::*;
-    let root = tempfile::tempdir().unwrap();
-    for (name, body) in [
-        ("test-throws", "() => { throw new Error('boom') }"),
-        ("test-rejects", "async () => { throw 'plain string' }"),
-        ("test-no-result", "() => {}"),
-    ] {
-        let dir = root.path().join(name);
-        std::fs::create_dir(&dir).unwrap();
-        std::fs::write(
-            dir.join("index.js"),
-            format!("export default {{name:'{name}',validate:{body}}}"),
-        )
-        .unwrap();
-    }
-    let mut plugins = Plugins::default();
-    plugins.load("validate", root.path()).unwrap();
-    let env = Checks::new(&Value::Null, &Value::Null, &plugins, false);
+    let env = Checks::new(&Value::Null, &Value::Null, false);
     assert!(env.has("max-length"));
     assert!(!env.has("unknown-rule"));
     replay(include_str!("compat/rules.json"), |r| {
@@ -256,13 +261,11 @@ fn rule_cases() {
 #[test]
 fn binding_cases() {
     use opentp::checks::*;
-    let plugins = Plugins::default();
     replay(include_str!("compat/bindings.json"), |r| {
         let a = &r.args;
         Ok(match r.op.as_str() {
             "getBindingProblems" => json!(
-                Checks::new(&a[1], &a[0], &plugins, false)
-                    .binding_problems(a[2]["pluginsSkipped"] == true)
+                Checks::new(&a[1], &a[0], false).binding_problems(a[2]["pluginsSkipped"] == true)
             ),
             "unknownCheckMessage" => unknown(text(&a[0])).into(),
             "isToolRuleId" => tool_rule(&a[0]).into(),
@@ -315,14 +318,8 @@ fn replay_validation(source: &str) {
             root: None,
         };
         let settings = json!({"tracker":a[3]["tracker"],"checks":{"severity":a[3]["severities"]}});
-        let mut plan = Plan::from_documents(
-            std::path::Path::new("/plan"),
-            doc,
-            settings,
-            None,
-            None,
-            Plugins::default(),
-        );
+        let mut plan =
+            Plan::from_documents(std::path::Path::new("/plan"), doc, settings, None, None);
         plan.dicts = serde_json::from_value(a[2].clone()).unwrap();
         plan.bases = bases(&plan.config, &plan.dicts);
         for raw in array(&a[0]) {

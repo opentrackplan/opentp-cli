@@ -1,4 +1,4 @@
-use opentp::{SPEC_VERSION, cli::Options, config::settings::*, diagnostics::Log, model::*, parser};
+use opentp::{SPEC_VERSION, config::settings::*, diagnostics::Log, model::*, parser};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -13,15 +13,7 @@ fn discovery_and_precedence() {
     assert!(load(dir, None, None, log).unwrap().path.is_none());
     fs::write(&b, "opentp: 2026-09\n").unwrap();
     assert_eq!(find(dir, None).unwrap().as_ref(), Some(&b));
-    let full = include_str!("../src/cliconfig/index.spec.ts")
-        .split_once("const FULL = `")
-        .unwrap()
-        .1
-        .split_once("`;")
-        .unwrap()
-        .0
-        .replace("\u{24}{cliRange()}", ">=0.11 <0.12")
-        .replace("\\$", "$");
+    let full = include_str!("compat/settings.yaml");
     fs::write(&a, full).unwrap();
     assert_eq!(
         find(dir, None).unwrap_err(),
@@ -56,12 +48,6 @@ fn discovery_and_precedence() {
     assert_eq!(v["generate"]["run"][1]["target"], "web");
     assert_eq!(v["generate"]["run"][1]["events"]["area"], "auth");
     assert_eq!(v["x-acme-team"], "analytics");
-    for (name, expected) in [("keygen", "transforms"), ("generate", "generators")] {
-        assert_eq!(
-            settings.dir.join(text(&v[name]["plugins"][0])),
-            dir.join(expected)
-        )
-    }
     assert_eq!(groups(v), GROUPS);
     assert_eq!(groups(&Value::Null), GROUPS);
     for rule in ["unknownCheck", "overlap"] {
@@ -70,10 +56,6 @@ fn discovery_and_precedence() {
     }
     assert_eq!(severity(v, &[], "unknownCheck"), Severity::Error);
     assert_eq!(severity(v, &[], "overlap"), Severity::Warning);
-    assert!(!Options::plugins_allowed(false, None));
-    assert!(Options::plugins_allowed(true, None));
-    assert!(Options::plugins_allowed(false, Some("1")));
-    assert!(!Options::plugins_allowed(false, Some("true")));
 }
 #[test]
 fn invalid_settings() {

@@ -29,7 +29,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -44,7 +44,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -59,7 +59,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -74,7 +74,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -89,7 +89,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -104,7 +104,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -134,7 +134,7 @@
               "kind": "rust-test",
               "file": "tests/checks.rs",
               "case": "check_environment",
-              "asserts": "Portable definition precedence, reference classification, plugin params, skipped drafts and disabled checks."
+              "asserts": "Portable definition precedence, reference classification, binding parameters, skipped drafts and disabled checks."
             }
           ]
         },
@@ -149,7 +149,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "binding_cases",
-              "asserts": "Compare binding conflicts, skipped plugin behavior and configurable rule IDs."
+              "asserts": "Compare binding conflicts, legacy binding classification and configurable rule IDs."
             }
           ]
         },
@@ -164,9 +164,16 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "binding_cases",
-              "asserts": "Compare binding conflicts, skipped plugin behavior and configurable rule IDs."
+              "asserts": "Compare binding conflicts, legacy binding classification and configurable rule IDs."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0011",
@@ -179,7 +186,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "binding_cases",
-              "asserts": "Compare binding conflicts, skipped plugin behavior and configurable rule IDs."
+              "asserts": "Compare binding conflicts, legacy binding classification and configurable rule IDs."
             }
           ]
         }
@@ -519,7 +526,7 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
             }
           ]
         },
@@ -534,7 +541,7 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
             }
           ]
         },
@@ -549,7 +556,7 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
             }
           ]
         },
@@ -594,7 +601,7 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
             }
           ]
         },
@@ -639,9 +646,16 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0042",
@@ -669,9 +683,16 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "arguments_and_defaults",
-              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, plugin lists and rule overrides."
+              "asserts": "Library load has no CLI side effects. Check root precedence, short flags, rule overrides."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0044",
@@ -894,9 +915,10 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "invalid_arguments",
-              "asserts": "Check each original invalid argument vector and its exact expected error substring, including both repeated rows."
+              "asserts": "Check rejection of a removed external plugin option before command-specific option validation."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0059",
@@ -909,9 +931,10 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "invalid_arguments",
-              "asserts": "Check each original invalid argument vector and its exact expected error substring, including both repeated rows."
+              "asserts": "Check rejection of a removed external plugin option before command-specific option validation."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0060",
@@ -1089,9 +1112,10 @@
               "kind": "rust-test",
               "file": "tests/arguments.rs",
               "case": "invalid_arguments",
-              "asserts": "Check each original invalid argument vector and its exact expected error substring, including both repeated rows."
+              "asserts": "Check rejection of a removed external plugin option before command-specific option validation."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0072",
@@ -1317,7 +1341,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main prints only the JSON document on stdout with --json, also with -v",
-              "asserts": "Executable with original assertions for prints only the JSON document on stdout with --json, also with -v."
+              "asserts": "Executable with updated diagnostics for prints only the JSON document on stdout with --json, also with -v."
             }
           ]
         },
@@ -1383,7 +1407,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main reports an unknown keygen step once against opentp.cli.yaml (exit 1)",
-              "asserts": "Executable with original assertions for reports an unknown keygen step once against opentp.cli.yaml (exit 1)."
+              "asserts": "Executable with updated diagnostics for reports an unknown keygen step once against opentp.cli.yaml (exit 1)."
             }
           ]
         },
@@ -1419,9 +1443,10 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main exits 2 for a missing --external-* directory",
-              "asserts": "Executable with original assertions for exits 2 for a missing --external-* directory."
+              "asserts": "Removed external rule flags fail before any filesystem lookup."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0092",
@@ -1434,9 +1459,10 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main loads external rules from a relative directory",
-              "asserts": "Executable with original assertions for loads external rules from a relative directory."
+              "asserts": "Removed external rule flags fail before any filesystem lookup."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0093",
@@ -1776,7 +1802,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main opentp.cli.yaml exits 2 for a binding id that is a built-in check, before anything runs",
-              "asserts": "Executable with original assertions for exits 2 for a binding id that is a built-in check, before anything runs."
+              "asserts": "Executable with updated diagnostics for exits 2 for a binding id that is a built-in check, before anything runs."
             }
           ]
         },
@@ -1941,9 +1967,10 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main plugins named in opentp.cli.yaml are not loaded without consent: one warning, and the run continues",
-              "asserts": "Executable with original assertions for are not loaded without consent: one warning, and the run continues."
+              "asserts": "Removed plugin settings, flags or environment variables stop execution with guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0126",
@@ -1956,9 +1983,10 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main plugins named in opentp.cli.yaml load with --allow-plugins or OPENTP_ALLOW_PLUGINS=1 (relative to the file)",
-              "asserts": "Executable with original assertions for load with --allow-plugins or OPENTP_ALLOW_PLUGINS=1 (relative to the file)."
+              "asserts": "Removed plugin settings, flags or environment variables stop execution with guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0127",
@@ -1971,9 +1999,10 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main plugins named in opentp.cli.yaml a missing plugin directory exits 2 when plugins are allowed",
-              "asserts": "Executable with original assertions for a missing plugin directory exits 2 when plugins are allowed."
+              "asserts": "Removed plugin settings, flags or environment variables stop execution with guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0128",
@@ -2121,7 +2150,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output that leaves the directory and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output that leaves the directory and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output that leaves the directory and writes nothing."
             }
           ]
         },
@@ -2136,7 +2165,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an absolute output and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an absolute output and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an absolute output and writes nothing."
             }
           ]
         },
@@ -2151,7 +2180,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output in .git and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output in .git and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output in .git and writes nothing."
             }
           ]
         },
@@ -2166,7 +2195,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output in .git written in another case and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output in .git written in another case and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output in .git written in another case and writes nothing."
             }
           ]
         },
@@ -2181,7 +2210,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output through a symbolic link to another directory and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output through a symbolic link to another directory and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output through a symbolic link to another directory and writes nothing."
             }
           ]
         },
@@ -2196,7 +2225,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output through a symbolic link to .git and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output through a symbolic link to .git and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output through a symbolic link to .git and writes nothing."
             }
           ]
         },
@@ -2211,7 +2240,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for an output that is a dangling symbolic link and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for an output that is a dangling symbolic link and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for an output that is a dangling symbolic link and writes nothing."
             }
           ]
         },
@@ -2226,7 +2255,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for a template file that leaves the directory and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for a template file that leaves the directory and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for a template file that leaves the directory and writes nothing."
             }
           ]
         },
@@ -2241,7 +2270,7 @@
               "kind": "native-cli",
               "file": "src/cli.spec.ts",
               "case": "main generate.run paths stay inside the directory of opentp.cli.yaml exits 2 for a template file in .git and writes nothing",
-              "asserts": "Executable with original assertions for exits 2 for a template file in .git and writes nothing."
+              "asserts": "Executable with path checks using supported options for exits 2 for a template file in .git and writes nothing."
             }
           ]
         },
@@ -2337,8 +2366,15 @@
               "file": "tests/application.rs",
               "case": "merge_permissions",
               "asserts": "Merge the tracker, binding and severity layers. Ignore plan code, webhooks and keygen. Preserve application-only settings."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "pinned_plan_settings_are_checked",
+              "asserts": "A pinned plan with plugin settings cannot silently alter validation."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0152",
@@ -2708,7 +2744,7 @@
               "kind": "native-cli",
               "file": "src/cliconfig/application.spec.ts",
               "case": "opentp in an application repository gives generators the merged settings and the merged tracker binding",
-              "asserts": "Executable with original assertions for gives generators the merged settings and the merged tracker binding."
+              "asserts": "JSON generator and a test-only snapshot of its native inputs for gives generators the merged settings and the merged tracker binding."
             }
           ]
         },
@@ -2723,15 +2759,16 @@
               "kind": "native-cli",
               "file": "src/cliconfig/application.spec.ts",
               "case": "opentp in an application repository never runs plugins named by the plan repository",
-              "asserts": "Executable with original assertions for never runs plugins named by the plan repository."
+              "asserts": "Reject plugin settings locally and through an application without running any marker."
             },
             {
-              "kind": "native-bridge",
-              "file": "src/cliconfig/application.spec.ts",
-              "case": "opentp in an application repository never runs plugins named by the plan repository",
-              "asserts": "Rust cli, current with original assertions for never runs plugins named by the plan repository."
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "pinned_plan_settings_are_checked",
+              "asserts": "A pinned plan with plugin settings cannot silently alter validation."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0177",
@@ -2941,7 +2978,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -2956,7 +2993,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -2971,7 +3008,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -2986,7 +3023,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -3226,7 +3263,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -3241,7 +3278,7 @@
               "kind": "rust-test",
               "file": "tests/settings.rs",
               "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "asserts": "Find the right file and compare the documented settings, dirs, groups, severities."
             }
           ]
         },
@@ -3254,11 +3291,12 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/settings.rs",
-              "case": "discovery_and_precedence",
-              "asserts": "Find the right file and compare the documented settings, dirs, groups, plugin opt-in and severities."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0211",
@@ -3968,7 +4006,7 @@
               "kind": "native-cli",
               "file": "src/cliconfig/tracker.cli.spec.ts",
               "case": "opentp with a tracker section gives generators the resolved binding per target (null without a tracker section)",
-              "asserts": "Executable with original assertions for gives generators the resolved binding per target (null without a tracker section)."
+              "asserts": "JSON generator and a test-only snapshot of its native inputs for gives generators the resolved binding per target (null without a tracker section)."
             }
           ]
         },
@@ -7569,9 +7607,10 @@
               "kind": "native-bridge",
               "file": "src/core/fixtures.spec.ts",
               "case": "fixtures reports exactly the expected errors and warnings in tests/data/coverage-invalid",
-              "asserts": "Rust fixture with original assertions for reports exactly the expected errors and warnings in tests/data/coverage-invalid."
+              "asserts": "Verify the complete diagnostic set or severity override with the removed external rule classified as unknown."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0490",
@@ -7584,9 +7623,10 @@
               "kind": "native-bridge",
               "file": "src/core/fixtures.spec.ts",
               "case": "fixtures reports unknownCheck as errors with severity error, and not at all with off",
-              "asserts": "Rust fixture with original assertions for reports unknownCheck as errors with severity error, and not at all with off."
+              "asserts": "Verify the complete diagnostic set or severity override with the removed external rule classified as unknown."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0491",
@@ -7599,7 +7639,7 @@
               "kind": "native-bridge",
               "file": "src/core/fixtures.spec.ts",
               "case": "fixtures reports a check id that is not loaded as unknown, and runs nothing for it",
-              "asserts": "Rust fixture with original assertions for reports a check id that is not loaded as unknown, and runs nothing for it."
+              "asserts": "Rust fixture with updated diagnostics for reports a check id that is not loaded as unknown, and runs nothing for it."
             }
           ]
         },
@@ -7674,7 +7714,7 @@
               "kind": "native-bridge",
               "file": "src/core/fixtures.spec.ts",
               "case": "config-level problems are reported once, against opentp.yaml unknown keygen transform step: events load, one opentp.cli.yaml error and no per-event key errors",
-              "asserts": "Rust fixture with original assertions for unknown keygen transform step: events load, one opentp.cli.yaml error and no per-event key errors."
+              "asserts": "Rust fixture with updated diagnostics for unknown keygen transform step: events load, one opentp.cli.yaml error and no per-event key errors."
             }
           ]
         },
@@ -8924,9 +8964,10 @@
               "kind": "native-cli",
               "file": "src/core/semantics.spec.ts",
               "case": "a check bound to a rule that was not loaded is an unknownCheck with its own message that names the plugin gating",
-              "asserts": "Executable with original assertions for is an unknownCheck with its own message that names the plugin gating."
+              "asserts": "Reject plugin settings, then reject the unknown rule binding even after removing the plugin list."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0579",
@@ -9322,11 +9363,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "esm_cjs_and_async_plugins",
-              "asserts": "Load ESM, named and CommonJS plugins, execute methods and test contexts."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0605",
@@ -9337,11 +9385,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "plugin_errors_are_isolated",
-              "asserts": "A failed import leaves other plugins usable. Missing paths include the absolute directory."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0606",
@@ -9352,11 +9407,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "plugin_errors_are_isolated",
-              "asserts": "A failed import leaves other plugins usable. Missing paths include the absolute directory."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0607",
@@ -9367,11 +9429,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "esm_cjs_and_async_plugins",
-              "asserts": "Load ESM, named and CommonJS plugins, execute methods and test contexts."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0608",
@@ -9382,11 +9451,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "plugin_errors_are_isolated",
-              "asserts": "A failed import leaves other plugins usable. Missing paths include the absolute directory."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0609",
@@ -9397,11 +9473,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "esm_cjs_and_async_plugins",
-              "asserts": "Load ESM, named and CommonJS plugins, execute methods and test contexts."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0610",
@@ -9412,11 +9495,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/plugins.rs",
-              "case": "plugin_errors_are_isolated",
-              "asserts": "A failed import leaves other plugins usable. Missing paths include the absolute directory."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         }
       ]
     },
@@ -9434,7 +9524,7 @@
               "kind": "native-cli",
               "file": "src/generators/context.spec.ts",
               "case": "the generator context of opentp generate has a read-only copy of opentp.cli.yaml and the effective payload of each event",
-              "asserts": "Executable with original assertions for has a read-only copy of opentp.cli.yaml and the effective payload of each event."
+              "asserts": "JSON generator and a test-only snapshot of its native inputs for has a read-only copy of opentp.cli.yaml and the effective payload of each event."
             }
           ]
         },
@@ -9449,7 +9539,7 @@
               "kind": "native-cli",
               "file": "src/generators/context.spec.ts",
               "case": "the generator context of opentp generate has no opentp.cli.yaml copy without the file",
-              "asserts": "Executable with original assertions for has no opentp.cli.yaml copy without the file."
+              "asserts": "JSON generator and a test-only snapshot of its native inputs for has no opentp.cli.yaml copy without the file."
             }
           ]
         }
@@ -11313,7 +11403,7 @@
               "kind": "native-bridge",
               "file": "src/mcp/tools.spec.ts",
               "case": "validateEventDraft safety returns warnings for a draft (unknown check ids)",
-              "asserts": "Rust validate_event_draft with original assertions for returns warnings for a draft (unknown check ids)."
+              "asserts": "Rust validate_event_draft with updated diagnostics for returns warnings for a draft (unknown check ids)."
             }
           ]
         },
@@ -11628,7 +11718,7 @@
               "kind": "native-bridge",
               "file": "src/mcp/tools.spec.ts",
               "case": "generate runs a generate.run entry of opentp.cli.yaml and returns its output without writing it",
-              "asserts": "Rust current, generate with original assertions for runs a generate.run entry of opentp.cli.yaml and returns its output without writing it."
+              "asserts": "Rust current, generate with updated diagnostics for runs a generate.run entry of opentp.cli.yaml and returns its output without writing it."
             }
           ]
         },
@@ -12740,7 +12830,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12755,7 +12845,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12770,7 +12860,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12785,7 +12875,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12800,7 +12890,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12815,7 +12905,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12830,7 +12920,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -12850,7 +12940,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12865,7 +12955,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12880,7 +12970,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12895,7 +12985,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12910,7 +13000,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12925,7 +13015,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -12945,7 +13035,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12960,7 +13050,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12975,7 +13065,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -12990,7 +13080,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13005,7 +13095,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13020,7 +13110,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13035,7 +13125,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13048,11 +13138,18 @@
           "evidence": [
             {
               "kind": "rust-test",
-              "file": "tests/reference.rs",
-              "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_flags_and_environment",
+              "asserts": "Removed flags and environment variables fail with exit 2 and Rust migration guidance."
+            },
+            {
+              "kind": "rust-test",
+              "file": "tests/removed_plugins.rs",
+              "case": "removed_settings_stop_writes",
+              "asserts": "Plugin directory settings prevent writes and identify the obsolete setting."
             }
-          ]
+          ],
+          "superseded": "Plugin loading was removed in 0.12.0."
         },
         {
           "id": "TS-0844",
@@ -13065,7 +13162,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13080,7 +13177,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13095,7 +13192,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13110,7 +13207,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13125,7 +13222,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13140,7 +13237,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13155,7 +13252,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13170,7 +13267,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13185,7 +13282,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13200,7 +13297,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13215,7 +13312,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -13235,7 +13332,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13250,7 +13347,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13265,7 +13362,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13280,7 +13377,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13295,7 +13392,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13310,7 +13407,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -13330,7 +13427,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13345,7 +13442,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13360,7 +13457,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13375,7 +13472,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13390,7 +13487,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13405,7 +13502,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13420,7 +13517,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -13440,7 +13537,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13455,7 +13552,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13470,7 +13567,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13485,7 +13582,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13500,7 +13597,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13515,7 +13612,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13530,7 +13627,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13545,7 +13642,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13560,7 +13657,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13575,7 +13672,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13590,7 +13687,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13605,7 +13702,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -13625,7 +13722,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13640,7 +13737,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13655,7 +13752,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13670,7 +13767,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13685,7 +13782,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13700,7 +13797,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13715,7 +13812,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }
@@ -13735,7 +13832,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13750,7 +13847,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13765,7 +13862,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13780,7 +13877,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13795,7 +13892,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         },
@@ -13810,7 +13907,7 @@
               "kind": "rust-test",
               "file": "tests/reference.rs",
               "case": "rule_cases",
-              "asserts": "Compare every built-in rule, disabled and unknown ids, error conversion for throwing and rejecting plugins and the legacy exclusivity checks."
+              "asserts": "Compare every built-in rule, disabled and unknown ids, and the legacy exclusivity checks."
             }
           ]
         }

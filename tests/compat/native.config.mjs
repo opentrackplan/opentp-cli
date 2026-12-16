@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { redirectChanges } from "./redirect-changes.mjs";
 
 const adapter = fileURLToPath(new URL("./native.mjs", import.meta.url));
 const bridge = fileURLToPath(new URL("./generators.mjs", import.meta.url));
@@ -11,7 +12,14 @@ export default defineConfig({
       name: "use-native-cli",
       enforce: "pre",
       transform(source, id) {
+        if (id.endsWith("/src/meta.ts")) {
+          return source.replace(
+            "VERSION: string = pkg.version",
+            `VERSION: string = ${JSON.stringify(process.env.OPENTP_TEST_VERSION)}`,
+          );
+        }
         if (!id.endsWith(".spec.ts")) return;
+        source = redirectChanges(source, id);
         if (id.endsWith("/mcp/server.spec.ts")) {
           return (
             source.replace(

@@ -1,11 +1,11 @@
 // Feed the original Vitest assertions the streams and exit code of a real
 // executable. No TypeScript command implementation is used by this adapter.
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { relative } from "node:path";
 import { expect, onTestFinished } from "vitest";
+import { call } from "./generators.mjs";
 
 // The executable has no access to vi.stubGlobal. Route the fake webhook
 // bindings to a disposable server, passing each original URL to the spy.
@@ -44,38 +44,9 @@ export function registerGenerator(generator) {
   probes.set(generator.name, generator);
 }
 
-function probePlugin(generator) {
-  const root = mkdtempSync(join(tmpdir(), "opentp-probe-"));
-  const dir = join(root, "probe");
-  mkdirSync(dir);
-  // Capture the data and test the freeze and copy semantics inside the VM.
-  writeFileSync(
-    join(dir, "index.js"),
-    `
-    export default {name: ` +
-      JSON.stringify(generator.name) +
-      `, generate(ctx) {
-      function frozen(o) {
-        return o == null || typeof o !== 'object' ||
-          (Object.isFrozen(o) && Object.values(o).every(frozen))
-      }
-      if (!frozen(ctx.cliConfig)) throw Error('Mutable CLI settings')
-      if (!(ctx.dictionaries instanceof Map)) throw Error('Expected dictionary map')
-      const values = ctx.events.map(e => {
-        const copy = ctx.effective(e)
-        copy.__probe = true
-        const actual = ctx.effective(e)
-        if (actual.__probe) throw Error('Shared effective fields')
-        return actual
-      })
-      return { stdout:JSON.stringify([{...ctx,dictionaries:[...ctx.dictionaries]},values]) }
-    }}
-  `,
-  );
-  return root;
-}
-function replay(probe, output) {
-  const [ctx, values] = JSON.parse(output);
+// Inspect native generator inputs via the test-only bridge. The executable
+// itself uses the JSON generator, so command failures still reach Vitest.
+function replay(probe, [ctx, values]) {
   function freeze(o) {
     if (o && typeof o === "object") {
       for (const v of Object.values(o)) freeze(v);
@@ -91,9 +62,11 @@ function replay(probe, output) {
 export async function main(args = []) {
   const { OPENTP_TEST_BINARY: binary, OPENTP_TEST_TRACE: trace, ...env } = process.env;
   if (!binary) throw Error("Set OPENTP_TEST_BINARY to the absolute path of the Rust executable");
-  const probe = probes.get(args[args.indexOf("generate") + 1]);
-  const dir = probe && probePlugin(probe);
-  const child = spawn(binary, dir ? [...args, "--external-generators", dir] : args, {
+  const argv = [...args];
+  const index = argv.indexOf("generate") + 1;
+  const probe = index && probes.get(argv[index]);
+  if (probe) argv[index] = "json";
+  const child = spawn(binary, argv, {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -106,13 +79,11 @@ export async function main(args = []) {
     child.once("close", (code, signal) =>
       signal ? reject(Error(`opentp terminated with ${signal}`)) : resolve(code),
     );
-  }).finally(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
   });
   const output = Buffer.concat(stdout).toString("utf8");
   const error = Buffer.concat(stderr).toString("utf8");
   if (output) {
-    if (probe) replay(probe, output);
+    if (probe && status === 0) replay(probe, call({ op: "context", args: argv }));
     else if (args.includes("generate") && !args.includes("--help")) process.stdout.write(output);
     else if (
       args.includes("--version") ||

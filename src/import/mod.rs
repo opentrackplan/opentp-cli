@@ -171,7 +171,7 @@ pub fn propose(
             out.errors.push(problem("event.taxonomy",format!("Cannot place the event: the path needs {} (from event.taxonomy, or from the key with keygen in opentp.cli.yaml)",fields.join(", "))));
             continue;
         }
-        let path = template::render(&pattern, &values, &Value::Null, &plan.plugins)?;
+        let path = template::render(&pattern, &values, &Value::Null)?;
         if !draft::relative(&path) {
             out.errors.push(problem(
                 "event.taxonomy",

@@ -126,6 +126,15 @@ function run(binary, cwd) {
   assert.equal(result.status, 1, result.stderr.toString());
   assert.equal(result.stderr.length, 0);
   const doc = JSON.parse(readFileSync(file));
+  if (binary === reference) {
+    for (const warning of doc.warnings) {
+      if (warning.rule === "unknownCheck")
+        warning.message = warning.message.replace(
+          "not a built-in or plugin check",
+          "not a built-in check",
+        );
+    }
+  }
   assert.equal(doc.success, false);
   assert.ok(doc.errors.length > 0);
   // Traversal differs between filesystems. Compare each diagnostic with its

@@ -1,5 +1,4 @@
 use super::pipeline;
-use crate::checks::plugins::Plugins;
 use crate::model::{Object, display, entries, text};
 use regex::Regex;
 use serde_json::Value;
@@ -70,12 +69,7 @@ pub fn problems(value: &Value) -> Vec<String> {
     }
     out
 }
-pub fn render(
-    parts: &[Part],
-    vars: &Value,
-    pipelines: &Value,
-    plugins: &Plugins,
-) -> Result<String, String> {
+pub fn render(parts: &[Part], vars: &Value, pipelines: &Value) -> Result<String, String> {
     let mut out = String::new();
     for piece in parts {
         match piece {
@@ -90,7 +84,7 @@ pub fn render(
                     let pipeline_steps = pipelines
                         .get(step)
                         .ok_or_else(|| format!("Unknown transform '{step}' in pattern"))?;
-                    value = pipeline(pipeline_steps, value, plugins)?;
+                    value = pipeline(pipeline_steps, value)?;
                 }
                 out.push_str(&value)
             }

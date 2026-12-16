@@ -13,235 +13,37 @@ permissions:
 
 jobs:
   check-version:
-    name: Check tag and package versions
+    name: Check tag and Cargo version
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Check Cargo, reference metadata, schemas and release notes
-        env:
-          ENGINE: ${{ vars.OPENTP_RELEASE_ENGINE }}
-        run: |
-          set -euo pipefail
-          case "$ENGINE" in
-            ""|bun|rust) ;;
-            *) echo "::error::Unsupported OPENTP_RELEASE_ENGINE"; exit 1 ;;
-          esac
-          node scripts/check-release.mjs "$GITHUB_REF_NAME"
+      - name: Check Cargo, schemas and release notes
+        run: node scripts/check-release.mjs "$GITHUB_REF_NAME"
 
-  # Both implementations and the four native candidates must pass first.
   verify:
     needs: check-version
     uses: ./.github/workflows/ci.yml
 
-  build:
-    needs: [check-version, verify]
-
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: linux-x64
-            artifact: opentp-linux
-          - os: windows-latest
-            target: windows-x64
-            artifact: opentp.exe
-          - os: macos-latest
-            target: darwin-arm64
-            artifact: opentp-mac
-          - os: macos-15-intel
-            target: darwin-x64
-            artifact: opentp-mac-intel
-
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Setup Bun
-        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
-        uses: oven-sh/setup-bun@v2
-        with:
-          # Keep in sync with ci.yml ("Binary") and the "bun" devDependency in package.json
-          bun-version: '1.4.2'
-
-      - name: Install dependencies
-        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
-        run: npm ci --omit=dev
-
-      - name: Build reference binary
-        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
-        # Standalone binaries must not read bunfig.toml or .env from the working directory (see the smoke test)
-        run: bun build src/cli.ts --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --target=bun-${{ matrix.target }} --outfile ${{ matrix.artifact }}
-
-      # The repository variable stays unset until the owner approves the switch.
-      # Use the exact native artifact exercised by native.yml on this platform.
-      - name: Get verified Rust binary
-        if: vars.OPENTP_RELEASE_ENGINE == 'rust'
-        uses: actions/download-artifact@v4
-        with:
-          name: rust-${{ matrix.artifact }}
-
-      - name: Smoke test the binary
-        shell: bash
-        env:
-          BIN: ./${{ matrix.artifact }}
-        run: |
-          set -euo pipefail
-          chmod +x "$BIN"
-          "$BIN" --version
-
-          # Runs the binary; sets rc and out (stdout + stderr, without carriage returns)
-          run() {
-            rc=0
-            out="$("$BIN" "$@" 2>&1)" || rc=$?
-            out="${out//$'\r'/}"
-          }
-
-          # The summary is the last line; "count=" is always its last field ("✓ All events are valid
-          # count=N" without warnings, "... warnings=W count=N" with them)
-          run validate --root tests/data/coverage-valid
-          echo "$out"
-          if [ "$rc" -ne 0 ] || ! grep -Eq 'All events are valid count=4$' <<<"$out"; then
-            echo "::error::coverage-valid: expected exit code 0 and 'All events are valid count=4' (no warnings), got exit code ${rc}"
-            exit 1
-          fi
-
-          run validate --root tests/data/coverage-invalid
-          echo "$out" | tail -n 3
-          if [ "$rc" -ne 1 ] || ! grep -q 'Validation failed errorCount=' <<<"$out"; then
-            echo "::error::coverage-invalid: expected exit code 1 and 'Validation failed', got exit code ${rc}"
-            exit 1
-          fi
-
-          # Overlapping events: 4 warnings, exit 0
-          run validate --root tests/data/overlap
-          echo "$out" | tail -n 1
-          if [ "$rc" -ne 0 ] || ! grep -Eq 'All events are valid warnings=4 count=12$' <<<"$out"; then
-            echo "::error::overlap: expected exit code 0 and 'All events are valid warnings=4 count=12', got exit code ${rc}"
-            exit 1
-          fi
-
-          # Application repository (plan: ../tracker in opentp.cli.yaml, no opentp.yaml)
-          run validate --root tests/data/application
-          echo "$out"
-          if [ "$rc" -ne 0 ] || ! grep -Eq 'All events are valid count=2$' <<<"$out"; then
-            echo "::error::application: expected exit code 0 and 'All events are valid count=2', got exit code ${rc}"
-            exit 1
-          fi
-
-          # opentp migrate writes files through a temporary file and a rename (Windows paths). On Windows
-          # the checkout has CRLF line endings, which migrate keeps, while the opentp.cli.yaml it creates
-          # uses LF: compare without trailing carriage returns.
-          plan="$RUNNER_TEMP/migrate-2026-01"
-          rm -rf "$plan"
-          cp -R tests/data/migrate-2026-01 "$plan"
-          run migrate --root "$plan"
-          echo "$out" | tail -n 4
-          if [ "$rc" -ne 0 ] || ! diff -r --strip-trailing-cr tests/data/migrate-2026-01.expected "$plan"; then
-            echo "::error::migrate: expected exit code 0 and the files of tests/data/migrate-2026-01.expected, got exit code ${rc}"
-            exit 1
-          fi
-          run validate --root "$plan"
-          echo "$out" | tail -n 1
-          if [ "$rc" -ne 0 ] || ! grep -Eq 'All events are valid warnings=1 count=3$' <<<"$out"; then
-            echo "::error::migrate: the migrated plan must validate ('All events are valid warnings=1 count=3'), got exit code ${rc}"
-            exit 1
-          fi
-          run migrate --root "$plan"
-          if [ "$rc" -ne 0 ] || ! grep -q 'Nothing to migrate' <<<"$out"; then
-            echo "::error::migrate: a second run must print 'Nothing to migrate' and exit 0, got exit code ${rc}"
-            exit 1
-          fi
-
-          run valdiate --root tests/data/coverage-valid
-          if [ "$rc" -ne 2 ]; then
-            echo "::error::unknown command: expected exit code 2, got ${rc}"
-            exit 1
-          fi
-
-          # External plugins are imported through a file URL (Windows paths)
-          run validate --json --root tests/data/coverage-invalid \
-            --external-rules tests/data/coverage-invalid/external-rules
-          if [ "$rc" -ne 1 ] || ! grep -q 'check throwing-check failed:' <<<"$out" \
-            || grep -q "Unknown check 'throwing-check'" <<<"$out"; then
-            echo "::error::--external-rules: the external rule was not loaded (exit code ${rc})"
-            exit 1
-          fi
-
-          # stdout carries the complete generator output: the same bytes as --output (compared with
-          # Node.js, which every runner has, instead of cmp)
-          "$BIN" generate json --root tests/data/coverage-valid > "$RUNNER_TEMP/stdout.json"
-          "$BIN" generate json --root tests/data/coverage-valid -o "$RUNNER_TEMP/output.json"
-          node -e 'const fs = require("node:fs"); const [a, b] = process.argv.slice(1);
-            if (!fs.readFileSync(a).equals(fs.readFileSync(b))) { console.error(`::error::generate json: stdout differs from --output`); process.exit(1); }' \
-            "$RUNNER_TEMP/stdout.json" "$RUNNER_TEMP/output.json"
-
-          # MCP over stdio (raw JSON-RPC, no dependencies): the tool list, three read-only tools, and a
-          # clean exit when stdin closes; plugins that print must not reach stdout (the protocol)
-          node tests/mcp-smoke.mjs "$BIN" mcp --root tests/data/coverage-valid \
-            --external-transforms tests/data/mcp-noisy-plugins/transforms \
-            --external-rules tests/data/mcp-noisy-plugins/rules
-
-          # The binary must not load bunfig.toml (a preload runs arbitrary code) or .env from the
-          # working directory: a plan repository, for example a pull request, controls that directory
-          probe="$RUNNER_TEMP/cwd-probe"
-          rm -rf "$probe"
-          mkdir -p "$probe"
-          cp -R tests/data/coverage-valid "$probe/plan"
-          printf 'preload = ["./preload.js"]\n' > "$probe/bunfig.toml"
-          printf 'require("node:fs").writeFileSync("preload-ran", "x");\n' > "$probe/preload.js"
-          printf 'OPENTP_LOG_LEVEL=bogus\n' > "$probe/.env"
-          bin_abs="$PWD/${BIN#./}"
-          rc=0
-          (cd "$probe" && "$bin_abs" validate --root plan > /dev/null 2>&1) || rc=$?
-          if [ "$rc" -ne 0 ] || [ -e "$probe/preload-ran" ]; then
-            echo "::error::the binary loaded bunfig.toml or .env from the working directory (exit code ${rc})"
-            exit 1
-          fi
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}
-
   release:
-    needs: build
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
         with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: opentp-binaries
           path: binaries
-          pattern: 'opentp*'
-          merge-multiple: true
-
-      - name: List binaries
-        run: ls -la binaries/
-
-      # The installers verify downloads against this file. Asset names are fixed (installers and mirrors use them).
-      - name: Generate SHA256SUMS
+      - name: Verify the approved binaries without rebuilding
         working-directory: binaries
-        run: |
-          set -euo pipefail
-          sha256sum opentp-linux opentp.exe opentp-mac opentp-mac-intel > SHA256SUMS
-          cat SHA256SUMS
-
-      # The "## [X.Y.Z]" section of CHANGELOG.md goes first in the release notes (breaking changes must
-      # be called out); GitHub's generated list of pull requests follows it.
+        run: sha256sum --strict -c SHA256SUMS
       - name: Extract release notes from CHANGELOG.md
         run: |
           set -euo pipefail
@@ -251,14 +53,20 @@ jobs:
             found { print }
           ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
-            echo "::warning title=No changelog entry::CHANGELOG.md has no '## [${version}]' section, so the release notes list only the generated pull requests."
+            echo "::error::Missing release notes for ${version}"
+            exit 1
           fi
           cat "$RUNNER_TEMP/release-notes.md"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: binaries/*
+          files: |
+            binaries/opentp-linux
+            binaries/opentp-mac
+            binaries/opentp-mac-intel
+            binaries/opentp.exe
+            binaries/SHA256SUMS
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
           generate_release_notes: true

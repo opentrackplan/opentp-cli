@@ -8,7 +8,7 @@ use super::{
 };
 use crate::config::tracker;
 use crate::{
-    checks::{Checks, javascript},
+    checks::{Checks, pattern},
     config::{
         file_version,
         plan::Plan,
@@ -33,7 +33,6 @@ impl<'a> Validator<'a> {
         let mut checks = Checks::new(
             &plan.spec()["checks"],
             &plan.settings["checks"]["bindings"],
-            &plan.plugins,
             webhooks,
         );
         checks.plan_webhooks = &plan.plan_webhooks;
@@ -129,10 +128,13 @@ impl<'a> Validator<'a> {
         {
             err(format!("Key length must be <= {max}"))
         }
-        if let Some(pat) = def["pattern"].as_str()
-            && javascript::matches(pat, "u", key) == Ok(false)
-        {
-            err(format!("Key does not match pattern {}", def["pattern"]))
+        if let Some(pat) = def["pattern"].as_str() {
+            match pattern::matches(pat, "u", key) {
+                Ok(false) => err(format!("Key does not match pattern {}", def["pattern"])),
+                Err(e) if e == pattern::LIMIT => err(e),
+                // Syntax errors are reported once on the plan definition.
+                _ => {}
+            }
         }
         if let Some(fmt) = def["format"].as_str()
             && !matches_format(fmt, key)

@@ -1,5 +1,5 @@
 //! Settings from a pinned repository can contribute tracker mappings and rule
-//! bindings. Its plugins, webhooks, generation runs and keygen are never used.
+//! bindings. Its webhooks, generation runs and keygen are never used.
 use super::{
     self as config,
     settings::{self, LABEL, Settings},
@@ -9,7 +9,7 @@ use super::{
 use crate::{
     SPEC_VERSION, VERSION,
     diagnostics::Log,
-    model::{entries, strings, text},
+    model::{entries, text},
     parser::Document,
 };
 use serde_json::{Value, json};
@@ -22,7 +22,6 @@ pub struct Project {
     pub pinned: Option<String>,
     pub tracker_origin: Value,
     pub plan_webhooks: Vec<String>,
-    pub plan_plugins: Vec<String>,
 }
 pub fn merge(app: &Value, plan: &Value) -> Value {
     let mut result = Value::Object(
@@ -34,9 +33,6 @@ pub fn merge(app: &Value, plan: &Value) -> Value {
     let tracker = paths::merge(&plan["tracker"], &app["tracker"]);
     if !tracker.is_null() {
         result["tracker"] = tracker
-    }
-    if let Some(plugins) = app["checks"].get("plugins") {
-        result["checks"]["plugins"] = plugins.clone()
     }
     for key in ["bindings", "severity"] {
         let base = &plan["checks"][key];
@@ -53,24 +49,6 @@ pub fn merge(app: &Value, plan: &Value) -> Value {
         }
     }
     result
-}
-fn warn(log: Log, label: &str, plugins: &[String], webhooks: &[String]) {
-    let mut names = vec![];
-    let mut kinds = vec![];
-    for (name, values) in [("plugins", plugins), ("webhook bindings", webhooks)] {
-        if !values.is_empty() {
-            kinds.push(name);
-            names.push(format!("{name} ({})", values.join(", ")))
-        }
-    }
-    if !names.is_empty() {
-        let bound = if webhooks.is_empty() {
-            "their rules"
-        } else {
-            "them"
-        };
-        log.warn(format!("{label} names {}; {} of the plan repository never run in an application repository (checks bound to {bound} count as unknown checks)",names.join(" and "),kinds.join(" and ")));
-    }
 }
 type Load = fn(&Path, Option<&str>, Log) -> Result<Document, String>;
 fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, String> {
@@ -135,10 +113,6 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
     if !errors.is_empty() {
         return Err(errors.join("\n✗ "));
     }
-    let plan_plugins: Vec<_> = ["keygen", "checks", "generate"]
-        .into_iter()
-        .flat_map(|k| strings(&plan[k]["plugins"]).map(str::to_owned))
-        .collect();
     let plan_webhooks: Vec<_> = entries(&plan["checks"]["bindings"])
         .filter(|(id, v)| {
             v.get("webhook").is_some() && app["checks"]["bindings"].get(*id).is_none()
@@ -155,7 +129,9 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
     if app.get("keygen").is_some() {
         log.warn("opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository")
     }
-    warn(log, &label, &plan_plugins, &plan_webhooks);
+    if !plan_webhooks.is_empty() {
+        log.warn(format!("{label} names webhook bindings ({}); webhook bindings of the plan repository never run in an application repository (checks bound to them count as unknown checks)", plan_webhooks.join(", ")));
+    }
     let mut value = merge(&app, &plan);
     value["plan"] = pinned.clone().into();
     Ok(Project {
@@ -169,7 +145,6 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
         pinned: Some(pinned),
         tracker_origin: origin,
         plan_webhooks,
-        plan_plugins,
     })
 }
 pub fn project(
@@ -205,6 +180,5 @@ pub(crate) fn project_using(
         pinned: None,
         tracker_origin: Value::Null,
         plan_webhooks: vec![],
-        plan_plugins: vec![],
     })
 }

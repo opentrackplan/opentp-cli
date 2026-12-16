@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**/*.ts", "src/checks/*.js", "tests/compat/*.mjs", "scripts/check-release.mjs"]
+    "includes": ["tests/compat/*.mjs", "scripts/*.mjs"]
   },
   "linter": {
     "enabled": true,

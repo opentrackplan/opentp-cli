@@ -1,15 +1,31 @@
 // Run every check in a new directory. A test name or a pre-existing report
 // alone is insufficient evidence of an executed Rust assertion.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { version } from "./current.mjs";
+
 process.chdir(fileURLToPath(new URL("../..", import.meta.url)));
-const temp = mkdtempSync(join(tmpdir(), "opentp-tests-"));
+const temp = realpathSync(mkdtempSync(join(tmpdir(), "opentp-tests-")));
+const reference = join(temp, "reference");
+const commit = "110538a4386f09e53f54f0766cef48042d8c869f";
+const tree = "576ca27cc721d01b5c0d72b8ba8afb8fd52af28a";
+const bundle = join(reference, "dist/index.cjs");
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
 const read = (file) => readFileSync(file, "utf8");
 const json = (file) => JSON.parse(read(file));
@@ -25,11 +41,28 @@ const ids = rows.map(({ file, id, title, occurrence, phase }) => [
 const identity = (file, title) => JSON.stringify([file, title]);
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-function run(program, args, extra = {}, log) {
+// Build the last TypeScript implementation in a disposable directory. Never
+// import a branch head, the developer's node_modules or an old local bundle.
+function prepareReference() {
+  const cmd = (...args) => execFileSync("git", args, { maxBuffer: 32 << 20 });
+  assert.equal(cmd("rev-parse", `${commit}^{tree}`).toString().trim(), tree);
+  mkdirSync(reference);
+  execFileSync("tar", ["-xf", "-", "-C", reference], {
+    input: cmd("archive", "--format=tar", commit),
+  });
+  const npm = (...args) => run("npm", args, {}, undefined, reference);
+  npm("ci", "--no-audit", "--no-fund");
+  npm("run", "lint");
+  npm("run", "typecheck");
+  npm("run", "build");
+}
+
+function run(program, args, extra = {}, log, cwd = process.cwd()) {
   console.log("+", program, ...args);
   const out = log && openSync(log, "wx");
   try {
     const { error, status, signal } = spawnSync(program, args, {
+      cwd,
       env: { ...clean, ...extra },
       stdio: log ? ["ignore", out, out] : "inherit",
     });
@@ -55,6 +88,8 @@ function vitest(name, args = [], env = {}) {
         `--outputFile=${report}`,
       ],
       env,
+      undefined,
+      reference,
     );
   } finally {
     // Surface the original assertion failures, including the first differing value.
@@ -75,7 +110,7 @@ function vitest(name, args = [], env = {}) {
   assert.equal(results.numPassedTests, results.numTotalTests);
   const seen = new Map();
   for (const suite of results.testResults) {
-    const file = relative(process.cwd(), suite.name).replaceAll("\\", "/");
+    const file = relative(reference, suite.name).replaceAll("\\", "/");
     for (const t of suite.assertionResults) {
       const key = identity(file, t.fullName);
       assert.equal(t.status, "passed", key);
@@ -103,7 +138,7 @@ function rust() {
       "--color",
       "never",
     ],
-    {},
+    { OPENTP_REFERENCE_DIR: reference },
     log,
   );
   const seen = new Set();
@@ -145,15 +180,13 @@ function assertRustTest(item, passed, label) {
 }
 
 function regressions(passed, binary, bridge) {
-  run(process.execPath, ["esbuild/esbuild.js"]);
   const drivers = new Map([
     ["yaml", [bridge]],
-    ["plugins", [binary, "node_modules/.bin/bun"]],
     ["reload", [binary]],
     ["streams", [binary]],
-    ["protocol", [binary, "dist/index.cjs"]],
-    ["structure", [binary, "dist/index.cjs"]],
-    ["numbers", [binary, "dist/index.cjs"]],
+    ["protocol", [binary, bundle]],
+    ["structure", [binary, bundle]],
+    ["numbers", [binary, bundle]],
     ["replace", [binary]],
     ["install", [binary]],
   ]);
@@ -167,7 +200,8 @@ function regressions(passed, binary, bridge) {
     } else {
       assert.equal(item.file, `tests/compat/${item.case}.mjs`);
       assert.ok(drivers.has(item.case), item.id);
-      run(process.execPath, [item.file, ...drivers.get(item.case)]);
+      const script = item.case === "yaml" ? join(reference, item.file) : item.file;
+      run(process.execPath, [script, ...drivers.get(item.case)]);
       drivers.delete(item.case);
     }
   }
@@ -183,7 +217,30 @@ function verify() {
   assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
   // Freeze the ordered reference IDs, sources, titles, occurrences and phase assignments.
   assert.equal(digest(ids), "ba0ebcda08bfad42d50f61f9355b15c7681748d126a17c570859fefe97abad6e");
+  prepareReference();
   const baseline = vitest("original");
+  assert.equal(
+    [...baseline.values()].reduce((a, b) => a + b, 0),
+    rows.length,
+  );
+  for (const { file, title, occurrence, id } of rows)
+    assert.ok(baseline.get(identity(file, title)) >= occurrence, id);
+  if (process.argv.includes("--reference-only")) return;
+
+  // Stage only the harness and the new CLI version range after the clean pass.
+  const compat = join(reference, "tests/compat");
+  mkdirSync(compat, { recursive: true });
+  for (const name of readdirSync("tests/compat")) {
+    if (name.endsWith(".mjs")) cpSync(join("tests/compat", name), join(compat, name));
+  }
+  const settings = "tests/data/migrate-2026-01.expected/opentp.cli.yaml";
+  assert.equal(
+    read(join(reference, settings)).replace(">=0.11 <0.12", ">=0.12 <0.13"),
+    read(settings),
+  );
+  cpSync(settings, join(reference, settings));
+  run(join(reference, "node_modules/.bin/biome"), ["check", "tests/compat", "scripts"]);
+
   const passed = rust();
   run("cargo", ["build", "--locked", "--features", "reference", "--example", "compat"]);
   run("cargo", ["build", "--locked", "--release", "--bin", "opentp"]);
@@ -192,10 +249,15 @@ function verify() {
   const trace = join(temp, "executions.jsonl");
   const binary = join(dir, "release", `opentp${ext}`);
   const native = vitest("redirected", ["--config", "tests/compat/native.config.mjs"], {
+    OPENTP_TEST_VERSION: version,
     OPENTP_TEST_BINARY: binary,
     OPENTP_TEST_BRIDGE: join(dir, "debug", "examples", `compat${ext}`),
     OPENTP_TEST_TRACE: trace,
   });
+  assert.equal(
+    [...native.values()].reduce((a, b) => a + b, 0),
+    477,
+  );
   const executed = new Map();
   for (const line of read(trace).trim().split("\n")) {
     const { file, name, operation, status } = JSON.parse(line);
@@ -207,7 +269,6 @@ function verify() {
   const counts = {};
   for (const { file, id, title, occurrence, evidence } of rows) {
     const key = identity(file, title);
-    assert.ok(baseline.get(key) >= occurrence, `${id} missing original test ${key}`);
     assert.ok(evidence?.length, `${id} missing Rust evidence`);
     for (const item of evidence) {
       const label = `${id} ${item.file} ${item.case}`;
@@ -231,6 +292,7 @@ function verify() {
     }
   }
   console.log(`${rows.length}/${testMap.tests}`, "original IDs verified", counts);
+  console.log(rows.filter((item) => item.superseded).length, "IDs cover changed plugin behavior");
   run(process.execPath, ["tests/compat/compare.mjs", binary]);
   regressions(passed, binary, join(dir, "debug", "examples", `compat${ext}`));
 }

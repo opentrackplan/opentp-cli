@@ -114,21 +114,10 @@ try {
   assert.match(bad.stderr, /OPENTP_LOG_LEVEL/);
   assert.equal(sync(["--version"], { OPENTP_LOG_LEVEL: "invalid" }).status, 0);
   assert.equal(sync(["validate", "-r", valid], { OPENTP_LOG_LEVEL: "error" }).stderr, "");
-  // Only the test driver needs Node. The executable must load plugins on its own.
-  const path = join(root, "plugins", "sample");
-  mkdirSync(path, { recursive: true });
-  const body = "a🧭".repeat(540000);
-  writeFileSync(
-    join(path, "index.js"),
-    'export default { name:"large", async generate() { console.log("loaded"); return {stdout:JSON.stringify("a🧭".repeat(540000))} } }',
-  );
-  const plugin = sync(
-    ["generate", "large", "-r", valid, "--external-generators", join(root, "plugins")],
-    { PATH: "" },
-  );
-  assert.equal(plugin.status, 0, plugin.stderr);
-  assert.equal(JSON.parse(plugin.stdout), body);
-  assert.match(plugin.stderr, /loaded/);
+  // The executable must work even when no Node or Bun executable is on PATH.
+  const standalone = sync(["generate", "json", "-r", valid], { PATH: "" });
+  assert.equal(standalone.status, 0, standalone.stderr);
+  assert.equal(JSON.parse(standalone.stdout).events.length, 4);
 
   const report = await check(["validate", "--json", "--root", invalid], 1);
   assert.ok(report.errors.length > 0 && !report.success);

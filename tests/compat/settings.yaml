@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
+opentp: 2026-09
+cli: ">=0.12 <0.13"
+keygen:
+  template: "{area | slug}::{event | slug}"
+  transforms: { slug: [lower, trim, { replace: { from: " ", to: "_" } }, { truncate: 160 }] }
+checks:
+  bindings:
+    ticket-exists:
+      webhook: { url: "https://checks.example.com/ticket", method: POST, headers: { Authorization: "Bearer ${TICKETS_TOKEN}" } }
+    usr-prefix:
+      rule: starts-with
+      params: usr_
+  severity: { overlap: warning, unknownCheck: error }
+tracker: { type: snowplow }
+generate:
+  run:
+    - { generator: json, output: dist/plan.json }
+    - { generator: template, file: templates/events.md.hbs, output: docs/events.md, target: web, events: { area: auth } }
+mcp:
+  tools: [describe, search, validate, generate]
+  write: false
+x-acme-team: analytics

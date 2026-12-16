@@ -1,8 +1,7 @@
-//! Settings for the server and plugin registrations are fixed at startup.
+//! Tool groups are fixed at startup.
 //! Each successful reload owns a new set of derived indexes and cached checks.
 use super::Groups;
 use crate::{
-    checks::plugins::Plugins,
     cli::Options,
     config::{self, TOOL_FILES, application, files, plan::Plan, settings, tracker},
     diagnostics::{Issue, Log},
@@ -165,17 +164,15 @@ fn tree(s: &mut Signature, dir: PathBuf) -> Result<(), String> {
 pub struct Store {
     root: PathBuf,
     explicit: Option<PathBuf>,
-    plugins: Plugins,
     fail_on: Vec<String>,
     snapshot: Option<(Signature, Snapshot)>,
     generation: u64,
 }
 impl Store {
-    pub fn new(options: &Options, plugins: Plugins) -> Self {
+    pub fn new(options: &Options) -> Self {
         Self {
             root: files::absolute(&options.root),
             explicit: options.cli_config.as_deref().map(files::absolute),
-            plugins,
             fail_on: options.fail_on.clone(),
             snapshot: None,
             generation: 0,
@@ -187,10 +184,9 @@ impl Store {
             application::project_using(&root, options.cli_config.as_deref(), None, log, initial)?;
         let cfg = &project.settings;
         let groups = Groups::new(settings::groups(&cfg.value));
-        let plugins = Plugins::from_options(options, &cfg.value, &cfg.dir, log)?;
-        let mut store = Self::new(options, plugins);
+        let mut store = Self::new(options);
         if project.doc.value.is_object() {
-            let plan = Plan::from_project(project, store.plugins.clone(), false)?;
+            let plan = Plan::from_project(project, false)?;
             if let Err(e) = store.install(plan) {
                 log.warn(format!(
                     "The plan cannot be loaded; every tool reports it until it is fixed: {e}"
@@ -239,7 +235,7 @@ impl Store {
     fn reload(&mut self) -> Result<(), String> {
         let project =
             application::project_using(&self.root, self.explicit.as_deref(), None, quiet(), load)?;
-        let plan = Plan::from_project(project, self.plugins.clone(), false)?;
+        let plan = Plan::from_project(project, false)?;
         self.install(plan)
     }
     pub fn current(&mut self) -> Result<&Snapshot, String> {

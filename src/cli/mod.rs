@@ -64,7 +64,6 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
     Ok(0)
 }
 use crate::{
-    checks::plugins::Plugins,
     config::{self, plan::Plan},
     diagnostics::{Issue, format, report},
     validation::Validator,
@@ -91,8 +90,7 @@ fn prepare(options: &Options, log: Log) -> Result<Plan, String> {
     if options.command == Command::Fix && !settings.value["keygen"].is_object() {
         return Err("fix needs keygen in opentp.cli.yaml (key generation is a tool setting: add a keygen section with template and transforms)".into());
     }
-    let plugins = Plugins::from_options(options, &settings.value, &settings.dir, log)?;
-    Plan::from_project(project, plugins, options.command == Command::Generate)
+    Plan::from_project(project, options.command == Command::Generate)
 }
 
 pub fn open(options: &Options, log: Log) -> Result<Plan, String> {

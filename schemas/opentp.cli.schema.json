@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://opentp.dev/schemas/cli/opentp.cli.schema.json",
   "title": "opentp.cli.yaml",
-  "description": "Settings of the OpenTrackPlan reference CLI (opentp): key generation, check bindings and plugins, generator runs, MCP tools. Not part of the OpenTrackPlan format.",
+  "description": "Settings of the OpenTrackPlan reference CLI (opentp): key generation, check bindings, generator runs, MCP tools. Not part of the OpenTrackPlan format.",
   "type": "object",
   "properties": {
     "opentp": {
@@ -11,7 +11,7 @@
       "description": "Must equal the plan's opentp"
     },
     "cli": {
-      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.10 <0.11'",
+      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.12 <0.13'",
       "type": "string",
       "minLength": 1
     },
@@ -51,14 +51,6 @@
               ]
             }
           }
-        },
-        "plugins": {
-          "description": "Directories with custom transform steps (loaded only with --allow-plugins)",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
         }
       },
       "required": [
@@ -69,14 +61,6 @@
     "checks": {
       "type": "object",
       "properties": {
-        "plugins": {
-          "description": "Directories with custom checks (loaded only with --allow-plugins)",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
         "bindings": {
           "description": "Check ids the plan refers to: webhooks, or rules with default params",
           "type": "object",
@@ -149,7 +133,7 @@
                   "rule": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "A built-in or plugin rule"
+                    "description": "A built-in rule"
                   },
                   "params": {
                     "description": "Params used when the plan writes `<id>: true`"
@@ -322,14 +306,6 @@
     "generate": {
       "type": "object",
       "properties": {
-        "plugins": {
-          "description": "Directories with custom generators (loaded only with --allow-plugins)",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
         "run": {
           "description": "What 'opentp generate' without a generator name runs, in order",
           "type": "array",

@@ -96,12 +96,7 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
         }
     }
     if !generators::BUILTINS.contains(&name) {
-        let hint = if run.is_some() {
-            " (opentp mcp does not load generate.plugins)"
-        } else {
-            ""
-        };
-        return Err(format!("Unknown generator '{name}'{hint}"));
+        return Err(format!("Unknown generator '{name}'"));
     }
     let context = Context {
         plan: p,

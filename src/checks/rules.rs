@@ -1,4 +1,4 @@
-use super::javascript;
+use super::pattern;
 use crate::{
     model::{array, display, kind, text},
     resolver::layers::list,
@@ -73,7 +73,7 @@ pub fn builtin(name: &str, value: &Value, params: &Value) -> Value {
         "pattern" => {
             let pattern = params.as_str().unwrap_or_else(|| text(&params["pattern"]));
             let flags = text(&params["flags"]);
-            match javascript::matches(pattern, flags, s) {
+            match pattern::matches(pattern, flags, s) {
                 Ok(true) => (),
                 Ok(false) => {
                     return fail(
@@ -81,6 +81,7 @@ pub fn builtin(name: &str, value: &Value, params: &Value) -> Value {
                         format!("Value \"{s}\" does not match pattern /{pattern}/{flags}"),
                     );
                 }
+                Err(e) if e == pattern::LIMIT => return fail("REGEX_TIMEOUT", e),
                 Err(_) => return fail("INVALID_REGEX", format!("Invalid pattern: {pattern}")),
             }
         }

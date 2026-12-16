@@ -1,6 +1,5 @@
 use opentp::{
     checks::{
-        plugins::Plugins,
         webhook::{Client, Failure},
         *,
     },
@@ -11,21 +10,9 @@ use serde_json::{Value, json};
 
 #[test]
 fn check_environment() {
-    let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("echo");
-    std::fs::create_dir(&dir).unwrap();
-    std::fs::write(
-        dir.join("index.js"),
-        r#"export default { name:"echo", validate(value, params) {
-        return value===params?{valid:true}:{valid:false,error:"got params "+params}
-    }}"#,
-    )
-    .unwrap();
-    let mut plugins = Plugins::default();
-    plugins.load("validate", root.path()).unwrap();
     let spec = json!({"jira-key":{"pattern":"^[A-Z]"},"starts-with":{"minLength":1},"short":{"maxLength":2},"score":{"minimum":0,"maximum":10},"email":{"format":"email"}});
-    let bindings = json!({"bound":{"rule":"echo","params":"default"},"usr-prefix":{"rule":"starts-with","params":"usr_"},"from-plugin":{"rule":"not-loaded-plugin-rule"},"ticket-exists":{"webhook":{"url":"http://127.0.0.1:1/"}}});
-    let env = Checks::new(&spec, &bindings, &plugins, false);
+    let bindings = json!({"bound":{"rule":"contains","params":"default"},"usr-prefix":{"rule":"starts-with","params":"usr_"},"from-plugin":{"rule":"not-loaded-plugin-rule"},"ticket-exists":{"webhook":{"url":"http://127.0.0.1:1/"}}});
+    let env = Checks::new(&spec, &bindings, false);
     use Kind::*;
     for (name, k) in [
         ("jira-key", Portable),
@@ -99,7 +86,9 @@ fn check_environment() {
     assert!(run("custom".into(), json!({"bound":"custom"})).is_empty());
     assert_eq!(
         run("custom".into(), json!({"bound":true})),
-        [json!({"valid":false,"error":"got params default"})]
+        [
+            json!({"valid":false,"code":"CONTAINS_FAILED","error":"Value \"custom\" does not contain \"default\""})
+        ]
     );
     assert!(
         run(
@@ -305,8 +294,7 @@ fn local_webhook() {
         requests
     });
     let bindings = json!({"ticket-exists":{"webhook":{"url":url}}});
-    let plugins = Plugins::default();
-    let caller = Checks::new(&Value::Null, &bindings, &plugins, true);
+    let caller = Checks::new(&Value::Null, &bindings, true);
     let ctx =
         json!({"fieldName":"name","fieldPath":"payload.web.schema.name.value","eventKey":"e"});
     assert!(

@@ -1,5 +1,6 @@
 # Embedded templates and the frozen reference corpus have byte-level tests.
-src/checks/*.js text eol=lf
+scripts/*.sh text eol=lf
+tests/compat/*.yaml text eol=lf
 src/cli/help.txt text eol=lf
 src/generators/typescript/*.ts.txt text eol=lf
 src/mcp/tools.json text eol=lf

@@ -1,4 +1,4 @@
-use crate::checks::javascript;
+use crate::checks::pattern;
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
@@ -79,8 +79,9 @@ pub fn string_problems(s: &str, c: &Value, report_invalid: bool) -> Vec<String> 
         }
     }
     if let Some(p) = c["pattern"].as_str() {
-        match javascript::matches(p, "u", s) {
+        match pattern::matches(p, "u", s) {
             Ok(false) => out.push(format!("Value does not match pattern {}", c["pattern"])),
+            Err(e) if e == pattern::LIMIT => out.push(e),
             Err(e) if report_invalid => out.push(format!(
                 "Invalid regex pattern {}: SyntaxError: {e}",
                 c["pattern"]

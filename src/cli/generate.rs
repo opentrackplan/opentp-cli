@@ -23,7 +23,7 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
     let mut runs = Vec::new();
     let mut problems = vec![];
     if let Some(name) = &o.generator {
-        let available = generators::names(&plan);
+        let available = generators::BUILTINS;
         if !available.contains(&name.as_str()) {
             return Err(format!(
                 "Unknown generator. Available: {} name={}",

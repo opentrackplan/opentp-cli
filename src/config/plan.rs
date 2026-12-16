@@ -1,6 +1,5 @@
 use super::{files, read};
 use crate::{
-    checks::plugins::Plugins,
     diagnostics::{Issue, Log},
     model::{Dictionaries, Event, entries, suggestion, text},
     parser::Document,
@@ -26,21 +25,18 @@ pub struct Plan {
     pub pinned: Option<String>,
     pub tracker_origin: Value,
     pub plan_webhooks: Vec<String>,
-    pub plan_plugins: Vec<String>,
     pub walk: Walk,
     pub dicts: Dictionaries,
     pub events: Vec<Event>,
     pub dict_errors: Vec<Issue>,
     pub event_errors: Vec<Issue>,
     pub keygen_errors: Vec<Issue>,
-    pub plugins: Plugins,
     pub taxonomy: Taxonomy,
     pub bases: crate::resolver::Bases,
 }
 impl Plan {
     pub(crate) fn from_project(
         project: super::application::Project,
-        plugins: Plugins,
         skip_checks: bool,
     ) -> Result<Self, String> {
         use crate::validation::Validator;
@@ -51,15 +47,13 @@ impl Plan {
             settings.value,
             settings.path,
             project.pinned,
-            plugins,
         );
-        plan.plan_plugins = project.plan_plugins;
         plan.plan_webhooks = project.plan_webhooks;
         plan.tracker_origin = project.tracker_origin;
         {
-            let problems = Validator::new(&plan, &[], false).checks.binding_problems(
-                skip_checks || plan.plugins.skipped_checks || !plan.plan_plugins.is_empty(),
-            );
+            let problems = Validator::new(&plan, &[], false)
+                .checks
+                .binding_problems(skip_checks);
             if !problems.is_empty() {
                 return Err(problems
                     .into_iter()
@@ -76,7 +70,6 @@ impl Plan {
         settings: Value,
         settings_path: Option<PathBuf>,
         pinned: Option<String>,
-        plugins: Plugins,
     ) -> Self {
         let walk = Walk::new(&doc, false);
         let config = doc.value;
@@ -85,7 +78,7 @@ impl Plan {
         } else {
             &settings["keygen"]
         };
-        let keygen_errors = keygen_problems(keygen, &config, &plugins);
+        let keygen_errors = keygen_problems(keygen, &config);
         let taxonomy = Taxonomy::new(
             &config,
             if keygen_errors.is_empty() {
@@ -102,14 +95,12 @@ impl Plan {
             pinned,
             tracker_origin: Value::Null,
             plan_webhooks: vec![],
-            plan_plugins: vec![],
             walk,
             dicts: Dictionaries::new(),
             events: vec![],
             dict_errors: vec![],
             event_errors: vec![],
             keygen_errors,
-            plugins,
             taxonomy,
             bases: Default::default(),
         }
@@ -195,10 +186,8 @@ impl Plan {
         let paths = files::scan(&dir, &self.root)?;
         let loader = self.loader();
         let batch = match overlay {
-            Some(reader) => loader.batch(&paths, reader, &self.plugins),
-            None if paths.len() < 128 || !self.plugins.names("factory").is_empty() => {
-                loader.batch(&paths, &mut read, &self.plugins)
-            }
+            Some(reader) => loader.batch(&paths, reader),
+            None if paths.len() < 128 => loader.batch(&paths, &mut read),
             None => loader.parallel(&paths, &self.config, &self.dicts),
         };
         (self.events, self.event_errors) = batch;
@@ -216,7 +205,7 @@ impl Plan {
         doc: Document,
         vars: &Value,
     ) -> Result<Event, Issue> {
-        self.loader().event(rel, file, doc, vars, &self.plugins)
+        self.loader().event(rel, file, doc, vars)
     }
 }
 
@@ -229,7 +218,7 @@ struct EventLoader<'a> {
 
 impl EventLoader<'_> {
     /// Only independent file reads, parsing and structural checks run on workers.
-    /// Keygen plugins and migration overlays use the sequential path. Joining
+    /// Migration overlays use the sequential path. Joining
     /// adjacent slices in input order preserves duplicate-key and error order.
     fn parallel(&self, paths: &[(String, PathBuf)], config: &Value, dicts: &Dictionaries) -> Batch {
         let workers = std::thread::available_parallelism()
@@ -237,9 +226,9 @@ impl EventLoader<'_> {
             .min(8);
         let chunk = paths.len().div_ceil(workers).max(64);
         let read_batch = |files: &[(String, PathBuf)]| {
-            let batch = self.batch(files, &mut read, &Plugins::default());
+            let batch = self.batch(files, &mut read);
             // Each worker owns these events, so the lazy resolution cache
-            // can be filled here without locks or sharing a plugin VM.
+            // can be filled here without locks.
             for event in &batch.0 {
                 event.resolved(config, dicts);
             }
@@ -272,7 +261,7 @@ impl EventLoader<'_> {
             (events, issues)
         })
     }
-    fn batch(&self, paths: &[(String, PathBuf)], reader: &mut Reader, plugins: &Plugins) -> Batch {
+    fn batch(&self, paths: &[(String, PathBuf)], reader: &mut Reader) -> Batch {
         let Some(matcher) = &self.taxonomy.template else {
             return Batch::default();
         };
@@ -284,7 +273,7 @@ impl EventLoader<'_> {
             };
             match reader(file)
                 .map_err(|e| Issue::new("", e))
-                .and_then(|d| self.event(rel, file, d, &vars, plugins))
+                .and_then(|d| self.event(rel, file, d, &vars))
             {
                 Ok(event) => events.push(event),
                 Err(issue) => issues.push(issue.at(rel)),
@@ -292,14 +281,7 @@ impl EventLoader<'_> {
         }
         (events, issues)
     }
-    fn event(
-        &self,
-        rel: &str,
-        file: &Path,
-        doc: Document,
-        vars: &Value,
-        plugins: &Plugins,
-    ) -> Result<Event, Issue> {
+    fn event(&self, rel: &str, file: &Path, doc: Document, vars: &Value) -> Result<Event, Issue> {
         let value = &doc.value;
         if !value.is_object() {
             return Err(Issue::new(
@@ -362,14 +344,16 @@ impl EventLoader<'_> {
         walk.issues = unknown;
         let structure = schema::issues(File::Event, value);
         let taxonomy = self.taxonomy.extract(self.defs, vars, &ev["taxonomy"]);
-        let (expected, key_error) =
-            match self.taxonomy.key.as_ref().map(|parts| {
-                template::render(parts, &taxonomy, &self.keygen["transforms"], plugins)
-            }) {
-                Some(Ok(s)) => (Some(s), None),
-                Some(Err(e)) => (None, Some(e)),
-                None => (None, None),
-            };
+        let (expected, key_error) = match self
+            .taxonomy
+            .key
+            .as_ref()
+            .map(|parts| template::render(parts, &taxonomy, &self.keygen["transforms"]))
+        {
+            Some(Ok(s)) => (Some(s), None),
+            Some(Err(e)) => (None, Some(e)),
+            None => (None, None),
+        };
         let key = text(&ev["key"]).to_owned();
         Ok(Event {
             file: file.to_owned(),

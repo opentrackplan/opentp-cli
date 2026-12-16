@@ -11,6 +11,7 @@ use node_semver::{Range, Version};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 pub const LABEL: &str = "opentp.cli.yaml";
+pub const REMOVED_PLUGINS: &str = "JavaScript plugins are no longer supported. Remove plugin settings and flags. Use built-in checks, transforms or generators, or compile a custom Rust build.";
 pub const GROUPS: [&str; 4] = ["describe", "search", "validate", "generate"];
 pub const MIXED: &str = "opentp.cli.yaml: plan: an application repository has no opentp.yaml of its own, but the project root has one (remove plan: in a plan repository, or opentp.yaml in an application repository)";
 

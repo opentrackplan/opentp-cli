@@ -2,7 +2,7 @@
 //! user-named maps may contain keys that would be reserved elsewhere.
 use super::schema::{event_path, valid_id};
 use crate::{
-    checks::javascript,
+    checks::pattern,
     diagnostics::Issue,
     model::{entries, path},
     parser::Document,
@@ -49,7 +49,7 @@ pub fn invalid_id(id: &str) -> String {
 }
 pub fn check_regex(value: &Value, at: &str, out: &mut Vec<Issue>) {
     if let Some(p) = value.as_str()
-        && let Err(reason) = javascript::check(p, "u")
+        && let Err(reason) = pattern::check(p, "u")
     {
         out.push(Issue::new(
             at,

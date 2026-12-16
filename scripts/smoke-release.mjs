@@ -1,0 +1,113 @@
+// Exercise a release binary against the checked-out fixtures on its target OS.
+// The separate contract runner also verifies the frozen inputs byte for byte.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const binary = resolve(process.argv[2]);
+const examples = process.argv[3];
+const tmp = mkdtempSync(join(tmpdir(), "opentp smoke "));
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
+
+function run(status, args, cwd = process.cwd()) {
+  const result = spawnSync(binary, args, { cwd, env, encoding: "utf8", timeout: 30000 });
+  if (result.error) throw result.error;
+  const output = result.stderr.replaceAll("\r\n", "\n");
+  assert.equal(result.status, status, [args.join(" "), output, result.stdout].join("\n"));
+  return { output, stdout: result.stdout };
+}
+
+function snapshot(root) {
+  return Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = join(entry.parentPath, entry.name);
+        return [file.slice(root.length), readFileSync(file, "utf8")];
+      }),
+  );
+}
+
+function report(root, expectedEvents, warnings = 0) {
+  const { stdout } = run(0, ["validate", "--json", "-v", "--root", root]);
+  const data = JSON.parse(stdout);
+  assert.equal(data.success, true);
+  assert.equal(data.events, expectedEvents);
+  assert.deepEqual(data.errors, []);
+  assert.equal(data.warnings.length, warnings);
+  return data.warnings;
+}
+try {
+  const valid = "tests/data/coverage-valid";
+  report(valid, 4);
+  assert.match(run(0, ["validate", "--root", valid]).output, /All events are valid count=4\s*$/);
+  assert.match(
+    run(1, ["validate", "--root", "tests/data/coverage-invalid"]).output,
+    /Validation failed errorCount=/,
+  );
+  run(2, ["valdiate", "--root", valid]);
+  const overlap = ["validate", "--root", "tests/data/overlap"];
+  assert.match(run(0, overlap).output, /All events are valid warnings=4 count=12\s*$/);
+  assert.match(
+    run(1, [...overlap, "--fail-on", "overlap"]).output,
+    /Validation failed errorCount=4 warningCount=0 eventCount=12\s*$/,
+  );
+  report("tests/data/application", 2);
+  run(2, ["fix", "--root", "tests/data/application"]);
+
+  const source = "tests/data/migrate-2026-01";
+  const plan = join(tmp, "migrate");
+  cpSync(source, plan, { recursive: true });
+  assert.match(run(2, ["validate", "--root", plan]).output, /Run "opentp migrate"/);
+  run(0, ["migrate", "--root", plan]);
+  const expected = snapshot(`${source}.expected`);
+  assert.deepEqual(snapshot(plan), expected);
+  report(plan, 3, 1);
+  assert.match(run(0, ["migrate", "--root", plan]).output, /Nothing to migrate/);
+  run(0, ["migrate", "--check", "--root", plan]);
+  assert.deepEqual(snapshot(plan), expected);
+
+  const dest = join(tmp, "out.json");
+  const generate = ["generate", "json", "--root", valid];
+  const piped = run(0, generate).stdout;
+  run(0, [...generate, "-o", dest]);
+  assert.deepEqual(Buffer.from(piped), readFileSync(dest));
+  execFileSync(process.execPath, ["tests/mcp-smoke.mjs", binary, "mcp", "--root", valid], {
+    env,
+    stdio: "inherit",
+  });
+
+  // Running in an untrusted plan must not preload a script or read .env.
+  cpSync(valid, join(tmp, "plan"), { recursive: true });
+  writeFileSync(join(tmp, "bunfig.toml"), 'preload = ["./preload.js"]\n');
+  writeFileSync(join(tmp, "preload.js"), 'require("node:fs").writeFileSync("preload-ran", "x");\n');
+  writeFileSync(join(tmp, ".env"), "OPENTP_LOG_LEVEL=bogus\n");
+  run(0, ["validate", "--root", "plan"], tmp);
+  assert.ok(!existsSync(join(tmp, "preload-ran")));
+
+  if (examples) {
+    report(join(examples, "simple"), 1);
+    report(join(examples, "full"), 5);
+    const warnings = report(join(examples, "extensions"), 1, 2);
+    const names = warnings.map((w) => {
+      assert.equal(w.rule, "unknownCheck");
+      const [, id] = w.message.match(/^Unknown check '(mytool\.[^']+)'/);
+      return id;
+    });
+    assert.equal(new Set(names).size, 2);
+    console.log("Spec examples verified");
+  }
+  console.log("Release smoke tests passed");
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}

@@ -151,6 +151,13 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
             continue;
         }
         let at_child = path(at, name);
+        if name == "plugins" && matches!(at, "checks" | "keygen" | "generate") {
+            out.push(format!(
+                "{at_child}: {}",
+                crate::config::settings::REMOVED_PLUGINS
+            ));
+            continue;
+        }
         if let Some(keys) = &rule.property_names {
             if keys.pattern.is_some() && !valid_id(name) {
                 out.push(format!("{at_child}: Invalid check id: it must start with a letter and contain only letters, digits, '_', '.' or '-'"));

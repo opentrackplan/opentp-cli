@@ -12,11 +12,11 @@ use std::{fs, path::Path};
 
 #[test]
 fn merge_permissions() {
-    let plan = json!({"opentp":SPEC_VERSION,"plan":"../elsewhere","keygen":{"template":"{area}::{event}","plugins":["./transforms"]},
-        "checks":{"plugins":["./checks"],"bindings":{"shared":{"rule":"pattern","params":"^plan"},"plan-only":{"rule":"min-length","params":2},"plan-hook":{"webhook":{"url":"https://plan.example.com/check"}}},"severity":{"overlap":"warning","unknownCheck":"error"}},
+    let plan = json!({"opentp":SPEC_VERSION,"plan":"../elsewhere","keygen":{"template":"{area}::{event}"},
+        "checks":{"bindings":{"shared":{"rule":"pattern","params":"^plan"},"plan-only":{"rule":"min-length","params":2},"plan-hook":{"webhook":{"url":"https://plan.example.com/check"}}},"severity":{"overlap":"warning","unknownCheck":"error"}},
         "tracker":{"type":"snowplow","event":"event-uri","contexts":{"dimensions":"dimensions-uri"},"map":{"dimension_*":"contexts.dimensions","application_id":"atomic.app_id"},
         "setBy":{"app":["application_id","user_id"],"tracker":["platform"]},"targets":{"ios":{"map":{"os_version":"contexts.dimensions"}}}},
-        "generate":{"plugins":["./generators"],"run":[{"generator":"json","output":"plan.json"}]},"mcp":{"tools":["describe"]}});
+        "generate":{"run":[{"generator":"json","output":"plan.json"}]},"mcp":{"tools":["describe"]}});
     let app = json!({"opentp":SPEC_VERSION,"plan":"../tracker","keygen":{"template":"{event}"},
         "checks":{"bindings":{"shared":{"rule":"pattern","params":"^app"}},"severity":{"overlap":"off"}},
         "tracker":{"type":"snowplow","map":{"application_id":"event.app"},"setBy":{"app":["user_id"]}}});
@@ -26,9 +26,9 @@ fn merge_permissions() {
         "map":{"dimension_*":"contexts.dimensions","application_id":"event.app"},"setBy":{"app":["user_id"],"tracker":["platform"]},"targets":{"ios":{"map":{"os_version":"contexts.dimensions"}}}},
         "checks":{"bindings":{"shared":{"rule":"pattern","params":"^app"},"plan-only":{"rule":"min-length","params":2}},"severity":{"overlap":"off","unknownCheck":"error"}}})
     );
-    let app = json!({"opentp":SPEC_VERSION,"plan":"../tracker","checks":{"plugins":["./app-checks"]},"generate":{"run":[{"generator":"yaml","output":"app.yaml"}]},"mcp":{"tools":["search"]}});
+    let app = json!({"opentp":SPEC_VERSION,"plan":"../tracker","generate":{"run":[{"generator":"yaml","output":"app.yaml"}]},"mcp":{"tools":["search"]}});
     let result = merge(&app, &plan);
-    assert_eq!(result["checks"]["plugins"], json!(["./app-checks"]));
+    assert!(result["checks"].get("plugins").is_none());
     for name in ["generate", "mcp", "plan"] {
         assert_eq!(result[name], app[name])
     }
@@ -69,7 +69,7 @@ fn local_reference() {
         settings::find(&plan, None).unwrap(),
         Some(plan.join("opentp.cli.yaml"))
     );
-    assert!(p.plan_plugins.is_empty() && p.plan_webhooks.is_empty());
+    assert!(p.plan_webhooks.is_empty());
     assert_eq!(
         p.tracker_origin,
         json!({"app":{"type":"snowplow","map":{"step_index":"contexts.dimensions"}},"planLabel":"opentp.cli.yaml of the plan '../tracker'"})

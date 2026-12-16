@@ -1,4 +1,5 @@
 // Serve a local release layout and run the actual installers in a disposable home.
+
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -6,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { version } from "./current.mjs";
 
 const windows = process.platform === "win32";
 // install.sh selects the native Apple Silicon release even in a translated shell.
@@ -24,7 +26,7 @@ const binary = resolve((translated && process.argv[3]) || process.argv[2]);
 const bytes = readFileSync(binary);
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 const hash = digest(bytes);
-const version = JSON.parse(readFileSync("package.json")).version;
+
 const release = `/releases/download/v${version}/`;
 const home = mkdtempSync(join(tmpdir(), "opentp installer "));
 const dest = join(home, ".opentp", "bin", windows ? "opentp.exe" : "opentp");

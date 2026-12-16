@@ -3,10 +3,8 @@
 // each compiled binary, where devDependencies are not installed).
 //
 // Usage: node tests/mcp-smoke.mjs <command> [args...]
-//   node tests/mcp-smoke.mjs node dist/index.cjs mcp --root tests/data/coverage-valid
 //   node tests/mcp-smoke.mjs ./opentp-mac mcp --root tests/data/coverage-valid
-// CI and the release workflow also pass the plugins in tests/data/mcp-noisy-plugins, which print to
-// stdout at import: any stdout line that is not JSON-RPC fails the test.
+// Any stdout line that is not JSON-RPC fails the test.
 //
 // It speaks raw JSON-RPC (newline-delimited, a 2025-era initialize handshake), checks the tool list,
 // calls a few read-only tools against the coverage-valid fixture, closes stdin, and requires the

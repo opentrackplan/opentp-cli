@@ -182,6 +182,10 @@ fn dense_summaries() {
 fn indexed_vs_reference() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let output = std::process::Command::new("node")
+        .current_dir(
+            std::env::var_os("OPENTP_REFERENCE_DIR")
+                .expect("Use node tests/compat/verify.mjs for the reference suite"),
+        )
         .args([
             "node_modules/vitest/vitest.mjs",
             "run",
