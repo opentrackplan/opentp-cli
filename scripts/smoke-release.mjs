@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -47,7 +48,50 @@ function report(root, expectedEvents, warnings = 0) {
   assert.equal(data.warnings.length, warnings);
   return data.warnings;
 }
+// Run the published examples as one workflow. A batch that is valid for a
+// different plan would make the instructions fail on a fresh checkout.
+function documentedCommands() {
+  const blocks = (file) =>
+    Array.from(
+      readFileSync(file, "utf8")
+        .replaceAll("\r\n", "\n")
+        .matchAll(/^\x60{3}yaml\n([\s\S]*?)^\x60{3}/gm),
+      (match) => match[1],
+    );
+  const snippets = blocks("docs/getting-started.md").slice(0, 3);
+  assert.deepEqual(blocks("README.md").slice(1, 4), snippets);
+  const [plan, settings, event] = snippets;
+  const root = join(tmp, "documented commands");
+  const config = join(root, "opentp.cli.yaml");
+  const login = join(root, "events/auth/login_click.yaml");
+  mkdirSync(join(root, "events/auth"), { recursive: true });
+  writeFileSync(join(root, "opentp.yaml"), plan);
+  writeFileSync(config, settings);
+  writeFileSync(login, event);
+  report(root, 1);
+
+  const [keygen, wrong, fixed] = blocks("docs/fix.md");
+  writeFileSync(config, keygen);
+  writeFileSync(login, wrong);
+  run(0, ["fix"], root);
+  assert.equal(readFileSync(login, "utf8"), fixed);
+
+  writeFileSync(config, settings);
+  writeFileSync(join(root, "task.yaml"), blocks("docs/import.md")[0]);
+  const before = snapshot(root);
+  run(0, ["import", "task.yaml", "--dry-run"], root);
+  assert.deepEqual(snapshot(root), before);
+  run(0, ["import", "task.yaml"], root);
+  report(root, 3);
+  writeFileSync(config, blocks("docs/config.md")[0]);
+  run(0, ["generate"], root);
+  const exported = (name) => JSON.parse(readFileSync(join(root, "build", name), "utf8")).events;
+  assert.equal(exported("tracking-plan.json").length, 3);
+  assert.equal(exported("auth-web.json").length, 1);
+}
+
 try {
+  documentedCommands();
   const valid = "tests/data/coverage-valid";
   report(valid, 4);
   assert.match(run(0, ["validate", "--root", valid]).output, /All events are valid count=4\s*$/);

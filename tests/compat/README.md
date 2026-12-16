@@ -68,11 +68,11 @@ Only `invalid` and `external-rule` allow diagnostics in a different order, with 
 
 ## Measurements
 
-On macOS or Linux, compare two matching, trusted executables from the repository root using Python 3.9 or newer.
+On macOS or Linux, compare two trusted executables for the same spec version from the repository root using Python 3.9 or newer.
 
 ```sh
 python3 scripts/bench.py /path/to/compiled-reference ./target/release/opentp \
   --samples 30 --output /tmp/opentp-bench.json
 ```
 
-The script creates deterministic disposable plans and alternates the order after warm-up. It verifies results and status before recording elapsed time, peak RSS, median, p95 and the individual samples. Each MCP sample includes initialization, a first search to build the index and ten timed searches in the same process. Use a quiet machine and record the architecture, toolchains and executable hashes alongside the report.
+The script records both versions and SHA-256 digests. It verifies and normalizes the version in CLI and MCP responses. For the invalid-plan case, it checks JSON formatting and groups errors by event to account for the old binary reading directories in filesystem order. It creates deterministic disposable plans and alternates the order after warm-up. It verifies results and status before recording elapsed time, peak RSS, median, p95 and the individual samples. Each MCP sample includes initialization, a first search to build the index and ten timed searches in the same process. Use a quiet machine and record the architecture, toolchains and executable hashes alongside the report.

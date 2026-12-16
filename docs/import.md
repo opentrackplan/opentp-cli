@@ -10,36 +10,38 @@ sidebar:
 Reads one YAML file with several events, validates them against the plan, and writes each event to its own file at the path of the events template. Use it when events arrive as one file: written by an analyst or an AI agent for one task, attached to a ticket, or pasted from a review.
 
 ```bash
-opentp import task.yaml            # validate and write
-opentp import task.yaml --dry-run  # validate and show the files; write nothing
-opentp import task.yaml --force    # also replace event files that are already there
-opentp import task.yaml --json     # the result as one JSON document
+opentp import task.yaml --dry-run  # preview the new files
+opentp import task.yaml            # validate and write the batch
+opentp validate                    # check the resulting plan
 ```
 
 ## The input file
 
-Each event is a complete event file, and the events are separated by `---` lines (YAML documents). A `...` line ends a document; documents with only blanks or comments are skipped.
+Each event is a complete YAML document. Separate events with `---` lines. A `...` line ends a document. The CLI skips empty documents and documents containing only comments.
+
+Start with the plan and key generation settings from [Getting Started](/cli/getting-started). Save this batch as `task.yaml` in the plan root.
 
 ```yaml
 opentp: 2026-09
 event:
   key: catalog::apply_filters
   taxonomy:
-    description: "Apply the filters"
+    action: Apply the catalog filters
   payload:
     schema:
-      filter_name: { title: "Filter", required: true }
+      event_name: { value: apply_filters }
 ---
 opentp: 2026-09
 event:
   key: crm::open
-  taxonomy: {}
+  taxonomy:
+    action: Open the customer record
   payload:
     schema:
-      event_action: { value: Open }
+      event_name: { value: open_customer }
 ```
 
-Each document is written as it is: comments and formatting stay.
+After a successful import, the plan has three events, including the original login event. The CLI preserves comments and formatting in each document. To replace an existing file, run `opentp import task.yaml --force --dry-run` and review the preview before removing `--dry-run`.
 
 ## Where each event goes
 

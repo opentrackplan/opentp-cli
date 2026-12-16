@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import statistics
 import subprocess
@@ -88,7 +89,19 @@ def session(process, start):
     return rows, {"initialize_ms": cold, "search_ms": warm}
 
 
-def run(exe, name, root):
+def identity(exe):
+    output = subprocess.check_output([exe, "--version"], env=ENV, timeout=30)
+    match = re.fullmatch(
+        rb"opentp v([^\s]+) \(spec (\d{4}-\d{2})\)\nSchemas: https://opentp.dev/schemas/\2\n",
+        output,
+    )
+    if not match:
+        raise RuntimeError(f"Unexpected version output from {exe}")
+    return dict(version=match[1].decode(), spec=match[2].decode(),
+                sha256=hashlib.sha256(exe.read_bytes()).hexdigest())
+
+
+def run(exe, name, root, version):
     size, args = CASES[name]
     interactive = name == "mcp"
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as error:
@@ -113,11 +126,18 @@ def run(exe, name, root):
             raise RuntimeError(f"{name} exited with {process.returncode}: {stderr[:400]}")
         output.seek(0)
         data = output.read()
+        output_size = len(data)
+        # Check each version before comparing releases. Normalization is outside the timer.
         if interactive:
+            assert rows[0]["serverInfo"]["version"] == version
+            output_size = len(json.dumps(rows, sort_keys=True).encode())
+            rows[0]["serverInfo"]["version"] = "<version>"
             data = json.dumps(rows, sort_keys=True).encode()
             assert b"ready on stdio" in stderr
         elif name == "version":
-            assert data.startswith(b"opentp v")
+            prefix = f"opentp v{version} ".encode()
+            assert data.startswith(prefix)
+            data = b"opentp v<version> " + data[len(prefix):]
         elif name == "export":
             assert len(json.loads(data)["events"]) == size
         else:
@@ -125,10 +145,19 @@ def run(exe, name, root):
             assert report["events"] == size
             assert bool(report["errors"]) == (name == "invalid")
             assert bool(report["warnings"]) == (name == "dense")
+            if name == "invalid":
+                # The Bun executable traverses in filesystem order. Require identical
+                # formatting, multiplicity and diagnostics within each event.
+                def serialize():
+                    return (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode()
+                assert serialize() == data
+                assert len(report["errors"]) == size
+                report["errors"].sort(key=lambda error: error["event"])
+                data = serialize()
         digest = hashlib.sha256(data + b"\0" + stderr).hexdigest()
         divisor = 1024**2 if sys.platform == "darwin" else 1024
         stats.update(elapsed_ms=elapsed, peak_mib=usage.ru_maxrss/divisor)
-        return stats, digest, len(data)
+        return stats, digest, output_size
 
 
 def summary(samples):
@@ -140,16 +169,19 @@ def summary(samples):
     return result
 
 
-def compare(name, exes, count):
+def compare(name, exes, count, identities):
     with tempfile.TemporaryDirectory(prefix="opentp-bench-") as work:
         root = Path(work)
         fixture(root, name, CASES[name][0])
         samples = {k: [] for k in exes}
+        lengths = {}
         expected = None
         for iteration in range(count+1):
             order = list(exes) if iteration % 2 else list(reversed(exes))
             for key in order:
-                row, digest, length = run(exes[key], name, root)
+                row, digest, length = run(exes[key], name, root, identities[key]["version"])
+                if lengths.setdefault(key, length) != length:
+                    raise RuntimeError(f"{name}: unstable output size from {key}")
                 if expected is not None and digest != expected:
                     raise RuntimeError(f"{name}: mismatched output from {key} in run {iteration}")
                 expected = digest
@@ -159,7 +191,7 @@ def compare(name, exes, count):
         for k, group in values.items():
             print(name, k, *(f"{m}={x['median']:.2f}/{x['p95']:.2f}" for m, x in group.items()),
                   flush=True)
-        return dict(summary=values, samples=samples, output_bytes=length)
+        return dict(summary=values, samples=samples, output_bytes=lengths)
 
 
 def timeout(*_args):
@@ -178,10 +210,13 @@ def main():
         parser.error("--samples must be positive")
     signal.signal(signal.SIGALRM, timeout)
     exes = {"baseline": args.reference.resolve(), "rust": args.candidate.resolve()}
-    report = dict(platform=platform.platform(), samples=args.samples, cases={},
+    identities = {key: identity(exe) for key, exe in exes.items()}
+    if identities["baseline"]["spec"] != identities["rust"]["spec"]:
+        parser.error("Both executables must support the same spec version")
+    report = dict(platform=platform.platform(), samples=args.samples, cases={}, binaries=identities,
                   bytes={k: exe.stat().st_size for k, exe in exes.items()})
     for name in args.cases or CASES:
-        report["cases"][name] = compare(name, exes, args.samples)
+        report["cases"][name] = compare(name, exes, args.samples, identities)
         if args.output:
             args.output.write_text(json.dumps(report, indent=2) + "\n")
 
