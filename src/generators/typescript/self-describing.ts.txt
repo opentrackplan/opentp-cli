@@ -1,0 +1,26 @@
+export type SelfDescribingJson = { schema: string; data: Record<string, unknown> };
+export type SelfDescribingEvent = { event: SelfDescribingJson; context?: SelfDescribingJson[] };
+
+/**
+ * The Snowplow function this module calls. The functions of `@snowplow/browser-tracker` fit as
+ * they are; for the JavaScript tag, use `jsTag(window.snowplow)`.
+ */
+export interface Tracker {
+  trackSelfDescribingEvent(event: SelfDescribingEvent): void;
+}
+
+/**
+ * The Snowplow JavaScript tag (`window.snowplow`, `window.sp`) as the Tracker of this module.
+ * `api: "v2"` passes positional arguments, as tags before 3.0 expect.
+ */
+export function jsTag(
+  tag: (method: string, ...args: unknown[]) => void,
+  api: "v2" | "v3" = "v3",
+): Tracker {
+  return {
+    trackSelfDescribingEvent: (event) =>
+      api === "v2"
+        ? tag("trackSelfDescribingEvent", event.event, event.context ?? [])
+        : tag("trackSelfDescribingEvent", event),
+  };
+}

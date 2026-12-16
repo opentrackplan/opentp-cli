@@ -1,0 +1,357 @@
+//! Single-step migration from the preceding OpenTrackPlan revision.
+mod analysis;
+mod config;
+mod definitions;
+mod edit;
+mod report;
+mod scan;
+mod settings;
+mod webhooks;
+pub use report::{Mode, Outcome};
+
+pub fn cli_range(version: &str) -> String {
+    let mut parts = version
+        .split('.')
+        .map(|s| s.parse::<usize>().unwrap_or_default());
+    let major = parts.next().unwrap_or_default();
+    let minor = parts.next().unwrap_or_default();
+    if major == 0 {
+        format!(">=0.{minor} <0.{}", minor + 1)
+    } else {
+        format!(">={major}.{minor} <{}", major + 1)
+    }
+}
+mod verify;
+use crate::{
+    PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC,
+    config::{TOOL_FILES, files, settings as cli},
+};
+pub use report::{Change, Finding, Summary};
+use report::{Findings, MERGE_KEY};
+use scan::{File, inside, rel};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+use verify::Proposed;
+
+enum Failure {
+    Usage(String),
+    Errors(Vec<Finding>),
+}
+impl From<Finding> for Failure {
+    fn from(e: Finding) -> Self {
+        Self::Errors(vec![e])
+    }
+}
+pub fn migrate(root: &Path, cli_config: Option<&Path>, mode: Mode) -> Outcome {
+    migrate_with(root, cli_config, mode, definitions::event, verify::write)
+}
+
+type EditFile = fn(
+    &File,
+    &serde_json::Value,
+    &analysis::View,
+    &webhooks::Webhooks,
+    &mut Findings,
+) -> Result<(String, report::Notes), Finding>;
+fn migrate_with(
+    root: &Path,
+    cli_config: Option<&Path>,
+    mode: Mode,
+    edit_file: EditFile,
+    write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
+) -> Outcome {
+    let root = files::absolute(root);
+    match run(&root, cli_config, mode, edit_file, write) {
+        Ok(result) => result,
+        Err(Failure::Usage(msg)) => Outcome::usage(mode, msg),
+        Err(Failure::Errors(errors)) => Outcome::failed(mode, errors),
+    }
+}
+fn read_settings(
+    path: &Path,
+    name: &str,
+    errors: &mut Vec<Finding>,
+) -> Result<Option<File>, Failure> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let file = match File::read(path.into(), name.into()) {
+        Ok(file) => file,
+        Err(e) => {
+            errors.push(e);
+            return Ok(None);
+        }
+    };
+    if file.data().get("plan").is_some() {
+        return Err(Failure::Usage(
+            "migrate edits the plan repository; run it there (opentp.cli.yaml has plan:)".into(),
+        ));
+    }
+    cli::check_shape(&file.doc, cli::LABEL).map_err(Failure::Usage)?;
+    Ok(Some(file))
+}
+fn read_config(root: &Path, errors: &mut Vec<Finding>) -> Result<Option<File>, Failure> {
+    let mut names = TOOL_FILES[..2].iter().filter(|s| root.join(s).exists());
+    let Some(&name) = names.next() else {
+        return Err(Failure::Usage(format!(
+            "opentp.yaml not found in {}",
+            root.display()
+        )));
+    };
+    if names.next().is_some() {
+        return Err(Failure::Usage(format!(
+            "Both opentp.yaml and opentp.yml exist in {}; keep one",
+            root.display()
+        )));
+    }
+    let mut file = match File::read(root.join(name), name.into()) {
+        Ok(file) => file,
+        Err(e) => {
+            errors.push(e);
+            return Ok(None);
+        }
+    };
+    file.kind = "other";
+    if !file.data().is_object() {
+        return Err(Failure::Usage(format!(
+            "{name}: expected a mapping with 'opentp', 'info' and 'spec'"
+        )));
+    }
+    match file.version() {
+        "" => Err(Failure::Usage(format!(
+            "{name}: missing required field: opentp"
+        ))),
+        PREV | SPEC => Ok(Some(file)),
+        v => Err(Failure::Usage(format!(
+            "This plan uses OpenTrackPlan {v}; opentp migrate upgrades {PREV} plans to {SPEC}"
+        ))),
+    }
+}
+fn dictionary_types(docs: &[File], dir: Option<&Path>) -> HashMap<String, String> {
+    let mut types = HashMap::new();
+    if let Some(dir) = dir {
+        for d in docs
+            .iter()
+            .filter(|f| f.kind == "dictionary" && inside(Some(dir), &f.abs))
+        {
+            if let Some(t) = analysis::dictionary_type(d.data()) {
+                types
+                    .entry(rel(dir, &d.abs.with_extension("")))
+                    .or_insert(t);
+            }
+        }
+    }
+    types
+}
+fn select<'a>(
+    docs: &'a [File],
+    hooks: &mut webhooks::Webhooks,
+    findings: &mut Findings,
+) -> (Vec<&'a File>, Vec<&'a File>) {
+    let mut events = vec![];
+    let mut pending = vec![];
+    for file in docs {
+        let version = file.version();
+        if file.kind == "other" {
+            if version == PREV {
+                let msg = if file.data().get("event").is_some() && file.data().get("dict").is_some()
+                {
+                    "Has opentp: 2026-01 and both an event and a dict key: not migrated"
+                } else {
+                    "Has opentp: 2026-01 but no event or dict key: not migrated"
+                };
+                findings.warn(&file.rel, "", msg);
+            }
+            continue;
+        }
+        match version {
+            PREV => pending.push(file),
+            SPEC => hooks.reserve(file.data()),
+            v => {
+                findings.warn(
+                    &file.rel,
+                    "opentp",
+                    format!("opentp: {v} is not {PREV}: not migrated"),
+                );
+                continue;
+            }
+        }
+        if file.kind == "event" {
+            events.push(file)
+        }
+    }
+    (events, pending)
+}
+
+fn run(
+    root: &Path,
+    explicit: Option<&Path>,
+    mode: Mode,
+    edit_file: EditFile,
+    write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
+) -> Result<Outcome, Failure> {
+    let mut result = Outcome::empty(mode);
+    let mut errors = vec![];
+    let cli_path = cli::find(root, explicit)
+        .map_err(Failure::Usage)?
+        .unwrap_or_else(|| root.join(cli::LABEL));
+    let cli_rel = rel(root, &cli_path);
+    let cli = read_settings(&cli_path, &cli_rel, &mut errors)?;
+    let config = read_config(root, &mut errors)?;
+    let directory = |name: &str| -> Option<PathBuf> {
+        Some(files::join(
+            root,
+            config.as_ref()?.data()["spec"]["paths"][name]["root"].as_str()?,
+        ))
+    };
+    let events_path = directory("events");
+    let dicts_path = directory("dictionaries");
+    let events_dir = events_path.as_deref();
+    let dicts_dir = dicts_path.as_deref();
+    if let Some(dir) = events_dir
+        && dir.symlink_metadata().is_err()
+        && let Some(file) = &config
+    {
+        errors.push(file.error(
+            "spec.paths.events.root",
+            format!("Events directory not found: {}", dir.display()),
+        ));
+    }
+    let dirs = [events_dir, dicts_dir]
+        .into_iter()
+        .flatten()
+        .filter(|d| d.symlink_metadata().is_ok())
+        .collect::<Vec<_>>();
+    let scan = scan::scan(root, &dirs);
+    errors.extend(scan.errors);
+    let Some(config) = config.filter(|_| errors.is_empty()) else {
+        return Err(Failure::Errors(errors));
+    };
+    let mut findings = Findings {
+        warnings: scan.warnings,
+        ..Default::default()
+    };
+    let mut hooks = webhooks::Webhooks::new(cli.as_ref());
+    let previous = config.version() == PREV;
+    if !previous {
+        hooks.reserve(config.data())
+    }
+    let (events, pending) = select(&scan.docs, &mut hooks, &mut findings);
+    if pending.is_empty() && !previous {
+        result.warnings = findings.warnings;
+        result.finish();
+        return Ok(result);
+    }
+    let unbound = hooks.references(cli.as_ref());
+    let mut inputs = pending.clone();
+    if previous {
+        inputs.push(&config)
+    }
+    let mut sorted = inputs.clone();
+    sorted.sort_by(|a, b| a.rel.cmp(&b.rel));
+    for file in sorted {
+        hooks.collect(file)
+    }
+    hooks.warn(&mut findings);
+    let problems = hooks.problems();
+    if !problems.is_empty() {
+        return Err(Failure::Errors(problems));
+    }
+    for file in inputs {
+        for place in &file.doc.merges {
+            let path = match file.kind {
+                "other" => analysis::moved(place),
+                "event" => place.strip_prefix("event.").unwrap_or(place).to_owned(),
+                _ => place.clone(),
+            };
+            findings.manual(&file.rel, &path, MERGE_KEY)
+        }
+    }
+    let (view, converted) = if previous {
+        let dicts = dictionary_types(&scan.docs, dicts_dir);
+        let analysis = analysis::analyze(&config, &events, events_dir, &dicts, &mut findings);
+        let converted = config::migrate(&config, &analysis, &hooks, &mut findings)?;
+        result.summary.catalog.fields = analysis.fields.len();
+        result.summary.catalog.slots = analysis.slots;
+        result.summary.moved_base_fields = converted.moved;
+        result.summary.keygen_moved = converted.keygen.is_some();
+        (analysis.view, Some(converted))
+    } else {
+        (analysis::View::from_config(config.data()), None)
+    };
+    let mut changes = Vec::with_capacity(pending.len() + 2);
+    for file in pending {
+        let (text, notes) = edit_file(file, config.data(), &view, &hooks, &mut findings)?;
+        if text != file.source {
+            let dir = if file.kind == "event" {
+                events_dir
+            } else {
+                dicts_dir
+            };
+            result.changed.push(Change::new(
+                &file.rel,
+                file.kind,
+                !inside(dir, &file.abs),
+                notes,
+            ));
+            changes.push(Proposed::edit(file, text));
+        }
+    }
+    let keygen = converted.as_ref().and_then(|c| c.keygen.as_ref());
+    if let Some((text, notes)) = settings::build(cli.as_ref(), keygen, &hooks.added)? {
+        let change = Change::new(&cli_rel, "cli-config", false, notes);
+        if cli.is_some() {
+            result.changed.push(change)
+        } else {
+            result.created.push(change)
+        }
+        changes.push(Proposed {
+            path: &cli_path,
+            rel: &cli_rel,
+            original: cli.as_ref(),
+            settings: true,
+            text,
+        });
+    }
+    if let Some(c) = converted
+        && c.text != config.source
+    {
+        result
+            .changed
+            .push(Change::new(&config.rel, "config", false, c.notes));
+        changes.push(Proposed::edit(&config, c.text));
+    }
+    verify::verify(
+        root,
+        &config,
+        cli.as_ref(),
+        &cli_path,
+        &changes,
+        &mut findings,
+    )
+    .map_err(Failure::Errors)?;
+    for id in unbound {
+        findings.manual.push(Finding::new(&cli_rel,&format!("checks.bindings.{id}"),format!("The plan refers to the check '{id}' but opentp.cli.yaml does not bind it (an interrupted earlier run?): add its webhook binding")));
+    }
+    result.warnings = findings.warnings;
+    result.summary.webhook_bindings = hooks.added.into_iter().map(|b| b.id).collect();
+    if !changes.is_empty() {
+        result.manual = findings.manual;
+        if mode == Mode::Write {
+            if let Err(error) = write(&changes) {
+                return Ok(Outcome {
+                    write_error: true,
+                    ..Outcome::failed(mode, vec![error])
+                });
+            }
+            result.summary.written = true;
+        }
+    }
+    result.finish();
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests;

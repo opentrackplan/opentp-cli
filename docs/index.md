@@ -102,6 +102,7 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 | `OPENTP_ROOT` | Default for `--root` |
 | `OPENTP_LOG_LEVEL` | `trace`, `debug`, `info` (default), `warn`, `error` or `fatal`. Any other value is a usage error (exit code `2`) |
 | `OPENTP_ALLOW_PLUGINS` | `1`: load the plugins named in `opentp.cli.yaml`, like `--allow-plugins` |
+| `OPENTP_PLUGIN_RUNTIME` | Rust candidate only. Absolute path to Node.js or Bun for [trusted plugins](/cli/config#plugin-runtimes) that need runtime-specific APIs. Defaults to embedded QuickJS. This setting does not grant consent. |
 | `OPENTP_WEBHOOK_ENV` | Environment variables that webhook bindings may use in `${VAR}` (names separated by commas or spaces). Unset or empty: none |
 | `OPENTP_CACHE_DIR` | Where git plans of application repositories are cached (default: `$XDG_CACHE_HOME/opentp` or `~/.cache/opentp`; `~/Library/Caches/opentp` on macOS; `%LOCALAPPDATA%\opentp\Cache` on Windows). Keep it outside checkouts of untrusted changes |
 

@@ -1,0 +1,14 @@
+# Embedded templates and the frozen reference corpus have byte-level tests.
+src/checks/*.js text eol=lf
+src/cli/help.txt text eol=lf
+src/generators/typescript/*.ts.txt text eol=lf
+src/mcp/tools.json text eol=lf
+schemas/**/*.json text eol=lf
+tests/compat/*.json text eol=lf
+tests/compat/*.mjs text eol=lf
+# Migration creates this settings file with LF and keeps existing files' line endings.
+tests/data/migrate-2026-01.expected/opentp.cli.yaml text eol=lf
+*.rs text eol=lf
+Cargo.toml text eol=lf
+Cargo.lock text eol=lf
+install/install.sh text eol=lf

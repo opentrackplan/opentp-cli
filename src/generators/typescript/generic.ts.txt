@@ -1,0 +1,4 @@
+/** Sends one event: its key and its payload, laid out by the tracker binding of opentp.cli.yaml */
+export interface Tracker {
+  send(key: string, payload: Record<string, unknown>): void;
+}

@@ -267,7 +267,8 @@ try {
 if (-not $hasExistingOther) {
   $userPath = Get-Env -Key "Path"
   $parts = if ($userPath) { $userPath -split ';' } else { @() }
-  $parts = $parts | Where-Object { $_ -and $_.Trim().Length -gt 0 }
+  # A single pipeline result is a string. Keep an array so += appends a directory.
+  $parts = @($parts | Where-Object { $_ -and $_.Trim().Length -gt 0 })
 
   if ($parts -notcontains $installDir) {
     $parts += $installDir

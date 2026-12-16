@@ -29,150 +29,87 @@ By participating in this project, you agree to maintain a respectful and inclusi
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/my-feature`
 3. Make your changes
-4. Run tests: `npm test`
-5. Run linter: `npm run lint`
-6. Run the type-checks: `npm run typecheck`
-7. Commit with a clear message
-8. Push and create a Pull Request
+4. Add regression tests and run the relevant checks below.
+5. Update the source docs and changelog for user-visible changes.
+6. Commit with a clear message.
+7. Push and create a pull request.
 
 ## Development Setup
 
 ### Prerequisites
 
-- Node.js `^20.19.0 || >=22.12.0` (the `engines` range; CI tests Node 20 and 22). Node 18 is end-of-life and the dev tooling (vite 7 / vitest 4) does not run on it. `engines` describes only this development toolchain: users install the standalone binaries, which do not need Node.js.
-- npm
+- Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The C dependencies need a native compiler and build tools. Use the platform setup in [native.yml](.github/workflows/native.yml) for distribution builds.
+- Git is used for application plans and local repository tests. The test process must be able to bind a loopback port.
+- Use Node.js `^20.19.0 || >=22.12.0` and npm for the TypeScript reference, schema generation, compiler tests and compatibility harness. The dev dependencies pin Bun for those checks. Ordinary native builds and built-in commands do not run it.
 
 ### Getting Started
 
 ```bash
-# Clone the repository
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
+cargo build --locked --release
+./target/release/opentp validate --root tests/data/coverage-valid
+cargo fmt --all --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked
+```
 
-# Install dependencies (exactly as locked, like CI)
+### Compatibility checks
+
+```bash
 npm ci
-
-# Run tests
-npm test
-
-# Build
-npm run build
-
-# Run linter
 npm run lint
-
-# Type-check src/ (tsconfig.json) and src/ + *.spec.ts (tsconfig.test.json)
 npm run typecheck
+npm run schema
+git diff --exit-code -- schemas/opentp.cli.schema.json
+node tests/compat/verify.mjs
+node scripts/check-release.mjs - ./target/release/opentp
 ```
 
-### Project Structure
+The [compatibility suite](tests/compat/README.md) runs the original Vitest tests, a Rust build with the test-only `reference` feature, the TypeScript bundle and the native executable. For quicker iterations, run `cargo test --locked --test import` or `npm test -- src/import/import.spec.ts`. Keep saved inputs and expected answers independent of the candidate. Exercise commands that write files on disposable copies.
 
-```
-src/
-├── cli.ts              # CLI entry point (argument parsing, commands, help)
-├── core/               # Plan loading, merge, validation, overlap (config, payload, validator, ...)
-├── checks/             # Check ids: spec.checks, bindings, webhooks
-├── cliconfig/          # opentp.cli.yaml: shape, discovery, tracker binding, application repositories
-├── migrate/            # opentp migrate (2026-01 -> 2026-09)
-├── mcp/                # opentp mcp (MCP server over stdio)
-├── rules/              # Built-in checks (historical folder name)
-├── transforms/         # String transformations (keygen)
-├── generators/         # Output generators (JSON, YAML, template) and the generator context
-├── types/              # TypeScript type definitions
-└── util/               # Utility functions
+### Project structure
 
-dist/                   # Bundled CLI output (esbuild)
-docs/                   # CLI documentation (Starlight)
-schemas/                # opentp.cli.schema.json (generated: npm run schema)
-tests/data/             # Integration fixtures for validation, overlap, migrate and application mode
-```
+One Cargo package contains the binary and the library used by the CLI and its tests. There is no separate public library release.
 
-`schemas/opentp.cli.schema.json` is generated from `src/cliconfig/schema.ts` with `npm run schema` (needs Bun); a test fails when it is stale.
+| Paths | Responsibility |
+|---|---|
+| `src/main.rs`, `src/lib.rs`, `src/cli/`, `src/diagnostics/` | Process entry, command dispatch, reports and exit status |
+| `src/config/`, `src/model/`, `src/parser/` | Local and pinned plans, settings, tracker paths, source documents and checked writes |
+| `src/resolver/`, `src/validation/` | Layers, references, structural checks, semantics, drafts and overlap |
+| `src/transforms/`, `src/checks/` | Key generation, rules, plugins and webhooks |
+| `src/generators/`, `src/import/`, `src/migrate/` | Exports, safe imports and version-specific edits |
+| `src/mcp/`, `src/search/` | Stdio protocol, read-only tools, plan snapshots and search index |
+| `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures, reference evidence and executable comparisons |
+| `schemas/`, `docs/`, `install/` | Public schemas, source documentation and binary installers |
 
-### Running Tests
+The original TypeScript files stay beside Rust during the transition. `src/cli.ts` builds to `dist/index.cjs` with `npm run build`. `schemas/opentp.cli.schema.json` is generated from `src/cliconfig/schema.ts` with `npm run schema`. Keep the five files in `schemas/spec/` identical to the supported spec tag.
 
-```bash
-# Run all tests
-npm test
+### Code style and extensions
 
-# Run tests in watch mode
-npm run test:watch
-```
+Run `cargo fmt --all` for Rust and use Biome for JS and TS. Put unit tests near the implementation, or exercise the public behavior in `tests/*.rs`.
 
-### Code Style
-
-We use [Biome](https://biomejs.dev/) for linting and formatting:
-
-```bash
-# Check for issues
-npm run lint
-
-# Auto-fix issues
-npm run lint:fix
-
-# Format code
-npm run format
-```
-
-### Adding New Features
-
-#### Adding a Transform Step
-
-1. Create a new directory: `src/transforms/my-step/`
-2. Create `index.ts` with `StepDefinition`
-3. Create `transform.spec.ts` with tests
-4. Register in `src/transforms/index.ts`
-
-#### Adding a Validation Check
-
-1. Create a new directory: `src/rules/my-check/`
-2. Create `index.ts` with `RuleDefinition`
-3. Create `rule.spec.ts` with tests
-4. Register in `src/rules/index.ts`
-
-#### Adding a Generator
-
-1. Create a new directory: `src/generators/my-generator/`
-2. Create `index.ts` with `GeneratorDefinition`
-3. Create `generator.spec.ts` with tests
-4. Register in `src/generators/index.ts`
+- Register a key generation step in `src/transforms/mod.rs`. Cover parameters, text handling and template use.
+- Register a built-in check in `src/checks/rules.rs`. Test its binding, validation, messages and interaction with the portable checks.
+- Register a generator in `src/generators/mod.rs`. Test the file and stdout paths, filters, invalid input and MCP output. Compile and execute generated TypeScript when its behavior changes.
+- Keep the TypeScript reference and its own tests runnable during the transition. Changes to the supported surface must be reflected in the compatibility tests and docs. Document any deliberate divergence.
 
 ### Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main`, on Node 20 and 22:
-
-1. `npm ci`
-2. `npm run lint`
-3. `npx tsc --noEmit -p .` and `npx tsc --noEmit -p tsconfig.test.json`
-4. `npm test`
-5. `npm run build`
-6. Smoke tests with the built CLI (the summary line ends with `count=N`; with warnings it reads `warnings=W count=N`):
-   - `tests/data/coverage-valid` passes with `count=4` and no warnings; `tests/data/coverage-invalid` fails with exit code `1`; an unknown command exits `2`; `validate --json -v` prints one JSON document; piped `generate json` equals `-o`;
-   - `tests/data/overlap` passes with `warnings=4 count=12` and fails with `--fail-on overlap`;
-   - `tests/data/application` (an application repository, `plan: ../tracker`) passes with `count=2`, and `fix` there exits `2`;
-   - `opentp migrate` on a copy of `tests/data/migrate-2026-01` produces exactly `tests/data/migrate-2026-01.expected`, the result validates (`warnings=1 count=3`), and a second run prints `Nothing to migrate`;
-   - `opentp mcp` answers over stdio (`tests/mcp-smoke.mjs`, with plugins that print to stdout);
-   - the examples of [opentp-spec](https://github.com/opentrackplan/opentp-spec), checked out at the tag that equals `specVersion` in `package.json`: `simple` and `full` pass with no warnings, and `extensions` passes with exactly two warnings, the `unknownCheck` warnings of its `mytool.*` checks.
-7. Node 22 job only: a linux-x64 binary compiled with Bun (the version pinned in `release.yml` and in the `bun` devDependency) must pass `--version`, `coverage-valid`, `application` and the MCP smoke test, and must ignore a `bunfig.toml` and a `.env` in its working directory.
-
-When a change alters these outputs (messages, counts, fixtures), update `ci.yml` and the binary smoke step of `release.yml` in the same change.
+[CI](.github/workflows/ci.yml) runs the TypeScript tests on Node 20 and 22, checks the generated bundle and exercises the Bun binary. It compares the five schemas with the exact spec commit before running the examples. [Native CI](.github/workflows/native.yml) checks formatting, Clippy, tests and the compatibility suite. It builds and exercises each target on its own OS, including both MCP revisions, installers and large pipes.
 
 ## Releasing (maintainers)
 
-1. Bump the version: `npm version X.Y.Z --no-git-tag-version` (updates `package.json` and `package-lock.json`). While the version is `0.x`, a release with breaking changes bumps the minor version.
-2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and start a new empty `## [Unreleased]` section above it. The release notes start with that section (without it the workflow warns and uses only GitHub's generated notes).
-3. Commit, tag `vX.Y.Z` and push the commit and the tag.
-4. `.github/workflows/release.yml` then:
-   - fails unless the tag equals `v` + the `package.json` version (and `package-lock.json` agrees);
-   - runs the full CI workflow as its `verify` job;
-   - builds the four binaries (`opentp-linux`, `opentp.exe`, `opentp-mac`, `opentp-mac-intel`, with `--no-compile-autoload-bunfig --no-compile-autoload-dotenv`) and runs each one on its own platform (version, the coverage, overlap and application fixtures, `opentp migrate` on the migrate fixture, an unknown command, an external rule, `generate json`, the MCP smoke test, and a check that `bunfig.toml` and `.env` in the working directory are ignored) before uploading it;
-   - generates `SHA256SUMS` and publishes a GitHub Release with all five files and the changelog section. A tag with a pre-release suffix (`v1.0.0-rc.1`) becomes a GitHub pre-release, which the installers do not treat as latest.
+1. Decide on a new version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml`, run `cargo check` to refresh the root package in `Cargo.lock` and run `npm version X.Y.Z --no-git-tag-version` for both npm metadata files.
+2. Start a dated changelog section for that version. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
+3. Build and verify the candidate with the checks above. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
+4. The repository variable `OPENTP_RELEASE_ENGINE` selects the release implementation. Its default and `bun` keep the reference path. Only after explicit approval and a successful platform matrix, set it to `rust` to reuse the verified native binaries. Unknown values fail the release.
+5. A maintainer pushes the approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full verification workflow. It smoke-tests each selected executable again, computes `SHA256SUMS` and publishes the four binaries and checksums. A tag with a prerelease suffix becomes a GitHub prerelease.
+6. Verify all five assets, the installer paths and the intended latest release. Coordinate the corresponding website schema redirect and documentation update from released refs. Published tags are immutable. Resolve regressions with a new patch.
 
-The installers download the latest GitHub Release by default, so they need no change for a release. Never move or re-push a published tag: if a release is broken, release a new patch version.
+### Distribution
 
-### Distribution: binaries only
-
-The CLI is distributed only as the release binaries (GitHub Releases and the install scripts). It is not published to npm, now or later: `package.json` is `"private": true`, and the old npm package `opentp` (0.5.0) is obsolete. Do not add an npm publish step, `npm install -g` / `npx` instructions or npm badges. npm remains a development tool only (`npm ci`, `npm test`, `npm run build`, `package-lock.json`). Moving the whole toolchain (tests, build, compile) to Bun is a possible future direction, not a decision.
+The CLI ships only as release binaries. Keep `publish = false` and `package.json` private. The old npm package is obsolete.
 
 ## Commit Messages
 

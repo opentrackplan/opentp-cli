@@ -371,7 +371,11 @@ On a plan with nothing left to migrate, both exit `0` with `✓ Nothing to migra
 
 ## How files are written
 
-Every edit is computed in memory first. If any plan file cannot be parsed or a directory of the events or dictionaries root cannot be read, nothing is written. Every migrated text is then loaded again (aliases resolved), and the migrated `opentp.yaml` and `opentp.cli.yaml` must load as validate loads them; otherwise nothing is written either. Each file is written to a temporary file next to it and renamed over the original (for a symbolic link, next to the file it points to, so the link stays): event and dictionary files first, then `opentp.cli.yaml`, then `opentp.yaml`. If a run is interrupted, run it again: files already on 2026-09 are kept, and the remaining ones are migrated. Line endings (LF or CRLF) and file permissions are kept.
+The CLI prepares all edits in memory and loads the proposed plan and settings before writing. A parse error, an unreadable directory or unusable configuration aborts this step without changing the files. Each replacement uses a temporary file beside the destination, following a symbolic link to keep the link intact. Line endings and permissions are preserved. Events and dictionaries are replaced first, followed by `opentp.cli.yaml` and finally `opentp.yaml`.
+
+The Rust candidate checks for concurrent edits and stages new settings before changing event files. If a write fails before the settings are in place, it attempts to restore the earlier files from the same run. It leaves concurrent edits alone and reports any incomplete recovery. Once the settings are installed, you can rerun `opentp migrate` to finish the upgrade.
+
+Each rename is atomic. The whole migration can still be interrupted. After a forced termination, check for a file named `.opentp-migrate-settings-*` beside the settings file or its link target. It may contain the only copy of webhook bindings moved from events. Keep it private and compare it with `opentp.cli.yaml` and your backup before retrying. Review the diff and run `opentp validate` afterwards.
 
 ## What needs manual attention
 

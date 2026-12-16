@@ -1,0 +1,151 @@
+mod args;
+mod fix;
+mod generate;
+mod import;
+mod migrate;
+use crate::{
+    SPEC_VERSION, VERSION,
+    diagnostics::{Log, stdout},
+};
+pub use args::{Command, Options};
+
+const HELP: &str = concat!(include_str!("help.txt"), "\n");
+
+fn usage(message: &str) -> u8 {
+    eprintln!(
+        "✗ {message}\n{}\nRun 'opentp --help' for the list of commands and options.",
+        HELP.lines()
+            .find(|line| line.starts_with("Usage:"))
+            .expect("usage")
+    );
+    2
+}
+
+pub fn run(args: Vec<String>) -> u8 {
+    let options = match Options::from_env(args) {
+        Ok(o) => o,
+        Err(e) => return usage(&e),
+    };
+    let log = if matches!(options.command, Command::Help | Command::Version) {
+        Log::default()
+    } else {
+        match Log::new(
+            &std::env::var("OPENTP_LOG_LEVEL").unwrap_or_default(),
+            options.verbose,
+        ) {
+            Ok(l) => l,
+            Err(e) => return usage(&e),
+        }
+    };
+    match execute(&options, log) {
+        Ok(code) => code,
+        Err(message) => {
+            log.error(message);
+            2
+        }
+    }
+}
+fn execute(options: &Options, log: Log) -> Result<u8, String> {
+    match options.command {
+        Command::Help => stdout(
+            &HELP
+                .replace("{version}", VERSION)
+                .replace("{spec}", SPEC_VERSION),
+        )?,
+        Command::Version => stdout(&format!(
+            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\n"
+        ))?,
+        Command::Validate | Command::Fix => return validate(options, log),
+        Command::Generate => return generate::run(options, log),
+        Command::Import => return import::run(options, log),
+        Command::Migrate => return migrate::run(options, log),
+        Command::Mcp => return crate::mcp::run(options, log),
+    }
+    Ok(0)
+}
+use crate::{
+    checks::plugins::Plugins,
+    config::{self, plan::Plan},
+    diagnostics::{Issue, format, report},
+    validation::Validator,
+};
+use serde::Serialize;
+
+fn prepare(options: &Options, log: Log) -> Result<Plan, String> {
+    let root = &options.root;
+    let explicit = options.cli_config.as_deref();
+    let writer = match options.command {
+        Command::Fix => Some("fix"),
+        Command::Import => Some("import"),
+        Command::Migrate => Some("migrate"),
+        _ => None,
+    };
+    let project = config::application::project(root, explicit, writer, log)?;
+    let settings = &project.settings;
+    if options.command == Command::Generate
+        && options.generator.is_none()
+        && crate::model::array(&settings.value["generate"]["run"]).is_empty()
+    {
+        return Err("generate needs a generator name or generate.run entries in opentp.cli.yaml (e.g. opentp generate json)".into());
+    }
+    if options.command == Command::Fix && !settings.value["keygen"].is_object() {
+        return Err("fix needs keygen in opentp.cli.yaml (key generation is a tool setting: add a keygen section with template and transforms)".into());
+    }
+    let plugins = Plugins::from_options(options, &settings.value, &settings.dir, log)?;
+    Plan::from_project(project, plugins, options.command == Command::Generate)
+}
+
+pub fn open(options: &Options, log: Log) -> Result<Plan, String> {
+    let mut plan = prepare(options, log)?;
+    plan.load(log)?;
+    Ok(plan)
+}
+
+#[derive(Serialize)]
+struct ValidationReport<'a> {
+    success: bool,
+    events: usize,
+    errors: Vec<&'a Issue>,
+    warnings: Vec<&'a Issue>,
+}
+fn validate(options: &Options, log: Log) -> Result<u8, String> {
+    let mut plan = open(options, log)?;
+    if options.command == Command::Fix {
+        fix::run(&mut plan, log)
+    }
+    log.debug("Starting validation");
+    let results = Validator::new(&plan, &options.fail_on, true).all();
+    let (errors, warnings): (Vec<_>, Vec<_>) = results.iter().partition(|e| e.is_error());
+    let events = plan.events.len();
+    let success = errors.is_empty();
+    if options.json {
+        report(&ValidationReport {
+            success,
+            events,
+            errors,
+            warnings,
+        })?;
+    } else {
+        if !errors.is_empty() {
+            stdout(&format!("{}\n", format::errors(&errors)))?
+        }
+        if !warnings.is_empty() {
+            stdout(&format!("{}\n", format::warnings(&warnings, 20)))?
+        }
+        if success {
+            let warning = if warnings.is_empty() {
+                String::new()
+            } else {
+                format!(" warnings={}", warnings.len())
+            };
+            log.info(format!("✓ All events are valid{warning} count={events}"))
+        } else {
+            log.error(format!(
+                "Validation failed errorCount={} warningCount={} eventCount={events}",
+                errors.len(),
+                warnings.len()
+            ))
+        }
+    }
+    Ok(u8::from(!success))
+}

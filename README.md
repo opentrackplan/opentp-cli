@@ -79,15 +79,20 @@ On Windows, compare `(Get-FileHash .\opentp.exe -Algorithm SHA256).Hash` with th
 
 > **The npm package `opentp` is obsolete.** The CLI is not published to npm. The old npm package (last version 0.5.0, spec `2025-06`) cannot read current plans; if you installed it, remove it with `npm uninstall -g opentp`.
 
-**From source (development):** needs Node.js `^20.19.0 || >=22.12.0`.
+### Building the native candidate
+
+The Rust implementation lives in this repository alongside the TypeScript reference. The public installers continue to fetch the latest published release. Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`.
 
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
-npm ci
-npm run build
-node dist/index.cjs --version
+cargo build --release --locked
+./target/release/opentp --version
 ```
+
+The executable includes the schemas and a JavaScript engine for checks, transforms and generators. You can run the built-in commands without installing Node.js or Bun. Git is needed to fetch an uncached Git plan. For plugins that depend on a specific JavaScript runtime, see [Plugins](docs/config.md#plugins).
+
+Developers can still build the TypeScript reference with `npm ci && npm run build` and run `node dist/index.cjs --version`. See [Contributing](CONTRIBUTING.md) and the [compatibility checks](tests/compat/README.md).
 
 ## Quick Start
 
@@ -392,6 +397,8 @@ A webhook may read only the variables listed in `OPENTP_WEBHOOK_ENV` in the envi
 ## Extensibility
 
 Plugins are JavaScript modules: custom checks, keygen transform steps and generators. Name their directories in `opentp.cli.yaml` (`checks.plugins`, `keygen.plugins`, `generate.plugins`, relative to that file) and allow them per run with `--allow-plugins` or `OPENTP_ALLOW_PLUGINS=1`; without that, opentp warns and runs without them, so a change to the repository cannot make every machine run new code. The `--external-rules`, `--external-transforms` and `--external-generators` options (relative to the current directory) always load. Each `<dir>/<name>/index.js` is loaded as an ES module (`export default { ... }`) or a CommonJS module (`module.exports = { ... }`), depending on the nearest `package.json`. See [docs/config.md](docs/config.md).
+
+The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](docs/config.md#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
 
 ### Custom Rules
 

@@ -1,0 +1,179 @@
+//! Unicode character trigrams and BM25 ranking. The index borrows no events,
+//! so it can be cached for the lifetime of a single immutable plan snapshot.
+use crate::model::{array, display, entries};
+use indexmap::IndexSet;
+use regex::Regex;
+use serde::Serialize;
+use serde_json::Value;
+use std::{collections::HashMap, sync::LazyLock};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+pub fn normalize(s: &str) -> String {
+    s.nfkd()
+        .filter(|&c| !is_combining_mark(c))
+        .collect::<String>()
+        .to_lowercase()
+}
+
+pub fn words(text: &str) -> Vec<String> {
+    let s = normalize(text);
+    tokens(&s).map(str::to_owned).collect()
+}
+fn tokens(s: &str) -> impl Iterator<Item = &str> {
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]{2,}").unwrap());
+    WORD.find_iter(s).map(|m| m.as_str())
+}
+
+type Gram = [char; 3];
+fn grams(s: &str) -> impl Iterator<Item = Gram> {
+    tokens(s).flat_map(|word| {
+        let mut chars = word.chars();
+        let mut last = ['_', chars.next().expect("nonempty token")];
+        chars.chain(['_']).map(move |next| {
+            let gram = [last[0], last[1], next];
+            last = [last[1], next];
+            gram
+        })
+    })
+}
+pub fn trigrams(s: &str) -> Vec<String> {
+    grams(&normalize(s)).map(|g| g.iter().collect()).collect()
+}
+#[derive(Serialize, Debug)]
+pub struct Hit {
+    pub index: usize,
+    pub score: f64,
+}
+pub struct TrigramIndex {
+    postings: HashMap<Gram, Vec<(usize, u32)>>,
+    norms: Vec<f64>,
+}
+const K1: f64 = 1.2;
+const B: f64 = 0.75;
+impl TrigramIndex {
+    pub fn new(documents: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        let mut postings: HashMap<Gram, Vec<(usize, u32)>> = HashMap::new();
+        let mut lengths = vec![];
+        let mut counts = HashMap::new();
+        for (i, doc) in documents.into_iter().enumerate() {
+            let mut size = 0;
+            for g in grams(&normalize(doc.as_ref())) {
+                *counts.entry(g).or_insert(0_u32) += 1;
+                size += 1;
+            }
+            for (g, count) in counts.drain() {
+                postings.entry(g).or_default().push((i, count));
+            }
+            lengths.push(size as f64);
+        }
+        let total: f64 = lengths.iter().sum();
+        let average = if total > 0. {
+            total / lengths.len() as f64
+        } else {
+            1.
+        };
+        let norms = lengths
+            .into_iter()
+            .map(|n| K1 * (1. - B + B * n / average))
+            .collect();
+        Self { postings, norms }
+    }
+    pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
+        let mut scores = HashMap::<usize, f64>::new();
+        let n = self.norms.len() as f64;
+        for g in grams(&normalize(query)).collect::<IndexSet<_>>() {
+            let Some(list) = self.postings.get(&g) else {
+                continue;
+            };
+            let count = list.len() as f64;
+            let idf = (1. + (n - count + 0.5) / (count + 0.5)).ln();
+            for &(i, tf) in list {
+                let tf = f64::from(tf);
+                *scores.entry(i).or_default() += idf * tf * (K1 + 1.) / (tf + self.norms[i]);
+            }
+        }
+        let mut hits = scores
+            .into_iter()
+            .map(|(index, score)| Hit { index, score })
+            .collect::<Vec<_>>();
+        let rank = |a: &Hit, b: &Hit| b.score.total_cmp(&a.score).then(a.index.cmp(&b.index));
+        if hits.len() > limit {
+            hits.select_nth_unstable_by(limit, rank);
+            hits.truncate(limit)
+        }
+        hits.sort_unstable_by(rank);
+        hits
+    }
+}
+fn scalar(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Array(values) => {
+            for x in values {
+                scalar(x, out)
+            }
+        }
+        Value::Null | Value::Object(_) => (),
+        _ => out.push(display(v)),
+    }
+}
+fn collect(v: &Value, out: &mut Vec<String>) {
+    for (k, child) in entries(v) {
+        if k != "schema" {
+            collect(child, out);
+            continue;
+        }
+        for (name, def) in entries(child).filter(|(_, v)| v.is_object()) {
+            out.push(name.clone());
+            for key in ["title", "name", "description"] {
+                if let Some(s) = def[key].as_str() {
+                    out.push(s.to_owned())
+                }
+            }
+            scalar(&def["value"], out);
+            let values = array(&def["enum"]);
+            if values.len() <= 10 {
+                for x in values {
+                    scalar(x, out)
+                }
+            }
+        }
+    }
+}
+pub fn document(key: &str, taxonomy: &Value, payload: &Value) -> String {
+    let mut parts = vec![key.to_owned()];
+    for (_, v) in entries(taxonomy) {
+        scalar(v, &mut parts)
+    }
+    collect(payload, &mut parts);
+    parts.retain(|p| !p.is_empty());
+    parts.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ranking_and_unicode() {
+        let index = TrigramIndex::new([
+            "a button",
+            "a button",
+            "BUTTON",
+            "Café",
+            "Ｃａｆｅ",
+            "other",
+        ]);
+        assert_eq!(
+            index
+                .search("button", 2)
+                .iter()
+                .map(|hit| hit.index)
+                .collect::<Vec<_>>(),
+            [0, 1]
+        );
+        assert_eq!(index.search("cafe", 10).len(), 2);
+        assert!(index.search("button", 0).is_empty());
+        assert_eq!(trigrams("𐐨𐐩"), ["_𐐨𐐩", "𐐨𐐩_"]);
+        let doc = serde_json::json!({"schema":{"x":{"value":true}}});
+        assert_eq!(document("key", &Value::Null, &doc), "key\nx\ntrue");
+    }
+}

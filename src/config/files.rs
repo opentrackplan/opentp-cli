@@ -1,0 +1,189 @@
+use super::{TOOL_FILES, file_version, read};
+use crate::{
+    diagnostics::{Issue, supplement},
+    model::{Dictionaries, text},
+    validation::{
+        document::Walk,
+        schema::{self, File},
+    },
+};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Component, Path, PathBuf},
+};
+
+pub fn slash(p: &Path) -> String {
+    p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")
+}
+pub fn quoted(p: &Path) -> String {
+    serde_json::to_string(&p.to_string_lossy()).expect("path string")
+}
+pub fn join(root: &Path, rel: &str) -> PathBuf {
+    clean(&root.join(rel.trim_start_matches('/')))
+}
+pub fn clean(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => (),
+            Component::ParentDir if out.file_name().is_some_and(|s| s != "..") => {
+                out.pop();
+            }
+            Component::ParentDir if out.has_root() => (),
+            _ => out.push(c),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        out.push(".")
+    }
+    out
+}
+pub fn absolute(path: &Path) -> PathBuf {
+    clean(&std::path::absolute(path).unwrap_or_else(|_| path.to_owned()))
+}
+pub fn scan(dir: &Path, plan_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut files = vec![];
+    if !dir.try_exists().map_err(|e| e.to_string())? {
+        return Ok(files);
+    }
+    let skip = TOOL_FILES.map(|f| absolute(&plan_root.join(f)));
+    // The distributed CLI visits entries depth first in filesystem order.
+    // Generators, dictionary selection, overlap and MCP impose their own order.
+    let open = |p: &Path| fs::read_dir(p).map_err(|e| format!("Cannot read {}: {e}", p.display()));
+    let mut stack = vec![open(dir)?];
+    while let Some(dir_entries) = stack.last_mut() {
+        let Some(next) = dir_entries.next() else {
+            stack.pop();
+            continue;
+        };
+        let entry = next.map_err(|e| e.to_string())?;
+        let file = entry.path();
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            stack.push(open(&file)?);
+            continue;
+        }
+        if file
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("yaml") || s.eq_ignore_ascii_case("yml"))
+            && !(file
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| TOOL_FILES.contains(&s))
+                && skip.contains(&absolute(&file)))
+        {
+            files.push((
+                slash(file.strip_prefix(dir).map_err(|e| e.to_string())?),
+                file,
+            ));
+        }
+    }
+    Ok(files)
+}
+
+pub fn dictionaries(
+    dir: &Path,
+    root: &Path,
+    pinned: bool,
+) -> Result<(Dictionaries, Vec<Issue>), String> {
+    dictionaries_with(dir, root, pinned, &mut read)
+}
+pub(super) fn dictionaries_with(
+    dir: &Path,
+    root: &Path,
+    pinned: bool,
+    read: &mut super::plan::Reader,
+) -> Result<(Dictionaries, Vec<Issue>), String> {
+    let mut issues = vec![];
+    let mut dicts = Dictionaries::new();
+    let mut seen = HashMap::new();
+    let mut files = scan(dir, root)?;
+    files.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
+    for (rel, file) in files {
+        let key = rel.rsplit_once('.').unwrap().0.to_owned();
+        let label = format!("dictionaries/{rel}");
+        if let Some(first) = seen.get(&key) {
+            issues.push(
+                Issue::new(
+                    "",
+                    format!("Both {first} and {rel} exist; keep one ({first} is used)"),
+                )
+                .at(&label),
+            );
+            continue;
+        }
+        seen.insert(key.clone(), rel);
+        let doc = match read(&file) {
+            Ok(d) => d,
+            Err(msg) => {
+                issues.push(Issue::new("", msg).at(&label));
+                continue;
+            }
+        };
+        let v = &doc.value;
+        if !v.is_object() {
+            issues.push(Issue::new("", "Expected a mapping with 'opentp' and 'dict'").at(&label));
+            continue;
+        }
+        let mut current = Walk::new(&doc, false).issues;
+        match text(&v["opentp"]) {
+            "" => current.push(Issue::new("opentp", "Missing required field: opentp")),
+            crate::SPEC_VERSION => (),
+            version => current.push(Issue::new("opentp", file_version(version, pinned))),
+        }
+        let values = &v["dict"]["values"];
+        if let Some(arr) = values.as_array() {
+            let mut first = HashSet::new();
+            let mut duplicates = indexmap::IndexSet::new();
+            for item in arr {
+                if !first.insert(item) {
+                    duplicates.insert(crate::model::numbers::literal(item));
+                }
+            }
+            if !duplicates.is_empty() {
+                current.push(Issue::new(
+                    "dict.values",
+                    format!(
+                        "Duplicate values are not allowed: {}",
+                        duplicates.into_iter().collect::<Vec<_>>().join(", ")
+                    ),
+                ))
+            }
+            supplement(&mut current, schema::issues(File::Dict, v));
+            dicts.insert(key, arr.clone());
+        } else {
+            current.push(Issue::new(
+                "dict.values",
+                if values.is_null()
+                    || values == ""
+                    || values == false
+                    || values.as_f64() == Some(0.)
+                {
+                    "Missing required field: dict.values"
+                } else {
+                    "dict.values must be an array"
+                },
+            ));
+        }
+        issues.extend(current.into_iter().map(|e| e.at(&label)));
+    }
+    Ok((dicts, issues))
+}
+
+pub fn relative(from: &Path, to: &Path) -> PathBuf {
+    let (a, b) = (absolute(from), absolute(to));
+    let common = a
+        .components()
+        .zip(b.components())
+        .take_while(|(l, r)| l == r)
+        .count();
+    if common == 0 {
+        return b;
+    }
+    a.components()
+        .skip(common)
+        .map(|_| Path::new(".."))
+        .chain(b.components().skip(common).map(|c| c.as_os_str().as_ref()))
+        .collect()
+}

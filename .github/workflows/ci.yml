@@ -12,6 +12,9 @@ permissions:
   contents: read
 
 jobs:
+  native:
+    uses: ./.github/workflows/native.yml
+
   test:
     name: test (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
@@ -164,8 +167,7 @@ jobs:
           --external-transforms tests/data/mcp-noisy-plugins/transforms
           --external-rules tests/data/mcp-noisy-plugins/rules
 
-      # The release ships Bun-compiled binaries: build one here too (same Bun as release.yml), so a Bun
-      # change that breaks the binary (entry guard, MCP, plugins) fails CI, not the release
+      # Keep the existing compiled TypeScript release path reproducible.
       - name: Setup Bun
         if: matrix.node-version == '22'
         uses: oven-sh/setup-bun@v2
@@ -220,7 +222,9 @@ jobs:
           persist-credentials: false
 
       - name: Check the bundled schemas against the supported spec tag
-        run: diff -ru opentp-spec/schemas schemas/spec
+        run: |
+          test "$(git -C opentp-spec rev-parse HEAD)" = 202598b86e87cf3a67d21ae71d46aab3a84fb9d4
+          diff -ru opentp-spec/schemas schemas/spec
 
       - name: Smoke test (opentp-spec examples)
         env:

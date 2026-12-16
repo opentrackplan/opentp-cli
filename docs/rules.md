@@ -238,6 +238,8 @@ Unset or empty, `OPENTP_WEBHOOK_ENV` allows no variables (opentp up to 0.9.x rea
 
 ## Custom Checks
 
+The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](/cli/config#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
+
 Create custom checks in JavaScript:
 
 ```javascript

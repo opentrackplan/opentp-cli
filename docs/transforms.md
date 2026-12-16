@@ -66,6 +66,8 @@ Until it is fixed, `validate` and `fix` exit with code `1` without generating ke
 
 ## Custom Steps
 
+The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](/cli/config#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
+
 A step is a module with a `name` and a `factory(params)` that returns a function from string to string:
 
 ```javascript

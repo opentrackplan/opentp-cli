@@ -1,0 +1,18 @@
+function structured(
+  fields: {
+    category: string;
+    action: string;
+    label?: string | undefined;
+    property?: string | undefined;
+    value?: number | undefined;
+  },
+  list: SelfDescribingJson[],
+): StructuredEvent {
+  const event: StructuredEvent = { category: fields.category, action: fields.action };
+  if (fields.label !== undefined) event.label = fields.label;
+  if (fields.property !== undefined) event.property = fields.property;
+  if (fields.value !== undefined) event.value = fields.value;
+  const context = contexts(list);
+  if (context !== undefined) event.context = context;
+  return event;
+}

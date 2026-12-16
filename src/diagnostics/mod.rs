@@ -1,0 +1,192 @@
+use serde::Serialize;
+use std::io::{self, Write};
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Log(u8);
+impl Log {
+    pub fn new(level: &str, verbose: bool) -> Result<Self, String> {
+        let level = match level {
+            "trace" => 0,
+            "debug" => 1,
+            "" | "info" => 2,
+            "warn" => 3,
+            "error" => 4,
+            "fatal" => 5,
+            v => {
+                return Err(format!(
+                    "Invalid OPENTP_LOG_LEVEL '{v}'. Expected one of: trace, debug, info, warn, error, fatal"
+                ));
+            }
+        };
+        Ok(Self(if verbose { 1 } else { level }))
+    }
+    pub fn debug(self, message: impl std::fmt::Display) {
+        if self.0 <= 1 {
+            eprintln!("⋯ {message}")
+        }
+    }
+    pub fn info(self, message: impl std::fmt::Display) {
+        if self.0 <= 2 {
+            eprintln!("{message}")
+        }
+    }
+    pub fn warn(self, message: impl std::fmt::Display) {
+        if self.0 <= 3 {
+            eprintln!("⚠ {message}")
+        }
+    }
+    pub fn error(self, message: impl std::fmt::Display) {
+        if self.0 <= 4 {
+            eprintln!("✗ {message}")
+        }
+    }
+}
+
+/// A pipeline consumer can stop reading normally, for example after one line.
+/// A Windows named pipe can also report the other end already disconnected.
+pub(crate) fn closed_pipe(error: &io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        const ERROR_NO_DATA: i32 = 232;
+        const ERROR_PIPE_NOT_CONNECTED: i32 = 233;
+        if matches!(
+            error.raw_os_error(),
+            Some(ERROR_NO_DATA | ERROR_PIPE_NOT_CONNECTED)
+        ) {
+            return true;
+        }
+    }
+    error.kind() == io::ErrorKind::BrokenPipe
+}
+
+fn write_output(f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> Result<(), String> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    match f(&mut out).and_then(|_| out.flush()) {
+        Err(err) if !closed_pipe(&err) => Err(err.to_string()),
+        _ => Ok(()),
+    }
+}
+pub fn stdout(text: &str) -> Result<(), String> {
+    write_output(|w| w.write_all(text.as_bytes()))
+}
+pub fn report(value: &impl Serialize) -> Result<(), String> {
+    write_output(|w| {
+        crate::model::numbers::write(&mut *w, value, true)?;
+        w.write_all(b"\n")
+    })
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stdout_errors_propagate_except_for_closed_pipes() {
+        use super::{closed_pipe, write_output};
+        use std::io::{Error, ErrorKind};
+        assert!(write_output(|_| Err(ErrorKind::BrokenPipe.into())).is_ok());
+        for kind in [
+            ErrorKind::PermissionDenied,
+            ErrorKind::WriteZero,
+            ErrorKind::StorageFull,
+        ] {
+            assert!(write_output(|_| Err(kind.into())).is_err());
+        }
+        for code in [232, 233] {
+            assert_eq!(closed_pipe(&Error::from_raw_os_error(code)), cfg!(windows));
+        }
+    }
+
+    #[test]
+    fn pretty_json_and_chunked_output() {
+        use serde_json::json;
+        use std::io::Write;
+        let docs = [
+            json!({"success":false,"events":2,"errors":[{"event":"a.yaml","path":"","message":"multi\nline \"quoted\"","severity":"error"}],"warnings":[]}),
+            json!({"success":true,"events":0,"errors":[],"warnings":[]}),
+            json!({"nested":{"list":[1,[2,3],{"a":null}],"empty":{}},"items":[1,"two",null,null,{"deep":[{"x":1}]},[]],"last":"x"}),
+            json!({}),
+        ];
+        for value in docs {
+            let mut out = Vec::new();
+            crate::model::numbers::write(&mut out, &value, true).unwrap();
+            assert_eq!(
+                out,
+                serde_json::to_string_pretty(&value).unwrap().as_bytes()
+            );
+        }
+        let doc = json!({"list":[{"n":0},{"n":1},{"n":2}]});
+        let mut chunks = Vec::new();
+        let mut writer = std::io::BufWriter::with_capacity(16, &mut chunks);
+        crate::model::numbers::write(&mut writer, &doc, true).unwrap();
+        drop(writer);
+        assert_eq!(chunks,b"{\n  \"list\": [\n    {\n      \"n\": 0\n    },\n    {\n      \"n\": 1\n    },\n    {\n      \"n\": 2\n    }\n  ]\n}");
+        let lines: Vec<String> = (0..2500)
+            .map(|i| {
+                if i % 7 == 0 {
+                    format!("\n[{i}]")
+                } else {
+                    format!("line {i}")
+                }
+            })
+            .collect();
+        let mut writer = std::io::BufWriter::new(Vec::new());
+        for line in &lines {
+            writeln!(writer, "{line}").unwrap()
+        }
+        assert_eq!(
+            writer.into_inner().unwrap(),
+            format!("{}\n", lines.join("\n")).as_bytes()
+        );
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Issue {
+    pub event: String,
+    pub path: String,
+    pub message: String,
+    pub severity: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+}
+impl Issue {
+    pub fn new(path: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            event: String::new(),
+            path: path.into(),
+            message: message.into(),
+            severity: "error",
+            rule: None,
+        }
+    }
+    pub fn at(mut self, file: &str) -> Self {
+        self.event = file.to_owned();
+        self
+    }
+    pub fn warning(mut self) -> Self {
+        self.severity = "warning";
+        self
+    }
+    pub fn with_rule(mut self, id: &str) -> Self {
+        self.rule = Some(id.into());
+        self
+    }
+    pub fn is_error(&self) -> bool {
+        self.severity == "error"
+    }
+}
+pub fn within(parent: &str, child: &str) -> bool {
+    child
+        .strip_prefix(parent)
+        .is_some_and(|s| s.is_empty() || s.starts_with(['.', '[']))
+}
+/// Retain the specific semantic issue when a schema alternative also failed.
+pub fn supplement(issues: &mut Vec<Issue>, extra: Vec<Issue>) {
+    let before = issues.len();
+    for issue in extra {
+        if !issues[..before]
+            .iter()
+            .any(|e| within(&issue.path, &e.path) || within(&e.path, &issue.path))
+        {
+            issues.push(issue)
+        }
+    }
+}
+pub mod format;

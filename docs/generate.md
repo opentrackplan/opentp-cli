@@ -338,6 +338,8 @@ opentp generate template --file templates/events.md.tpl
 
 ## Custom Generators
 
+The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](/cli/config#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
+
 A generator is a module whose default export (or `module.exports`) has a `name` and a `generate(context)` function that returns `{ stdout }` or `{ files: [{ path, content }] }` (or a promise of one):
 
 ```javascript

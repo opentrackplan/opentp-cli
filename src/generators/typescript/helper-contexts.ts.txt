@@ -1,0 +1,9 @@
+/** The contexts that carry a value */
+function contexts(list: SelfDescribingJson[]): SelfDescribingJson[] | undefined {
+  const kept: SelfDescribingJson[] = [];
+  for (const { schema, data } of list) {
+    const value = compact(data);
+    if (value !== undefined) kept.push({ schema, data: value });
+  }
+  return kept.length > 0 ? kept : undefined;
+}

@@ -19,6 +19,7 @@ pids/
 node_modules/
 
 # Build outputs
+/target/
 build/
 dist/
 releases/

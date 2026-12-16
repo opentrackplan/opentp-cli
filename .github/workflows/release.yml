@@ -13,29 +13,24 @@ permissions:
 
 jobs:
   check-version:
-    name: Check tag matches package.json
+    name: Check tag and package versions
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compare tag with package.json and package-lock.json
+      - name: Check Cargo, reference metadata, schemas and release notes
+        env:
+          ENGINE: ${{ vars.OPENTP_RELEASE_ENGINE }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          pkg_version="$(node -p "require('./package.json').version")"
-          lock_version="$(node -p "require('./package-lock.json').version")"
-          if [ "$tag" != "v${pkg_version}" ]; then
-            echo "::error::Tag ${tag} does not match package.json version ${pkg_version} (expected tag v${pkg_version}). Do not move the tag: bump the version and push a new tag."
-            exit 1
-          fi
-          if [ "$lock_version" != "$pkg_version" ]; then
-            echo "::error::package-lock.json version ${lock_version} does not match package.json version ${pkg_version}. Use 'npm version X.Y.Z --no-git-tag-version' to bump both."
-            exit 1
-          fi
-          echo "Releasing ${tag}"
+          case "$ENGINE" in
+            ""|bun|rust) ;;
+            *) echo "::error::Unsupported OPENTP_RELEASE_ENGINE"; exit 1 ;;
+          esac
+          node scripts/check-release.mjs "$GITHUB_REF_NAME"
 
-  # The full CI workflow (lint, both type-checks, tests on Node 20/22, build, smoke tests).
+  # Both implementations and the four native candidates must pass first.
   verify:
     needs: check-version
     uses: ./.github/workflows/ci.yml
@@ -71,27 +66,36 @@ jobs:
           cache: 'npm'
 
       - name: Setup Bun
+        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
         uses: oven-sh/setup-bun@v2
         with:
           # Keep in sync with ci.yml ("Binary") and the "bun" devDependency in package.json
           bun-version: '1.4.2'
 
       - name: Install dependencies
+        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
         run: npm ci --omit=dev
 
-      - name: Build binary
+      - name: Build reference binary
+        if: vars.OPENTP_RELEASE_ENGINE != 'rust'
         # Standalone binaries must not read bunfig.toml or .env from the working directory (see the smoke test)
         run: bun build src/cli.ts --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --target=bun-${{ matrix.target }} --outfile ${{ matrix.artifact }}
 
-      # `verify` compiles only a linux-x64 binary. Run every binary on its own runner before it is uploaded, so
-      # a Bun-specific regression (entry guard, exit codes, plugin import(), Windows paths) cannot be
-      # released. Bash on every runner (Git Bash on Windows).
+      # The repository variable stays unset until the owner approves the switch.
+      # Use the exact native artifact exercised by native.yml on this platform.
+      - name: Get verified Rust binary
+        if: vars.OPENTP_RELEASE_ENGINE == 'rust'
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-${{ matrix.artifact }}
+
       - name: Smoke test the binary
         shell: bash
         env:
           BIN: ./${{ matrix.artifact }}
         run: |
           set -euo pipefail
+          chmod +x "$BIN"
           "$BIN" --version
 
           # Runs the binary; sets rc and out (stdout + stderr, without carriage returns)
@@ -222,6 +226,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: binaries
+          pattern: 'opentp*'
           merge-multiple: true
 
       - name: List binaries

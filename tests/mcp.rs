@@ -1,0 +1,192 @@
+use opentp::{
+    cli::{Command, Options},
+    diagnostics::Log,
+    mcp::{Groups, MAX_BYTES, Server, Store},
+};
+use serde_json::{Value, json};
+use std::{fs, path::Path, time::Duration};
+
+const EVENT: &str = "events/auth/2/false/login_button_click.yaml";
+const KEY: &str = "auth::login_button_click::click::login_button::p2::internal-false";
+
+fn copy(source: &Path, out: &Path) {
+    fs::create_dir_all(out).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let p = entry.unwrap().path();
+        let dest = out.join(p.file_name().unwrap());
+        if p.is_dir() {
+            copy(&p, &dest)
+        } else {
+            fs::copy(&p, &dest).unwrap();
+        }
+    }
+}
+
+fn plan() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    copy(Path::new("tests/data/coverage-valid"), dir.path());
+    dir
+}
+
+fn start(root: &Path) -> Result<(Store, Groups), String> {
+    let options = Options {
+        command: Command::Mcp,
+        root: root.into(),
+        ..Default::default()
+    };
+    Store::start(&options, Log::new("fatal", false).unwrap())
+}
+
+#[test]
+fn refresh_all_indexes_on_size_time_creation_and_deletion() {
+    let dir = plan();
+    let root = dir.path();
+    let (mut store, _) = start(root).unwrap();
+    let event = root.join(EVENT);
+    let snap = store.current().unwrap();
+    let generation = snap.generation;
+    assert!(std::ptr::eq(snap.search(), snap.search()));
+    assert!(std::ptr::eq(snap.overlap(), snap.overlap()));
+    assert!(std::ptr::eq(snap.validation(), snap.validation()));
+    assert!(snap.validation().is_empty());
+    assert!(snap.by_key(KEY).is_some());
+    assert_eq!(store.current().unwrap().generation, generation);
+
+    // Keep length constant, only change timestamp.
+    let old = fs::metadata(&event).unwrap().modified().unwrap();
+    fs::File::open(&event)
+        .unwrap()
+        .set_modified(old + Duration::from_secs(10))
+        .unwrap();
+    assert_eq!(store.current().unwrap().generation, generation + 1);
+    // Keep timestamp constant, change size.
+    let file = fs::File::open(&event).unwrap();
+    let time = file.metadata().unwrap().modified().unwrap();
+    let source = fs::read_to_string(&event).unwrap();
+    let updated = source.replace(KEY, "zzqwxunique");
+    fs::write(&event, &updated).unwrap();
+    file.set_modified(time).unwrap();
+    let snap = store.current().unwrap();
+    assert_eq!(snap.generation, generation + 2);
+    assert!(snap.by_key(KEY).is_none());
+    assert!(snap.by_key("zzqwxunique").is_some());
+    assert_eq!(snap.search().search("zzqwx", 5).len(), 1);
+    assert!(snap.validation().iter().any(|e| e.is_error()));
+    let duplicate = event.with_file_name("aaa.yaml");
+    fs::write(&duplicate, &updated).unwrap();
+    let snap = store.current().unwrap();
+    assert_eq!(snap.plan.events.len(), 5);
+    assert!(
+        snap.by_key("zzqwxunique")
+            .unwrap()
+            .path
+            .ends_with("/aaa.yaml")
+    );
+    fs::remove_file(duplicate).unwrap();
+    fs::write(&event, source).unwrap();
+    let snap = store.current().unwrap();
+    assert!(snap.search().search("zzqwx", 5).is_empty());
+    assert!(snap.validation().is_empty());
+    assert_eq!(snap.plan.events.len(), 4);
+    fs::rename(root.join("events"), root.join("moved")).unwrap();
+    assert!(!store.current().unwrap().plan.event_errors.is_empty());
+    fs::create_dir(root.join("events")).unwrap();
+    assert!(store.current().unwrap().plan.event_errors.is_empty());
+}
+
+#[test]
+fn invalidation_never_serves_a_stale_success() {
+    let dir = plan();
+    let root = dir.path();
+    let config = root.join("opentp.yaml");
+    let settings = root.join("opentp.cli.yaml");
+    let original = fs::read(&config).unwrap();
+    let options = fs::read(&settings).unwrap();
+    fs::write(&config, "broken: [").unwrap();
+    let (mut store, _) = start(root).unwrap();
+    assert!(store.current().is_err());
+    fs::write(&config, &original).unwrap();
+    let first = store.current().unwrap().generation;
+    fs::write(&settings, "opentp: 2026-09\nunknown: true\n").unwrap();
+    assert!(store.current().is_err());
+    assert!(start(root).is_err());
+    fs::write(&settings, options).unwrap();
+    assert!(store.current().unwrap().generation > first);
+    fs::remove_file(&config).unwrap();
+    assert!(store.current().is_err());
+    assert!(start(root).is_err());
+    fs::write(&config, original).unwrap();
+    assert_eq!(store.current().unwrap().plan.events.len(), 4);
+}
+
+#[test]
+fn bounded_responses_and_transport_recovery() {
+    let dir = plan();
+    let root = dir.path();
+    let event = root.join(EVENT);
+    let s = fs::read_to_string(&event).unwrap();
+    fs::write(
+        event,
+        s.replace("User clicks the login button", &"🐾".repeat(MAX_BYTES / 4)),
+    )
+    .unwrap();
+    let (store, groups) = start(root).unwrap();
+    let mut server = Server::new(store, groups);
+    let mut input =
+        b"bad json\n\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n".to_vec();
+    for (i, (method, args)) in [
+        (
+            "tools/call",
+            json!({"name":"get_event","arguments":{"key":KEY}}),
+        ),
+        (
+            "resources/read",
+            json!({"uri":format!("opentp://events/{KEY}")}),
+        ),
+        (
+            "tools/call",
+            json!({"name":"generate","arguments":{"generator":"json"}}),
+        ),
+        (
+            "server/discover",
+            json!({"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}),
+        ),
+        ("ping", json!({})),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        serde_json::to_writer(
+            &mut input,
+            &json!({"jsonrpc":"2.0","id":i,"method":method,"params":args}),
+        )
+        .unwrap();
+        input.extend_from_slice(b"\r\n");
+    }
+    let mut output = vec![];
+    server
+        .serve(
+            input.as_slice(),
+            &mut output,
+            Log::new("fatal", false).unwrap(),
+        )
+        .unwrap();
+    let lines = String::from_utf8(output).unwrap();
+    let replies = lines
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(replies.len(), 5);
+    assert!(lines.len() < 8192);
+    for (i, r) in replies.iter().enumerate() {
+        assert_eq!(r["id"], i);
+        if i < 3 {
+            assert!(r.to_string().contains("256 KB"), "{r}")
+        }
+    }
+    assert_eq!(replies[0]["result"]["isError"], true);
+    assert_eq!(replies[1]["error"]["code"], -32603);
+    assert_eq!(replies[2]["result"]["isError"], true);
+    assert_eq!(replies[3]["error"]["code"], -32602);
+    assert_eq!(replies[4]["result"], json!({}));
+}

@@ -1,0 +1,8 @@
+[
+{"op":"unknownCheckMessage","args":["mytool.x"],"output":"Unknown check 'mytool.x': not in spec.checks, not a built-in or plugin check, not bound in opentp.cli.yaml","id":"TS-0003"},
+{"op":"getBindingProblems","args":[{"webhook":{"webhook":{"url":"x"}},"pattern":{"rule":"pattern"},"jira-key":{"rule":"pattern"},"hook":{"rule":"webhook"},"typo":{"rule":"patern"},"ok":{"rule":"pattern","params":"^a"},"remote":{"webhook":{"url":"https://x.example.com"}}},{"jira-key":{"pattern":"x"}}],"output":["checks.bindings.webhook: 'webhook' is reserved; give the binding another id","checks.bindings.pattern: 'pattern' is already a built-in or plugin check; choose another id","checks.bindings.jira-key: 'jira-key' is already defined in spec.checks (opentp.yaml)","checks.bindings.hook.rule: 'webhook' is not a rule; bind it as { webhook: { url } }","checks.bindings.typo.rule: unknown rule 'patern' (built-in checks, or plugins from checks.plugins or --external-rules)"],"id":"TS-0009"},
+{"op":"getBindingProblems","args":[{"x":{"rule":"plugin-rule"}},null,{"pluginsSkipped":true}],"output":[],"id":"TS-0010"},
+{"op":"isToolRuleId","args":["overlap"],"output":true,"id":"TS-0011"},
+{"op":"isToolRuleId","args":["unknownCheck"],"output":true,"id":"TS-0011"},
+{"op":"isToolRuleId","args":["unknown-check"],"output":false,"id":"TS-0011"}
+]

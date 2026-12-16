@@ -574,6 +574,18 @@ The `--external-rules`, `--external-transforms` and `--external-generators` opti
 
 Set `OPENTP_ALLOW_PLUGINS=1` only in CI jobs whose code is reviewed that way, and never in jobs that run on untrusted changes (for example pull requests from forks).
 
+### Plugin runtimes
+
+The Rust candidate loads JavaScript through embedded QuickJS by default. It supports ES modules, CommonJS, relative imports, JSON dependencies, promises, timers and a subset of the Node.js file, path, process, buffer and OS APIs. Plugin code runs with your permissions. A separate JavaScript context for plan regular expressions has no plugin or file loader.
+
+If a trusted plugin uses a runtime-specific API such as `node:crypto`, native packages or Bun globals, supply the absolute path of an installed Node.js or Bun executable in the process environment. For example, on a machine with Node.js on the path, run
+
+```bash
+OPENTP_PLUGIN_RUNTIME="$(command -v node)" opentp validate --allow-plugins
+```
+
+Only the process launching `opentp` can select that executable. A plugin path in `opentp.cli.yaml` still requires consent. The CLI starts the selected runtime when loading plugins, uses it for the run and routes plugin console output to stderr. It never silently retries an import with another runtime. Prefer the same runtime and dependencies you used to develop the plugin. The compatibility suite exercises Node.js 22 and Bun 1.4.2.
+
 ## Trust
 
 `opentp.cli.yaml` is part of a repository, so whoever can change the repository decides what it says. Without `--allow-plugins` (or `OPENTP_ALLOW_PLUGINS=1`) it runs no code, but it can still make opentp do the following, so review changes to it like build configuration:

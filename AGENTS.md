@@ -6,21 +6,45 @@ tracking plan (`opentp.yaml`, dictionaries and event YAML files) plus its own se
 upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp mcp`).
 
 - **Command:** `opentp`, repo `github.com/opentrackplan/opentp-cli`, license Apache-2.0.
-- **Distribution: binaries only** (owner decision, 2026-10-02, final). The CLI ships as the four Bun
-  binaries + `SHA256SUMS` on GitHub Releases and through the install scripts. It is **not published to
-  npm, now or later**; `package.json` is `"private": true` and the old npm package `opentp` (0.5.0) is
-  obsolete. npm is only a development tool here. A Bun-only toolchain is a possible future direction,
-  not decided.
-- **Version:** `package.json` `version` (**0.11.0**, released 2026-12-09 as tag `v0.11.0`).
-  Release and installer state: see "Distribution state" under Known issues.
+- **Distribution** is binary only. The public 0.11.0 release uses Bun. The native candidate is one
+  Cargo package with a library for internal reuse, one command and a committed lockfile. Neither
+  package is published to a registry.
+- **Version** is shared by Cargo and npm (`0.11.0` for the migration). See the current
+  [release procedure](CONTRIBUTING.md#releasing-maintainers). A source build contains unreleased
+  fixes even when its version matches a published tag.
 - **Spec support:** **exactly `2026-09`** (`package.json` `specVersion`, read by `src/meta.ts`). A
   `2026-01` plan gets the migrate guidance (exit 2); any other `opentp:` value is a hard error.
   `opentp migrate` upgrades `2026-01` plans; 0.9.1 is the last release that reads `2026-01`.
 - **Spec ownership:** the format (JSON Schemas, semantics, examples) is owned by
   `opentrackplan/opentp-spec`. The CLI bundles exact copies of the supported tag's schemas.
-  Ajv checks file structure offline. TypeScript handles plan semantics and targeted diagnostics.
+  The native validator and the reference Ajv path check the same structures offline.
   CLI settings (`opentp.cli.yaml`) are owned here. Their JSON Schema is
   generated from `src/cliconfig/schema.ts` into `schemas/opentp.cli.schema.json`.
+
+## Native development
+
+The Rust implementation is the primary development target. The detailed TypeScript layout and
+recipes below remain useful for the preserved reference. Keep its Vitest suite and fixtures
+available until the owner explicitly approves retiring it.
+
+- `src/main.rs` and `src/lib.rs` are targets of one package. The CLI has no workspace or separately
+  released core. Start with `src/cli/mod.rs` and [the module map](CONTRIBUTING.md#project-structure).
+  Version constants are in `src/lib.rs`. Keep `src/cli/help.txt` aligned with the reference help.
+- Use `config::plan::Plan` and `resolver` for shared CLI and MCP behavior. Check schema vocabulary in
+  `src/validation/schema.rs` when updating a spec version. Update the pinned commit in `ci.yml`.
+  Edit YAML through `src/parser/` and preflight writers on copies. Keep the treatment of drafts,
+  on-disk files, trusted plugins, runtime consent and authorized webhook variables distinct.
+- `src/checks/*.js` are embedded plugin adapters. They use QuickJS or the executable explicitly
+  selected by `OPENTP_PLUGIN_RUNTIME`. The latter grants no permissions. Regex execution is isolated.
+  TypeScript template fragments are embedded from `src/generators/typescript/*.ts.txt`.
+- Run `cargo fmt --all --check`, `cargo clippy --locked --all-targets --all-features -- -D warnings`,
+  `cargo test --locked` and `cargo build --locked --release`. A local Git executable and a loopback
+  port are needed in tests. With Node 22 and `npm ci`, run `node tests/compat/verify.mjs` for the
+  [evidence ledger and contract checks](tests/compat/README.md). Never regenerate reference
+  answers from Rust. Keep private plans outside this checkout.
+- `native.yml` runs native compatibility tests and four target jobs. The release selector defaults
+  to Bun. Only the owner can approve switching it to Rust. Retain the last checked reference
+  executable and its checksum for rollback. Never move a published tag.
 
 ## Rules
 
@@ -1014,6 +1038,13 @@ unusable until it is in both tables.
 
 ## Release process
 
+Use the [maintainer checklist](CONTRIBUTING.md#releasing-maintainers) for both builds. Set the
+Cargo version and lockfile alongside npm metadata and verify the tag, executable and dated release
+notes with `node scripts/check-release.mjs vX.Y.Z target/release/opentp`. The Bun steps below
+describe the default reference path. With the approved `OPENTP_RELEASE_ENGINE=rust` selection,
+`build` downloads the matching executable tested by `native.yml` and repeats the release smoke
+tests before uploading it. GitHub Releases and the installer asset names are unchanged.
+
 1. Make sure `main` is green in CI (lint, both type-checks, tests on Node 20 and 22, build, smoke
    tests). The spec tag that equals `specVersion` must exist, or the spec examples step fails.
    `release.yml` runs the same workflow again as its `verify` job and runs every compiled binary before
@@ -1032,7 +1063,7 @@ unusable until it is in both tables.
 
    | Job | What it does |
    |---|---|
-   | `check-version` | Fails unless the tag equals `v` + `package.json` `version` and `package-lock.json` has the same version |
+   | `check-version` | Checks Cargo and npm versions and lockfiles, release engine, tag, schemas and dated changelog entry |
    | `verify` | Calls `ci.yml` (`workflow_call`): the whole CI, both Node versions |
    | `build` (needs both) | Per runner: `npm ci --omit=dev`, then `bun build src/cli.ts --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --target=bun-<target>` with Bun 1.4.2, then "Smoke test the binary" (bash, also on Windows): `--version`; `coverage-valid` exit 0 + `count=4$`; `coverage-invalid` exit 1 + `Validation failed errorCount=`; `overlap` `warnings=4 count=12$`; `application` `count=2$`; `migrate` of the 2026-01 fixture equals `.expected` (`diff -r --strip-trailing-cr`: Windows checkouts have CRLF, the created `opentp.cli.yaml` has LF), validates (`warnings=1 count=3$`), second run `Nothing to migrate`; `valdiate` exit 2; `--external-rules` loads `throwing-check`; piped `generate json` = `-o` file; `tests/mcp-smoke.mjs`; `bunfig.toml`/`.env` in the cwd ignored. A failure uploads nothing |
    | `release` | `sha256sum` of the four binaries -> `SHA256SUMS`; the `## [X.Y.Z]` section of `CHANGELOG.md` + generated notes; GitHub Release with the five files (`fail_on_unmatched_files`), `prerelease` when the tag contains `-` |
@@ -1244,10 +1275,14 @@ unusable until it is in both tables.
   bump that website rule with every release (at the latest when `schemas/opentp.cli.schema.json` changes). The installers install the latest release and verify it; releases up to `v0.7.4` have no
   `SHA256SUMS` and install with a warning. The npm package `opentp` (`0.0.1`, `0.5.0`) is obsolete
   and will not be updated (Rule 9).
-- **`install.ps1` has never been run** (no PowerShell in this environment). It mirrors `install.sh`
-  line by line, but PowerShell specifics are unverified.
+- **Windows verification** uses `tests/compat/install.mjs` in a temporary home and
+  `tests/compat/windows-path.ps1` with in-memory environment functions. Require a real Windows
+  runner for the production target. A local CrossOver run only complements it.
 
 ## Definition of done
+
+- [ ] Native formatting, Clippy, tests and a locked release build pass.
+- [ ] `node tests/compat/verify.mjs` verifies the complete inventory, new regressions and binary contracts.
 
 - [ ] `npm run lint` is clean.
 - [ ] `npm test` passes. New behaviour has unit tests and/or a fixture case whose errors are listed in

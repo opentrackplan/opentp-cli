@@ -1,8 +1,8 @@
 # Changelog
 
 All notable changes to the `opentp` CLI are listed here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are `package.json` versions; tags
-are `v<version>`. When a version is released, the release workflow copies its section into the GitHub
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Cargo and the TypeScript reference share a version.
+Release tags use `v<version>`. When a version is released, the release workflow copies its section into the GitHub
 Release notes.
 
 Releases up to 0.7.4 are described only in their
@@ -24,6 +24,22 @@ Releases up to 0.7.4 are described only in their
   `--force` or `--dry-run`. The diagnostic identifies both documents and their shared path.
 - Plan and dictionary errors are reported by `import` even when each new event is valid.
   A file created after planning cannot be overwritten as a new event.
+- The Windows installer separates the new directory from a single existing user PATH entry.
+
+### Native candidate
+
+- A single Rust package builds the standalone `opentp` executable. It supports validation, key
+  fixes, import, migration, JSON, YAML, template and TypeScript generation, pinned plans and MCP.
+  Release assets and the supported spec stay the same. The current public release still uses Bun.
+- JavaScript plugins run in embedded QuickJS by default. For plugins that require Node.js or Bun
+  APIs, set `OPENTP_PLUGIN_RUNTIME` to an absolute executable path. The existing permission rules
+  still apply. Test runtime-specific plugins before switching.
+- Large reports drain correctly on child-process pipes. A reader that closes its pipe early no
+  longer triggers a spurious generator error on Windows.
+- Migration checks for concurrent edits and stages settings before writing event files. It attempts
+  to undo earlier replacements if a write fails before the settings are in place.
+- Non-finite YAML numbers produce a file error. Quote them to use them as text. Exported YAML
+  preserves whitespace-only multiline strings, escapes and long Unicode sequences.
 
 ## [0.11.0] - 2026-12-09
 

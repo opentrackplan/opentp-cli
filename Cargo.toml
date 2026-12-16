@@ -1,0 +1,42 @@
+[package]
+name = "opentp"
+version = "0.11.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+description = "OpenTrackPlan command line tools for analytics tracking plans"
+repository = "https://github.com/opentrackplan/opentp-cli"
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+node-semver = "2.2"
+regex = "1"
+rquickjs = { version = "0.15", features = ["loader"] }
+ryu-js = "1"
+saphyr-parser = "0.4"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"
+unicode-normalization = "0.1"
+ureq = { version = "3", features = ["json"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
+
+[profile.dev]
+debug = 1
+
+[features]
+# Additional differential tests that require the pinned npm development tools.
+reference = []
+
+[[example]]
+name = "compat"
+path = "tests/compat/bridge.rs"
+required-features = ["reference"]
+
+[target."cfg(windows)".dependencies]
+same-file = "1.0.6"

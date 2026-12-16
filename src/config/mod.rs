@@ -1,0 +1,131 @@
+use crate::{
+    PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC, VERSION,
+    diagnostics::Log,
+    model::text,
+    parser::{self, Document},
+    validation::schema::valid_version,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+pub mod files;
+pub mod plan;
+pub mod validate;
+
+pub const TOOL_FILES: [&str; 4] = [
+    "opentp.yaml",
+    "opentp.yml",
+    "opentp.cli.yaml",
+    "opentp.cli.yml",
+];
+pub fn file_version(version: &str, pinned: bool) -> String {
+    let hint = if version != PREV {
+        ""
+    } else if pinned {
+        " Pin a plan ref whose files are all on 2026-09."
+    } else {
+        " Run \"opentp migrate\" to upgrade it."
+    };
+    format!("Unsupported OpenTrackPlan schema version '{version}'. Expected '{SPEC}'.{hint}")
+}
+pub fn find(root: &Path) -> Option<PathBuf> {
+    TOOL_FILES[..2]
+        .iter()
+        .map(|name| root.join(name))
+        .find(|p| p.exists())
+}
+pub fn read(path: &Path) -> Result<Document, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{e}: {}", path.display()))?;
+    parser::parse(&text)
+}
+pub fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Document, String> {
+    let path =
+        find(root).ok_or_else(|| format!("opentp.yaml not found root={}", files::quoted(root)))?;
+    log.debug(format!(
+        "Loading config configPath={}",
+        files::quoted(&path)
+    ));
+    let doc = (|| {
+        if root.join("opentp.yml").exists() && root.join("opentp.yaml").exists() {
+            return Err(format!(
+                "Both opentp.yaml and opentp.yml exist in {}; keep one",
+                root.display()
+            ));
+        }
+        let doc = read(&path)?;
+        check_plan(&doc.value, pinned)?;
+        Ok(doc)
+    })()
+    .map_err(|e| format!("{e} file={}", files::quoted(&path)))?;
+    log.debug(format!(
+        "Config loaded title={} version={}",
+        doc.value["info"]["title"], doc.value["info"]["version"]
+    ));
+    Ok(doc)
+}
+pub mod application;
+pub mod settings;
+pub mod source;
+pub mod tracker;
+
+pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Result<(), String> {
+    if !config.is_object() {
+        return Err("Expected a mapping with 'opentp', 'info' and 'spec'".into());
+    }
+    match text(&config["opentp"]) {
+        "" => return Err("Missing required field: opentp".into()),
+        PREV => {
+            return Err(if let Some(p) = pinned {
+                format!(
+                    "The pinned plan {p} uses OpenTrackPlan {PREV}; opentp {VERSION} reads {SPEC}. Pin a plan ref that is on {SPEC} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                )
+            } else {
+                format!(
+                    "This plan uses OpenTrackPlan {PREV}; opentp {VERSION} reads {SPEC}. Run \"opentp migrate\" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                )
+            });
+        }
+        SPEC => (),
+        v if !valid_version(v) => {
+            return Err(format!(
+                "Invalid spec version '{v}'. Expected format YYYY-MM (e.g., {SPEC})"
+            ));
+        }
+        v => {
+            return Err(format!(
+                "Unsupported OpenTrackPlan schema version '{v}'. This CLI supports '{SPEC}'."
+            ));
+        }
+    }
+    for at in [
+        "info",
+        "info.title",
+        "info.version",
+        "spec",
+        "spec.paths",
+        "spec.paths.events",
+        "spec.paths.events.root",
+        "spec.paths.events.template",
+        "spec.events",
+        "spec.events.taxonomy",
+        "spec.events.payload",
+        "spec.events.payload.targets",
+        "spec.events.payload.targets.all",
+    ] {
+        let value = at.split('.').fold(config, |v, k| &v[k]);
+        if value.is_null() || value == "" || value == false || value.as_f64() == Some(0.) {
+            return Err(format!("Missing required field: {at}"));
+        }
+    }
+    let paths = &config["spec"]["paths"];
+    for key in ["events", "dictionaries"] {
+        if paths.get(key).is_some() && !paths[key]["root"].is_string() {
+            return Err(format!(
+                "Invalid field: spec.paths.{key}.root must be a string"
+            ));
+        }
+    }
+    Ok(())
+}

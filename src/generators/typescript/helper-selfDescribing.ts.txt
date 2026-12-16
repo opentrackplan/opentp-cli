@@ -1,0 +1,9 @@
+function selfDescribing(
+  data: Record<string, unknown>,
+  list: SelfDescribingJson[],
+): SelfDescribingEvent {
+  const event: SelfDescribingEvent = { event: { schema: EVENT, data: compact(data) ?? {} } };
+  const context = contexts(list);
+  if (context !== undefined) event.context = context;
+  return event;
+}

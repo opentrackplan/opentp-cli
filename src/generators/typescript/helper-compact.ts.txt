@@ -1,0 +1,12 @@
+/** Drops undefined values and the objects they leave empty */
+function compact(value: Record<string, unknown>): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    const kept =
+      item !== null && typeof item === "object" && !Array.isArray(item)
+        ? compact(item as Record<string, unknown>)
+        : item;
+    if (kept !== undefined) out[key] = kept;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}

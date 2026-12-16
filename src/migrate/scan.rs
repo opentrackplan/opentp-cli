@@ -1,0 +1,255 @@
+//! Visit explicit plan roots first, then inspect other YAML files for templates.
+//! Resolve a file reached by multiple symlinks once and keep its preferred name.
+use super::report::{Finding, Findings};
+use crate::{
+    config::{
+        TOOL_FILES,
+        files::{self, absolute, slash},
+    },
+    model::text,
+    parser::{self, Document, Node},
+};
+use regex::Regex;
+use serde_json::Value;
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
+
+pub fn rel(root: &Path, path: &Path) -> String {
+    slash(&files::relative(root, path))
+}
+
+#[derive(Debug)]
+pub struct File {
+    pub abs: PathBuf,
+    pub real: PathBuf,
+    pub rel: String,
+    pub source: String,
+    pub doc: Document,
+    pub kind: &'static str,
+}
+impl File {
+    pub fn parse(abs: PathBuf, rel: String, source: String) -> Result<Self, Finding> {
+        let doc = parser::source(&source).map_err(|e| Finding::new(&rel, "", e))?;
+        let kind = match (doc.value.get("event"), doc.value.get("dict")) {
+            (Some(_), None) => "event",
+            (None, Some(_)) => "dictionary",
+            _ => "other",
+        };
+        let real = fs::canonicalize(&abs).unwrap_or_else(|_| abs.clone());
+        Ok(Self {
+            abs,
+            real,
+            rel,
+            source,
+            doc,
+            kind,
+        })
+    }
+    pub fn read(abs: PathBuf, rel: String) -> Result<Self, Finding> {
+        let source = fs::read_to_string(&abs).map_err(|e| Finding::new(&rel, "", e.to_string()))?;
+        Self::parse(abs, rel, source)
+    }
+    pub fn data(&self) -> &Value {
+        &self.doc.value
+    }
+    pub fn version(&self) -> &str {
+        text(&self.doc.value["opentp"])
+    }
+    pub fn root(&self) -> &Node {
+        self.doc
+            .root
+            .as_ref()
+            .expect("only mapping documents can be migrated")
+    }
+    pub fn error(&self, path: &str, msg: impl Into<String>) -> Finding {
+        Finding::new(&self.rel, path, msg)
+    }
+}
+#[derive(Default)]
+pub struct Scan {
+    pub docs: Vec<File>,
+    pub errors: Vec<Finding>,
+    pub warnings: Vec<Finding>,
+}
+struct Candidate {
+    abs: PathBuf,
+    rel: String,
+    link: bool,
+    in_plan: bool,
+}
+fn skip(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules"
+}
+fn yaml(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("yaml") || s.eq_ignore_ascii_case("yml"))
+}
+pub fn inside(dir: Option<&Path>, file: &Path) -> bool {
+    dir.is_some_and(|d| file != d && file.starts_with(d))
+}
+pub fn scan(root: &Path, dirs: &[&Path]) -> Scan {
+    static OLD_HEADER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^\u{FEFF}?opentp:[ \t]*["']?2026-01["']?[ \t]*(?:#.*)?\r?$"#).unwrap()
+    });
+    let mut result = Scan::default();
+    let mut findings = Findings::default();
+    let mut links = vec![];
+    let mut directories = vec![];
+    let mut repeated = vec![];
+    let mut visited = HashSet::new();
+    let tool_files = TOOL_FILES.map(|name| root.join(name));
+    let roots: HashSet<PathBuf> = dirs
+        .iter()
+        .filter_map(|d| fs::canonicalize(d).ok())
+        .collect();
+    let mut candidates: HashMap<PathBuf, Vec<Candidate>> = HashMap::new();
+    for (start, in_plan) in dirs.iter().map(|&d| (d, true)).chain([(root, false)]) {
+        let start = absolute(start);
+        let real = fs::canonicalize(&start).unwrap_or_else(|_| start.clone());
+        let mut stack = vec![(start, real)];
+        while let Some((dir, real)) = stack.pop() {
+            if !visited.insert(real.clone()) {
+                continue;
+            }
+            let entries = match fs::read_dir(&dir).and_then(|r| r.collect::<Result<Vec<_>, _>>()) {
+                Ok(entries) => entries,
+                Err(err) => {
+                    let name = rel(root, &dir);
+                    let message = format!("Cannot read this directory ({err})");
+                    if in_plan {
+                        result.errors.push(Finding::new(&name, "", message))
+                    } else {
+                        findings.warn(
+                            &name,
+                            "",
+                            format!(
+                                "{message}: skipped; a 2026-01 file in it would not be migrated"
+                            ),
+                        )
+                    }
+                    continue;
+                }
+            };
+            for entry in entries {
+                let path = entry.path();
+                if tool_files.contains(&path) {
+                    continue;
+                }
+                let name = entry.file_name();
+                let ty = match entry.file_type() {
+                    Ok(ty) => ty,
+                    Err(e) => {
+                        result
+                            .errors
+                            .push(Finding::new(&rel(root, &path), "", e.to_string()));
+                        continue;
+                    }
+                };
+                let link = ty.is_symlink();
+                let resolved = if link {
+                    let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                    if roots.contains(&real) {
+                        continue;
+                    }
+                    if path.is_dir() {
+                        if !skip(&name.to_string_lossy()) {
+                            directories.push(rel(root, &path))
+                        }
+                        continue;
+                    }
+                    if !yaml(&path) {
+                        continue;
+                    }
+                    if !in_plan {
+                        links.push(rel(root, &path));
+                        continue;
+                    }
+                    real
+                } else if ty.is_dir() {
+                    if !skip(&name.to_string_lossy()) {
+                        stack.push((path, real.join(&name)))
+                    }
+                    continue;
+                } else if ty.is_file() && yaml(&path) {
+                    real.join(&name)
+                } else {
+                    continue;
+                };
+                candidates.entry(resolved).or_default().push(Candidate {
+                    rel: rel(root, &path),
+                    abs: path,
+                    link,
+                    in_plan,
+                })
+            }
+        }
+    }
+    let mut kept = Vec::new();
+    for mut list in candidates.into_values() {
+        list.sort_by(|a, b| {
+            b.in_plan
+                .cmp(&a.in_plan)
+                .then(a.link.cmp(&b.link))
+                .then_with(|| a.rel.encode_utf16().cmp(b.rel.encode_utf16()))
+        });
+        let mut values = list.into_iter();
+        let best = values.next().unwrap();
+        for other in values.filter(|v| v.link) {
+            repeated.push((other.rel, best.rel.clone()))
+        }
+        kept.push(best)
+    }
+    kept.sort_by(|a, b| a.rel.encode_utf16().cmp(b.rel.encode_utf16()));
+    for candidate in kept {
+        let text = match fs::read_to_string(&candidate.abs) {
+            Ok(s) => s,
+            Err(e) => {
+                result
+                    .errors
+                    .push(Finding::new(&candidate.rel, "", e.to_string()));
+                continue;
+            }
+        };
+        let mandatory = candidate.in_plan || OLD_HEADER.is_match(&text);
+        match File::parse(candidate.abs, candidate.rel, text) {
+            Ok(file) if file.data()["opentp"].is_string() => result.docs.push(file),
+            Ok(_) => (),
+            Err(problem) if mandatory => result.errors.push(problem),
+            Err(problem) => findings.warn(
+                &problem.file,
+                "",
+                format!(
+                    "Cannot be loaded ({}): skipped (not a plan file)",
+                    problem.message
+                ),
+            ),
+        }
+    }
+    links.sort();
+    repeated.sort();
+    directories.sort();
+    for link in links {
+        findings.warn(
+            &link,
+            "",
+            "Symbolic link: not followed or migrated (migrate the file it points to)",
+        )
+    }
+    for (link, to) in repeated {
+        findings.warn(
+            &link,
+            "",
+            format!("Symbolic link to {to}: migrated as that file (the link stays)"),
+        )
+    }
+    for link in directories {
+        findings.warn(&link,"","Symbolic link to a directory: not followed or migrated (opentp validate does not read it either)")
+    }
+    result.warnings = findings.warnings;
+    result
+}

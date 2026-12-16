@@ -53,15 +53,18 @@ On Windows, compare `(Get-FileHash .\opentp.exe -Algorithm SHA256).Hash` with th
 
 > **The npm package `opentp` is obsolete.** The CLI is not published to npm. The old npm package (last version 0.5.0, spec `2025-06`) cannot read current plans; if you installed it, remove it with `npm uninstall -g opentp`.
 
-**From source (development):** needs Node.js `^20.19.0 || >=22.12.0`.
+### Building the native candidate
+
+The Rust implementation lives in this repository alongside the TypeScript reference. The public installers continue to fetch the latest published release. Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`.
 
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
-npm ci
-npm run build
-node dist/index.cjs --version
+cargo build --release --locked
+./target/release/opentp --version
 ```
+
+The executable includes the schemas and a JavaScript engine for checks, transforms and generators. You can run the built-in commands without installing Node.js or Bun. Git is needed to fetch an uncached Git plan. For plugins that depend on a specific JavaScript runtime, see [Plugins](/cli/config#plugins).
 
 ## Quick Start
 
