@@ -24,11 +24,8 @@ opentp fix [options]
 | `--verbose`, `-v` | Debug logs (on stderr) |
 | `--json` | Print the validation result as one JSON document on stdout |
 | `--fail-on <rule>[,<rule>...]` | Report these tool rules as errors in the validation that follows: `overlap`, `unknownCheck` |
-| `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` (`keygen.plugins`, `checks.plugins`) |
-| `--external-transforms <dir>` | Load custom transform steps (repeatable) |
-| `--external-rules <dir>` | Load custom checks for the validation that follows (repeatable) |
 
-`opentp validate --fix` (or `-f`) is the same as `opentp fix`. `--external-*` directories are resolved against the current directory.
+`opentp validate --fix` (or `-f`) is the same as `opentp fix`.
 
 ## Example
 
@@ -110,4 +107,4 @@ The generated key comes from the template: `{area | slug}` takes the `area` valu
 - **Exit code `2`**, nothing written: `keygen` is not configured in `opentp.cli.yaml` (`fix needs keygen in opentp.cli.yaml`), `opentp.yaml` or `opentp.cli.yaml` cannot be loaded, the arguments are invalid, or the project is an application repository (`fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`).
 - **Exit code `1`**, nothing written: `opentp.yaml` has configuration problems, or the `keygen` or `tracker` settings of `opentp.cli.yaml` have problems (for example an unknown transform step). A log line says why (`Event keys were not fixed: keygen in opentp.cli.yaml has problems`), and the validation that follows reports the problems.
 
-When the keygen pipelines use custom steps, pass `--allow-plugins` (for `keygen.plugins`) or `--external-transforms`; without them the steps are unknown and no key is rewritten.
+If a key generation pipeline uses an unknown step, fix the pipeline before running `opentp fix` again. See [built-in steps](/cli/transforms#built-in-steps).

@@ -35,11 +35,11 @@ Each step is either:
 
 A pipeline runs its steps in order; a placeholder with several pipelines (`{event | slug | short}`) runs them left to right. See the [template grammar](/cli/config#template-grammar).
 
-An unknown step (neither built in nor loaded from a plugin) or a malformed step (for example a mapping with two keys) is a configuration error. It is reported once, against `opentp.cli.yaml`, at `keygen.transforms.<pipeline>[<index>]`:
+An unknown step or a malformed step (for example a mapping with two keys) is a configuration error. The CLI reports it once against `opentp.cli.yaml` at `keygen.transforms.<pipeline>[<index>]`.
 
 ```
 [opentp.cli.yaml]
-  ✗ keygen.transforms.slug[0]: Unknown transform step 'slugify' (custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)
+  ✗ keygen.transforms.slug[0]: Unknown transform step 'slugify' (available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)
 ✗ Validation failed errorCount=1 warningCount=0 eventCount=1
 ```
 
@@ -64,41 +64,6 @@ Until it is fixed, `validate` and `fix` exit with code `1` without generating ke
 
 `collapse`, `keep` (with an ASCII class), `to-snake-case`, `to-kebab`, `to-underscore` and `to-camel-case` work on ASCII letters and digits: they drop or split on every other character, so a taxonomy value written in another script can become empty. Use `transliterate` first (with your own map: opentp has no built-in language presets), or write a custom step.
 
-## Custom Steps
+## Custom steps
 
-The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](/cli/config#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
-
-A step is a module with a `name` and a `factory(params)` that returns a function from string to string:
-
-```javascript
-// tools/transforms/reverse/index.js
-module.exports = {
-  name: "reverse",
-  factory: () => (value) => value.split("").reverse().join(""),
-};
-```
-
-Load custom steps in one of two ways:
-
-- `keygen.plugins` in `opentp.cli.yaml` (directories relative to that file), loaded only with `--allow-plugins` or `OPENTP_ALLOW_PLUGINS=1`:
-
-  ```yaml
-  # opentp.cli.yaml
-  opentp: 2026-09
-
-  keygen:
-    template: "{area | slug}::{event | slug}"
-    transforms:
-      slug:
-        - lower
-        - reverse
-    plugins: [tools/transforms]
-  ```
-
-- `--external-transforms <dir>` on the command line (relative to the current directory, always loaded):
-
-  ```bash
-  opentp validate --external-transforms ./tools/transforms
-  ```
-
-Each `<dir>/<name>/index.js` is loaded as an ES module or a CommonJS module, depending on the nearest `package.json`. Steps are checked when the plan is loaded, so `validate`, `fix`, `generate` and `mcp` all need the plugins (pass `--allow-plugins` or the same `--external-transforms` to each). See [Plugins and --allow-plugins](/cli/config#plugins).
+Combine built-in steps in a named pipeline to reuse them in multiple placeholders. For a new operation, add a step to `src/transforms/mod.rs`, test its parameter checks and output, then rebuild the CLI. See [Contributing](https://github.com/opentrackplan/opentp-cli/blob/main/CONTRIBUTING.md#code-style-and-extensions).

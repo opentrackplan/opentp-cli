@@ -17,7 +17,7 @@ opentp 0.10 and later read OpenTrackPlan **2026-09** plans, and only those. A pl
 | File | What it holds |
 |------|---------------|
 | `opentp.yaml` | The tracking plan: taxonomy, targets, the field catalog, common fields, checks. Event files and dictionaries live under the roots it names |
-| [`opentp.cli.yaml`](/cli/config) | Optional settings of this CLI next to `opentp.yaml`: key generation (`keygen`), check bindings and plugins, the tracker binding, `opentp generate` runs, MCP tools, and `plan:` in an application repository |
+| [`opentp.cli.yaml`](/cli/config) | Optional settings of this CLI next to `opentp.yaml`: key generation (`keygen`), check bindings, the tracker binding, `opentp generate` runs, MCP tools, and `plan:` in an application repository |
 
 ## Global Options
 
@@ -101,8 +101,6 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 |----------|-------------|
 | `OPENTP_ROOT` | Default for `--root` |
 | `OPENTP_LOG_LEVEL` | `trace`, `debug`, `info` (default), `warn`, `error` or `fatal`. Any other value is a usage error (exit code `2`) |
-| `OPENTP_ALLOW_PLUGINS` | `1`: load the plugins named in `opentp.cli.yaml`, like `--allow-plugins` |
-| `OPENTP_PLUGIN_RUNTIME` | Rust candidate only. Absolute path to Node.js or Bun for [trusted plugins](/cli/config#plugin-runtimes) that need runtime-specific APIs. Defaults to embedded QuickJS. This setting does not grant consent. |
 | `OPENTP_WEBHOOK_ENV` | Environment variables that webhook bindings may use in `${VAR}` (names separated by commas or spaces). Unset or empty: none |
 | `OPENTP_CACHE_DIR` | Where git plans of application repositories are cached (default: `$XDG_CACHE_HOME/opentp` or `~/.cache/opentp`; `~/Library/Caches/opentp` on macOS; `%LOCALAPPDATA%\opentp\Cache` on Windows). Keep it outside checkouts of untrusted changes |
 
@@ -112,4 +110,4 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 |------|-------------|
 | `0` | Success (also for `--help` and `--version`). Warnings do not change the exit code |
 | `1` | The tracking plan has errors: validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, a generator that fails, or an `import` file with errors (nothing is written). `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
-| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, an `--external-*` directory that does not exist, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |
+| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |

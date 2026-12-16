@@ -25,11 +25,6 @@ opentp validate [options]
 | `--json` | Print the result as one JSON document on stdout |
 | `--fail-on <rule>[,<rule>...]` | Report these tool rules as errors: `overlap`, `unknownCheck` (repeatable). Wins over `checks.severity` in `opentp.cli.yaml` |
 | `--fix`, `-f` | Rewrite event keys first (same as `opentp fix`) |
-| `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` (`keygen.plugins`, `checks.plugins`); same as `OPENTP_ALLOW_PLUGINS=1` |
-| `--external-rules <dir>` | Load custom checks (repeatable) |
-| `--external-transforms <dir>` | Load custom keygen transform steps (repeatable) |
-
-`--external-*` directories are resolved against the current directory and always load. A directory that does not exist is a usage error (exit code `2`). Any other option (for example `--output`) is rejected with exit code `2`.
 
 ## Examples
 
@@ -58,15 +53,6 @@ opentp validate --verbose
 ```
 
 Adds debug lines (config, dictionaries and events loaded) to stderr.
-
-### With custom checks
-
-```bash
-opentp validate --external-rules ./my-rules
-opentp validate --allow-plugins          # the checks.plugins of opentp.cli.yaml
-```
-
-See [Custom Checks](/cli/rules#custom-checks) and [Plugins and --allow-plugins](/cli/config#plugins).
 
 ### In CI or scripts
 
@@ -99,7 +85,7 @@ The CLI uses JavaScript number precision for validation and generation. For exam
    - the keywords fit the effective type, also when the event field inherits it: no top-level `enum` or `dict` on an array (`enum is not allowed on an array field: use items.enum`), string constraints (`minLength`, `maxLength`, `pattern`, `format`) only on strings, number constraints (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`) only on numbers and integers, `items`, `minItems`, `maxItems` and `uniqueItems` only on arrays, and the same string and number rules inside `items` by the item type. Reported once per file where the keyword is written (the catalog and common fields: once, against `opentp.yaml`);
    - code-facing names (`name`, else the key) are unique per event version;
    - `checks` and PII settings.
-7. **Checks.** Check ids resolve to a portable check in `spec.checks`, a binding in `opentp.cli.yaml` or a built-in or plugin check; an unknown id is a warning (rule `unknownCheck`). See [Checks](/cli/rules).
+7. **Checks.** Check ids resolve to a portable check in `spec.checks`, a binding in `opentp.cli.yaml` or a built-in check. An unknown id produces a warning (rule `unknownCheck`). See [Checks](/cli/rules).
 8. **Overlap.** Events whose payloads can match the same hit are reported as warnings (rule `overlap`, see [Overlapping events](#overlapping-events)).
 
 ## Errors and warnings
@@ -108,7 +94,7 @@ Errors make `validate` exit with code `1`. Warnings are printed after the errors
 
 | Rule | Reports | Default |
 |---|---|---|
-| `unknownCheck` | A check id that `spec.checks`, the built-in and plugin checks and the bindings in `opentp.cli.yaml` do not define. Reported once for `opentp.yaml` and once per event file; the check is skipped | warning |
+| `unknownCheck` | A check id that `spec.checks`, the built-in checks and the bindings in `opentp.cli.yaml` do not define. Reported once for `opentp.yaml` and once per event file; the check is skipped | warning |
 | `overlap` | Two events whose payloads can match the same hit | warning |
 
 - `--fail-on <rule>` reports the rule as errors for this run (`--fail-on overlap,unknownCheck`, or the option twice).
@@ -219,7 +205,6 @@ The CLI fails closed: anything it cannot read is an error, never a silent skip. 
 - An event or dictionary file has another `opentp` than the plan. A file still on `2026-01` gets `Run "opentp migrate" to upgrade it.` appended; in an application repository, where migrate does not run, it gets `Pin a plan ref whose files are all on 2026-09.` instead.
 - A dictionary file has a YAML syntax error or is not a mapping, or the same dictionary exists as both `.yaml` and `.yml` (the `.yaml` file is used).
 - The expected key cannot be generated for an event (for example, a keygen variable has no value for it). The event is still validated; the error is reported at `event.key` (an `ignore` entry for `event.key` suppresses it).
-- A check (built-in, plugin or loaded with `--external-rules`) throws. The error `check <name> failed: <message>` is reported for that value, and the run continues.
 - A payload selector covers no target listed in `spec.events.payload.targets.all`.
 - `opentp.yaml` has one of these problems, each reported once (not once per event file):
   - `spec.paths.events.template` has an unclosed, empty, invalid (not an identifier) or duplicate placeholder, or uses transforms. No event file is loaded.
@@ -233,13 +218,16 @@ The CLI fails closed: anything it cannot read is an error, never a silent skip. 
 
 Files under the events root that do not match `spec.paths.events.template` are not event files and are ignored, and so are `opentp.yaml`, `opentp.yml`, `opentp.cli.yaml` and `opentp.cli.yml` in the plan root.
 
-`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), an `--external-*` directory does not exist, the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
+`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.10.0 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.0 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output
+
+The CLI visits event files depth first and sorts each directory by name. When comparing a report with a previous version, match diagnostics by file, path, rule and message.
+
 
 ### Text
 
@@ -261,7 +249,7 @@ The report goes to stdout: errors grouped by file, then warnings. Event files ar
   ✗ payload.android.schema.event_name: Field 'event_name' has policy 'fixed': every event must list it
 
 [auth/logout_click.yaml]
-  ⚠ payload.schema.dimension_1.checks.acme.no-pii: Unknown check 'acme.no-pii': not in spec.checks, not a built-in or plugin check, not bound in opentp.cli.yaml
+  ⚠ payload.schema.dimension_1.checks.acme.no-pii: Unknown check 'acme.no-pii': not in spec.checks, not a built-in check, not bound in opentp.cli.yaml
   ⚠ payload: Overlaps with event 'auth::sign_up' (auth/signup_click.yaml) on web, ios, android: some hits match both
 
 [auth/signup_click.yaml]
@@ -301,7 +289,7 @@ With `--json`, stdout holds one JSON document and nothing else; no summary line 
     {
       "event": "auth/signup_click.yaml",
       "path": "payload.schema.dimension_1.checks.acme.no-pii",
-      "message": "Unknown check 'acme.no-pii': not in spec.checks, not a built-in or plugin check, not bound in opentp.cli.yaml",
+      "message": "Unknown check 'acme.no-pii': not in spec.checks, not a built-in check, not bound in opentp.cli.yaml",
       "severity": "warning",
       "rule": "unknownCheck"
     }

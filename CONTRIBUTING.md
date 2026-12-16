@@ -38,9 +38,9 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 ### Prerequisites
 
-- Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The C dependencies need a native compiler and build tools. Use the platform setup in [native.yml](.github/workflows/native.yml) for distribution builds.
+- Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The TLS dependency needs a native C/C++ toolchain and CMake. See the [CI matrix](.github/workflows/ci.yml) for platform setup.
 - Git is used for application plans and local repository tests. The test process must be able to bind a loopback port.
-- Use Node.js `^20.19.0 || >=22.12.0` and npm for the TypeScript reference, schema generation, compiler tests and compatibility harness. The dev dependencies pin Bun for those checks. Ordinary native builds and built-in commands do not run it.
+- The optional compatibility suite needs Node.js 22.12 or later in the 22.x series, npm and tar. CI also runs the original tests on Node 20.19 or later in the 20.x series. Native builds and ordinary Rust tests need none of these tools.
 
 ### Getting Started
 
@@ -57,16 +57,11 @@ cargo test --locked
 ### Compatibility checks
 
 ```bash
-npm ci
-npm run lint
-npm run typecheck
-npm run schema
-git diff --exit-code -- schemas/opentp.cli.schema.json
 node tests/compat/verify.mjs
 node scripts/check-release.mjs - ./target/release/opentp
 ```
 
-The [compatibility suite](tests/compat/README.md) runs the original Vitest tests, a Rust build with the test-only `reference` feature, the TypeScript bundle and the native executable. For quicker iterations, run `cargo test --locked --test import` or `npm test -- src/import/import.spec.ts`. Keep saved inputs and expected answers independent of the candidate. Exercise commands that write files on disposable copies.
+The [compatibility suite](tests/compat/README.md) checks out the original TypeScript source from the pinned Git object in a temporary directory, installs its locked dependencies there, then runs the original tests and compares them with Rust. Use a full clone. For quicker iterations, run `cargo test --locked --test import`. Keep saved inputs and expected answers independent of the candidate. Exercise commands that write files on disposable copies.
 
 ### Project structure
 
@@ -77,39 +72,38 @@ One Cargo package contains the binary and the library used by the CLI and its te
 | `src/main.rs`, `src/lib.rs`, `src/cli/`, `src/diagnostics/` | Process entry, command dispatch, reports and exit status |
 | `src/config/`, `src/model/`, `src/parser/` | Local and pinned plans, settings, tracker paths, source documents and checked writes |
 | `src/resolver/`, `src/validation/` | Layers, references, structural checks, semantics, drafts and overlap |
-| `src/transforms/`, `src/checks/` | Key generation, rules, plugins and webhooks |
+| `src/transforms/`, `src/checks/` | Key generation, rules, patterns and webhooks |
 | `src/generators/`, `src/import/`, `src/migrate/` | Exports, safe imports and version-specific edits |
 | `src/mcp/`, `src/search/` | Stdio protocol, read-only tools, plan snapshots and search index |
 | `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures, reference evidence and executable comparisons |
 | `schemas/`, `docs/`, `install/` | Public schemas, source documentation and binary installers |
 
-The original TypeScript files stay beside Rust during the transition. `src/cli.ts` builds to `dist/index.cjs` with `npm run build`. `schemas/opentp.cli.schema.json` is generated from `src/cliconfig/schema.ts` with `npm run schema`. Keep the five files in `schemas/spec/` identical to the supported spec tag.
+`schemas/opentp.cli.schema.json` is the source for CLI settings. Keep the schema, `src/validation/schema/settings.rs`, tests and docs aligned. The five files in `schemas/spec/` must match the supported spec tag exactly.
 
 ### Code style and extensions
 
-Run `cargo fmt --all` for Rust and use Biome for JS and TS. Put unit tests near the implementation, or exercise the public behavior in `tests/*.rs`.
+Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scripts. Put unit tests near the implementation or test public behavior in `tests/*.rs`. Add a handler directly to the Rust code, then rebuild with `cargo build --release --locked`.
 
-- Register a key generation step in `src/transforms/mod.rs`. Cover parameters, text handling and template use.
-- Register a built-in check in `src/checks/rules.rs`. Test its binding, validation, messages and interaction with the portable checks.
-- Register a generator in `src/generators/mod.rs`. Test the file and stdout paths, filters, invalid input and MCP output. Compile and execute generated TypeScript when its behavior changes.
-- Keep the TypeScript reference and its own tests runnable during the transition. Changes to the supported surface must be reflected in the compatibility tests and docs. Document any deliberate divergence.
+- Add key generation steps to `STEPS`, `check_step` and `apply` in `src/transforms/mod.rs`. Cover parameters, text handling and template use.
+- Add checks to `NAMES` and `builtin` in `src/checks/rules.rs`. Test bindings, failure messages and interaction with portable checks.
+- Add generators to `BUILTINS` and `Context::generate` in `src/generators/mod.rs`. Update command help and review `src/mcp/generate.rs`. Test output paths, stdout, filters, invalid input and MCP output. Compile and execute generated TypeScript when its behavior changes.
+- Keep the reference commit in history. Document deliberate changes to the supported behavior and cover them in the [compatibility tests](tests/compat/README.md).
 
 ### Continuous Integration
 
-[CI](.github/workflows/ci.yml) runs the TypeScript tests on Node 20 and 22, checks the generated bundle and exercises the Bun binary. It compares the five schemas with the exact spec commit before running the examples. [Native CI](.github/workflows/native.yml) checks formatting, Clippy, tests and the compatibility suite. It builds and exercises each target on its own OS, including both MCP revisions, installers and large pipes.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Linux also checks the five bundled schemas against the exact spec commit and validates its examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` exercise packaging without publishing.
 
 ## Releasing (maintainers)
 
-1. Decide on a new version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml`, run `cargo check` to refresh the root package in `Cargo.lock` and run `npm version X.Y.Z --no-git-tag-version` for both npm metadata files.
+1. Choose a version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml` and run `cargo check` to update `Cargo.lock`.
 2. Start a dated changelog section for that version. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
 3. Build and verify the candidate with the checks above. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
-4. The repository variable `OPENTP_RELEASE_ENGINE` selects the release implementation. Its default and `bun` keep the reference path. Only after explicit approval and a successful platform matrix, set it to `rust` to reuse the verified native binaries. Unknown values fail the release.
-5. A maintainer pushes the approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full verification workflow. It smoke-tests each selected executable again, computes `SHA256SUMS` and publishes the four binaries and checksums. A tag with a prerelease suffix becomes a GitHub prerelease.
-6. Verify all five assets, the installer paths and the intended latest release. Coordinate the corresponding website schema redirect and documentation update from released refs. Published tags are immutable. Resolve regressions with a new patch.
+4. Push an approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full matrix. It verifies `SHA256SUMS` and uploads the exact four binaries that passed CI. A tag with a prerelease suffix becomes a GitHub prerelease.
+5. Verify all five assets, the installer paths and the intended latest release. Coordinate the corresponding website schema redirect and documentation update from released refs. Published tags are immutable. Resolve regressions with a new patch.
 
 ### Distribution
 
-The CLI ships only as release binaries. Keep `publish = false` and `package.json` private. The old npm package is obsolete.
+The CLI ships only as release binaries. Keep `publish = false`. The old npm package is obsolete.
 
 ## Commit Messages
 

@@ -1,13 +1,13 @@
 ---
 title: opentp.cli.yaml
-description: Settings of the opentp CLI next to opentp.yaml - key generation, check bindings, plugins, the tracker binding, generator runs, MCP tools and application repositories.
+description: Settings of the opentp CLI next to opentp.yaml - key generation, check bindings, the tracker binding, generator runs, MCP tools and application repositories.
 sidebar:
   order: 1
 ---
 
 # opentp.cli.yaml
 
-`opentp.yaml` describes the tracking plan: the OpenTrackPlan format, which every tool reads the same way. `opentp.cli.yaml` holds the settings of this CLI: how event keys are generated, how check ids that the plan uses are implemented, which plugins load, where fields travel in a tracker payload, what `opentp generate` writes and which MCP tools are served.
+`opentp.yaml` describes the tracking plan. `opentp.cli.yaml` configures how this CLI generates event keys, resolves check ids, maps fields to tracker payloads, writes exports and serves MCP tools.
 
 The file is optional, and the plan stays meaningful without it: these settings add checks or produce artifacts, but they never change which hits belong to an event or which values are valid.
 
@@ -16,7 +16,7 @@ The file is optional, and the plan stays meaningful without it: these settings a
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.11 <0.12"
+cli: ">=0.12 <0.13"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -62,7 +62,7 @@ mcp:
 - Otherwise opentp reads `opentp.cli.yaml` or `opentp.cli.yml` in the project root (`--root`, else `$OPENTP_ROOT`, else the current directory). Both in the same directory is an error (exit code `2`). Parent and home directories are not searched.
 - In a project root without `opentp.yaml` (an [application repository](#application-repositories)), a file that cannot be found or read (both `.yaml` and `.yml`, a missing `--cli-config` file, a YAML syntax error, a file that is not a mapping) stops `validate`, `fix`, `generate` and `mcp` with that problem and exit code `2`; only a readable file without `plan:` gives `opentp.yaml not found`.
 
-Relative paths inside the file (plugin directories, `generate.run` outputs and templates, `plan:`) resolve against the file's directory, not the current directory.
+The CLI resolves relative paths inside this file (`generate.run` outputs and templates, `plan`) against the directory containing the file.
 
 `opentp.yaml`, `opentp.yml`, `opentp.cli.yaml` and `opentp.cli.yml` in the plan root are never read as event or dictionary files, even when an events or dictionaries root is the plan root.
 
@@ -83,12 +83,12 @@ The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Tho
 | Key | Meaning |
 |---|---|
 | `opentp` | Required. The OpenTrackPlan version of the plan; it must equal `opentp` in `opentp.yaml` |
-| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.10 <0.11"`) |
+| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.12 <0.13"`) |
 | `plan` | Only in an application repository: the plan this repository uses (see [Application repositories](#application-repositories)) |
 | `keygen` | Event key generation (see [keygen](#keygen)) |
-| `checks` | Check plugins, check bindings and the severity of tool rules (see [checks](#checks)) |
+| `checks` | Check bindings and the severity of tool rules (see [checks](#checks)) |
 | `tracker` | Where each field travels in a tracker payload (see [tracker](#tracker)) |
-| `generate` | Generator plugins and the runs of `opentp generate` (see [generate](#generate)) |
+| `generate` | The runs of `opentp generate` (see [generate](#generate)) |
 | `mcp` | The tool groups `opentp mcp` serves (see [mcp](#mcp)) |
 | `x-*` | Your own data; opentp ignores it (`x-acme-owner: data-team`) |
 
@@ -102,10 +102,10 @@ Any other key stops `validate`, `fix`, `generate` and `mcp` with exit code `2` (
 ✗ opentp.cli.yaml: opentp: '2026-01' does not match the plan's opentp '2026-09' (opentp.yaml)
 ```
 
-`cli` pins the opentp versions that may run the plan, so that a repository and its CI use the same CLI. It is an npm semver range (`">=0.10 <0.11"`, `"^0.10.0"`, `"0.10.x"`); a pre-release of opentp (for example `0.10.1-rc.1`) is compared like any other version. Another opentp stops with exit code `2`:
+The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.12 <0.13"`, `"^0.12.0"` or `"0.12.x"`. A version outside that range exits with code `2`.
 
 ```
-✗ opentp.cli.yaml: cli: this plan needs opentp >=0.11, but this is opentp 0.10.0 (install a matching version, e.g. with OPENTP_VERSION)
+✗ opentp.cli.yaml: cli: this plan needs opentp >=0.12 <0.13, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
 ```
 
 Bump `cli` in the same commit as `OPENTP_VERSION` in CI and install scripts.
@@ -125,14 +125,12 @@ keygen:
           from: " "
           to: "_"
       - truncate: 160
-  plugins: [tools/transforms]   # custom steps; loaded only with --allow-plugins
 ```
 
 | Key | Meaning |
 |---|---|
 | `template` | Required. The key template (grammar below) |
 | `transforms` | Named pipelines: `<pipeline>: [<step>, ...]`. Each step is a step name (`lower`) or a mapping with one key, the step name, and its parameters (`replace: { from: " ", to: "_" }`). See [Transforms](/cli/transforms) for the built-in steps |
-| `plugins` | Directories with custom transform steps (see [Plugins](#plugins)) |
 
 With `keygen`:
 
@@ -159,7 +157,7 @@ These problems are reported once, as errors of `opentp.cli.yaml` at `keygen.*` p
 | A name that is not a taxonomy field or fragment | `keygen.template: Unknown variable '{owner}': keygen variables must be taxonomy fields or fragments declared in spec.events.taxonomy` |
 | A pipeline that `transforms` does not define | `keygen.template: Unknown keygen pipeline 'nope'. Define it in keygen.transforms.` |
 | A pipeline that is not a list | `keygen.transforms.slug: Keygen pipeline 'slug' must be a list of steps` |
-| A step that is unknown or malformed | `keygen.transforms.slug[0]: Unknown transform step 'slugify' (custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)` |
+| A step that is unknown or malformed | `keygen.transforms.slug[0]: Unknown transform step 'slugify' (available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)` |
 
 ```
 [opentp.cli.yaml]
@@ -175,7 +173,6 @@ Checks are named validations that the plan attaches to fields with `checks: { <i
 
 ```yaml
 checks:
-  plugins: [tools/checks]          # custom checks; loaded only with --allow-plugins
   bindings:
     snake-case:                    # the plan writes `snake-case: true`
       rule: pattern
@@ -196,19 +193,16 @@ checks:
 
 | Key | Meaning |
 |---|---|
-| `plugins` | Directories with custom checks (see [Plugins](#plugins)) |
-| `bindings.<id>` | A check id the plan can use: exactly one of `rule` (a built-in or plugin check, with default `params`) or `webhook` (an HTTP endpoint) |
+| `bindings.<id>` | A check id the plan can use: exactly one of `rule` (a built-in check, with default `params`) or `webhook` (an HTTP endpoint) |
 | `severity.<rule>` | `off`, `warning` (the default) or `error` for the tool rules `overlap` and `unknownCheck` |
 
-**Ids.** A binding id starts with a letter and contains only letters, digits, `_`, `.` and `-` (`acme.ticket-exists`). It must not be `webhook` (reserved), the name of a built-in or plugin check, or an id defined in `spec.checks`; a rule binding must name a check that exists. Each of these stops every command with exit code `2`:
+**Ids.** A binding id starts with a letter and contains only letters, digits, `_`, `.` and `-` (`acme.ticket-exists`). It must not be `webhook` (reserved), the name of a built-in check, or an id defined in `spec.checks`; a rule binding must name a check that exists. Each of these stops every command with exit code `2`:
 
 ```
-✗ opentp.cli.yaml: checks.bindings.not-empty: 'not-empty' is already a built-in or plugin check; choose another id
+✗ opentp.cli.yaml: checks.bindings.not-empty: 'not-empty' is already a built-in check; choose another id
 ✗ opentp.cli.yaml: checks.bindings.webhook: 'webhook' is reserved; give the binding another id
-✗ opentp.cli.yaml: checks.bindings.short.rule: unknown rule 'no-such-rule' (built-in checks, or plugins from checks.plugins or --external-rules)
+✗ opentp.cli.yaml: checks.bindings.short.rule: unknown rule 'no-such-rule' (use a built-in check or a webhook binding)
 ```
-
-When `checks.plugins` are named but not loaded (no `--allow-plugins`), a rule binding to one of their checks is not an error: its id then counts as an unknown check.
 
 **Rule bindings** give a check id default parameters: where the plan writes `snake-case: true`, the `pattern` check runs with `params`; where it writes other parameters, they replace `params`; `false` disables the check.
 
@@ -230,7 +224,7 @@ When `checks.plugins` are named but not loaded (no `--allow-plugins`), a rule bi
 | Rule | Reports |
 |---|---|
 | `overlap` | Events whose payloads can match the same hit (see [Overlapping events](/cli/validate#overlapping-events)) |
-| `unknownCheck` | A check id that is not in `spec.checks`, not a built-in or plugin check and not bound here |
+| `unknownCheck` | A check id that is not in `spec.checks`, not a built-in check and not bound here |
 
 ## tracker
 
@@ -474,7 +468,6 @@ types. Fields are in natural order (`dimension_2` before `dimension_10`).
 
 ```yaml
 generate:
-  plugins: [tools/generators]      # custom generators; loaded only with --allow-plugins
   run:
     - generator: json
       output: build/tracking-plan.json
@@ -490,14 +483,13 @@ generate:
 
 | Key | Meaning |
 |---|---|
-| `plugins` | Directories with custom generators (see [Plugins](#plugins)) |
 | `run` | What `opentp generate` without a generator name runs, in order |
 
 Each `run` entry:
 
 | Key | Meaning |
 |---|---|
-| `generator` | Required. `json`, `yaml`, `template`, `ts` or a plugin generator |
+| `generator` | Required. Choose `json`, `yaml`, `template` or `ts` |
 | `output` | Required. The output file, relative to this file's directory and inside it; directories are created |
 | `file` | The template file of the `template` generator (required there), relative to this file's directory and inside it |
 | `pretty` | `false` writes compact JSON (`json` generator; default `true`) |
@@ -518,7 +510,7 @@ Each `run` entry:
 ✗ opentp.cli.yaml: generate.run[2].file: '/etc/hosts' is an absolute path: write a path relative to the directory of opentp.cli.yaml
 ```
 
-No option lifts this, `--allow-plugins` included. To write somewhere else, name the file on the command line, where you chose it: `opentp generate json -o ../shared/plan.json` (`-o` and `--file` are not limited).
+To choose a path outside this directory, pass it explicitly on the command line, for example `opentp generate json -o ../shared/plan.json`. The restriction applies to configured entries.
 
 The MCP tool `generate` can run an entry by its index and returns the text without writing it; it applies the same checks to the entry's `file` (an error result names `generate.run[<i>].file`). See [generate](/cli/generate).
 
@@ -543,58 +535,33 @@ mcp:
 
 `opentp mcp` reads the `mcp` section once, when it starts; the other sections are reloaded with the plan when a file changes. See [mcp](/cli/mcp).
 
-## Plugins
+## Upgrading the CLI
 
-Plugins are JavaScript modules that run with the rights of the user who runs opentp: custom transform steps for `keygen` (`keygen.plugins`), custom checks (`checks.plugins`) and custom generators (`generate.plugins`). Each entry is a directory, relative to `opentp.cli.yaml`; every `<dir>/<name>/index.js` in it is loaded as an ES module or a CommonJS module, depending on the nearest `package.json`.
+Plans already using `opentp: 2026-09` keep that version. If you have a `cli` pin for 0.11, update it to `cli: ">=0.12 <0.13"` together with your CI version. A plan on `2026-01` needs [migration](/cli/migrate).
 
-A plugin directory named in `opentp.cli.yaml` is part of the repository, so anyone who can change the repository could make every developer and every CI job run new code. opentp therefore loads them only when the person or job that runs opentp agrees:
+Version 0.12 removes JavaScript plugins. The built-in `pattern` check, `keep` and `trim` transforms, webhooks and `ts` generator remain available. If you used custom JavaScript, replace its behavior before removing the settings.
 
-- `--allow-plugins` on the command line (`validate`, `fix`, `generate`, `mcp`), or
-- `OPENTP_ALLOW_PLUGINS=1` in the environment.
+| Removed setting | Replacement |
+|---|---|
+| `checks.plugins` | [Portable checks](/cli/rules), a binding to a built-in rule or a trusted webhook |
+| `keygen.plugins` | A pipeline of [built-in steps](/cli/transforms) |
+| `generate.plugins` | A [template or built-in generator](/cli/generate) |
 
-Without either, opentp prints one warning and runs without the plugins: their checks count as unknown checks (a warning), and a keygen pipeline or a `generate.run` entry that needs them fails as if they did not exist.
+For a new handler, change the [Rust source](https://github.com/opentrackplan/opentp-cli/blob/main/CONTRIBUTING.md#code-style-and-extensions) and rebuild. Repositories that still rely on a JavaScript plugin can pin 0.11.0 while they migrate.
 
-```
-⚠ opentp.cli.yaml names plugins (tools/transforms, tools/checks); they were not loaded: pass --allow-plugins or set OPENTP_ALLOW_PLUGINS=1
-✓ All events are valid count=1
-```
+Remove `--allow-plugins`, `--external-rules`, `--external-transforms` and `--external-generators` from scripts. Unset `OPENTP_ALLOW_PLUGINS` and `OPENTP_PLUGIN_RUNTIME`. The CLI reports obsolete options and settings as configuration errors (exit code `2`), including settings in a pinned plan. This prevents a write with missing checks or key generation steps.
 
-Each command loads only what it uses: `validate` and `fix` load `keygen.plugins` and `checks.plugins`; `generate` loads `keygen.plugins` and `generate.plugins`; `mcp` loads `keygen.plugins` and `checks.plugins` (its `generate` tool runs only the built-in generators); `migrate` loads none. With plugins allowed, a named directory that does not exist stops the command with exit code `2`.
-
-The `--external-rules`, `--external-transforms` and `--external-generators` options always load: whoever types them has agreed. They resolve against the current directory and can be combined with the plugins of `opentp.cli.yaml`.
-
-**Recommendation.** Review plugin code like any other code that runs in CI, and protect it with your code host's ownership rules. On GitHub, a `CODEOWNERS` file can require a review by your tracking-plan maintainers for every change to the settings and the plugins:
-
-```
-# .github/CODEOWNERS
-/opentp.cli.yaml  @acme/tracking-plan-maintainers
-/opentp.cli.yml   @acme/tracking-plan-maintainers
-/tools/           @acme/tracking-plan-maintainers
-```
-
-Set `OPENTP_ALLOW_PLUGINS=1` only in CI jobs whose code is reviewed that way, and never in jobs that run on untrusted changes (for example pull requests from forks).
-
-### Plugin runtimes
-
-The Rust candidate loads JavaScript through embedded QuickJS by default. It supports ES modules, CommonJS, relative imports, JSON dependencies, promises, timers and a subset of the Node.js file, path, process, buffer and OS APIs. Plugin code runs with your permissions. A separate JavaScript context for plan regular expressions has no plugin or file loader.
-
-If a trusted plugin uses a runtime-specific API such as `node:crypto`, native packages or Bun globals, supply the absolute path of an installed Node.js or Bun executable in the process environment. For example, on a machine with Node.js on the path, run
-
-```bash
-OPENTP_PLUGIN_RUNTIME="$(command -v node)" opentp validate --allow-plugins
-```
-
-Only the process launching `opentp` can select that executable. A plugin path in `opentp.cli.yaml` still requires consent. The CLI starts the selected runtime when loading plugins, uses it for the run and routes plugin console output to stderr. It never silently retries an import with another runtime. Prefer the same runtime and dependencies you used to develop the plugin. The compatibility suite exercises Node.js 22 and Bun 1.4.2.
+Run `opentp validate` and compare the results and generated files with your previous version before committing.
 
 ## Trust
 
-`opentp.cli.yaml` is part of a repository, so whoever can change the repository decides what it says. Without `--allow-plugins` (or `OPENTP_ALLOW_PLUGINS=1`) it runs no code, but it can still make opentp do the following, so review changes to it like build configuration:
+Review changes to `opentp.cli.yaml` like changes to build configuration. This file controls several operations.
 
 - **Call webhooks** of the plan repository itself (`checks.bindings.<id>.webhook`): `validate`, `fix` and the MCP tools that validate the files on disk send checked values to the binding's URL with its headers. `${NAME}` in them reads only the variables that `OPENTP_WEBHOOK_ENV` lists in the environment of the run, so keep secrets out of that list in jobs that run on untrusted changes. Drafts (`validate_event_draft`) never call webhooks, and in an [application repository](#application-repositories) the plan repository's webhook bindings never run.
 - **Write files with `generate.run`**: `opentp generate` without a generator name writes every `output` and reads every template `file`, but only inside the directory of `opentp.cli.yaml` (see [generate](#generate)). Inside it an entry can overwrite any file, also one that git does not track and that another tool runs later (for example under `node_modules`). In a job that runs on untrusted changes, run `opentp generate` after the tools that could run such files, or not at all.
-- **Fetch a plan** (`plan:` in an application repository): opentp fetches the named git repository with your git credentials into the cache. Nothing from it runs: its plugins and webhook bindings are ignored.
+- **Fetch a plan** through `plan` in an application repository. The CLI fetches the named Git repository with your Git credentials. Webhooks declared by that plan never run in the application repository.
 
-Plugins (`keygen.plugins`, `checks.plugins`, `generate.plugins`, see [Plugins](#plugins)) and plugin generators can do anything the user can, which is why they need `--allow-plugins`.
+Consider a `CODEOWNERS` rule for `opentp.cli.yaml` and `opentp.cli.yml` so that a trusted reviewer checks changes to these settings.
 
 ## Application repositories
 
@@ -663,9 +630,8 @@ The plan repository's own `opentp.cli.yaml` (if it has one) contributes only:
 - `tracker`: the application's section is merged over it (see [tracker](#in-application-repositories));
 - `checks.bindings` (only rule bindings) and `checks.severity`: merged by id; the application's entries win.
 
-`keygen`, `checks.plugins`, `generate`, `mcp` and `plan` come only from the application's file. Nothing from the plan repository is executed or written:
+`keygen`, `generate`, `mcp` and `plan` come only from the application. The CLI leaves the plan repository unchanged.
 
-- Its plugins never load (a warning lists them, and checks bound to their rules count as unknown checks).
 - Its webhook bindings never run. Their URL and headers are chosen by the plan repository, while `OPENTP_WEBHOOK_ENV` and the secrets it allows belong to the application's run, and a new plan ref would show up in the application's diff only as a changed tag. A warning lists them, and a check that uses one counts as an unknown check: `Unknown check 'ticket-exists': its webhook binding comes from the plan repository's opentp.cli.yaml and is not run in an application repository`. To run such a check in the application repository, bind the id in the application's own file.
 
 ```
@@ -685,8 +651,8 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.10.0 reads 2026-09. Pin a plan ref that is on 2026-09 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
-- **Paths**: `plan:`, `generate.run` outputs and templates and plugin directories resolve against the application's `opentp.cli.yaml`; `opentp generate <name> -o <file>` still resolves `-o` against `--root`.
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.12.0 reads 2026-09. Pin a plan ref that is on 2026-09 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. If the plan cannot be found or fetched when the server starts, it exits with code `2`.
 
 ## Errors and exit codes
@@ -695,9 +661,9 @@ Problems with `opentp.cli.yaml` fall into three classes:
 
 | Class | Examples | Effect |
 |---|---|---|
-| The file cannot be used | YAML syntax errors; YAML merge keys (a plain `<<` key, anywhere in the file; a quoted `"<<"` is an ordinary key); wrong shape (unknown keys, wrong types, a missing `opentp`); both `.yaml` and `.yml`; `--cli-config` names no file; `opentp` differs from the plan's; `cli` is not a valid range or does not match this opentp; `mcp.write: true`; an empty `mcp.tools`; invalid `checks.bindings`; a `plan:` that cannot be found or fetched; `plan:` next to an `opentp.yaml`; a missing plugin directory (with plugins allowed); for `opentp generate`, a `generate.run` entry with an unknown generator, target or taxonomy field, a missing template `file`, or an `output` or `file` outside the directory of `opentp.cli.yaml` | `validate`, `fix`, `generate` and `mcp` stop before they read events, with exit code `2`. The problems are printed on stderr, one per line, starting with `opentp.cli.yaml:` |
+| The file cannot be used | YAML syntax errors; YAML merge keys (a plain `<<` key, anywhere in the file; a quoted `"<<"` is an ordinary key); wrong shape (unknown keys, wrong types, a missing `opentp`); both `.yaml` and `.yml`; `--cli-config` names no file; `opentp` differs from the plan's; `cli` is not a valid range or does not match this opentp; `mcp.write: true`; an empty `mcp.tools`; invalid `checks.bindings`; a `plan:` that cannot be found or fetched; `plan:` next to an `opentp.yaml`; a removed plugin setting; for `opentp generate`, a `generate.run` entry with an unknown generator, target or taxonomy field, a missing template `file`, or an `output` or `file` outside the directory of `opentp.cli.yaml` | `validate`, `fix`, `generate` and `mcp` stop before they read events, with exit code `2`. The problems are printed on stderr, one per line, starting with `opentp.cli.yaml:` |
 | A setting does not fit the plan | `keygen` problems; `tracker` problems | Validation errors of `opentp.cli.yaml` (in an application repository, a tracker problem at a key that only the plan repository's file has is labelled `opentp.cli.yaml of the plan '<plan>'`): `opentp validate` exits with code `1`, `opentp fix` rewrites no key, `opentp generate` and the MCP tool `generate` refuse to run, `validate_plan` lists them |
-| A warning | plugins named but not allowed; `keygen` in an application repository; plugins and webhook bindings of a plan repository | One line on stderr; the command continues |
+| A warning | `keygen` in an application repository or webhook bindings in the plan repository | One line on stderr. The command continues |
 
 ```
 ✗ opentp.cli.yaml: serve: 'serve' is not supported yet

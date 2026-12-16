@@ -53,9 +53,9 @@ On Windows, compare `(Get-FileHash .\opentp.exe -Algorithm SHA256).Hash` with th
 
 > **The npm package `opentp` is obsolete.** The CLI is not published to npm. The old npm package (last version 0.5.0, spec `2025-06`) cannot read current plans; if you installed it, remove it with `npm uninstall -g opentp`.
 
-### Building the native candidate
+### Building from source
 
-The Rust implementation lives in this repository alongside the TypeScript reference. The public installers continue to fetch the latest published release. Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`.
+Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`. The public installers use the latest published release. To try a development branch, check it out before building.
 
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
@@ -64,7 +64,7 @@ cargo build --release --locked
 ./target/release/opentp --version
 ```
 
-The executable includes the schemas and a JavaScript engine for checks, transforms and generators. You can run the built-in commands without installing Node.js or Bun. Git is needed to fetch an uncached Git plan. For plugins that depend on a specific JavaScript runtime, see [Plugins](/cli/config#plugins).
+The executable includes the schemas and all checks, transforms and generators. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
 
 ## Quick Start
 
@@ -142,7 +142,7 @@ Settings of the CLI live next to the plan in [`opentp.cli.yaml`](/cli/config). T
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.11 <0.12"
+cli: ">=0.12 <0.13"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -240,7 +240,7 @@ Available schemas:
 ## Next Steps
 
 - [CLI Reference](/cli): learn all available commands
-- [opentp.cli.yaml](/cli/config): CLI settings (keygen, checks, plugins, generator runs)
+- [opentp.cli.yaml](/cli/config) for key generation, check bindings and generator runs
 - [Configuration](/schema/opentp-yaml): detailed configuration options
 - [Transforms](/transforms): string transformation pipelines
 - [Checks](/rules): portable constraints and checks

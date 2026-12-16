@@ -7,7 +7,7 @@ sidebar:
 
 # opentp generate
 
-Exports your tracking plan with a generator: a JSON or YAML export, a file rendered from a template, or anything a plugin generator produces.
+Export your plan as JSON, YAML, a template-based document or a typed TypeScript module.
 
 ## Usage
 
@@ -26,7 +26,6 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 | `yaml` | The same data as YAML |
 | `template` | A text file rendered from a template (`--file`) |
 | `ts` | A self-contained TypeScript module for one target (`--target`): one typed function per event that calls the tracker |
-| a plugin | Whatever it returns (see [Custom Generators](#custom-generators)) |
 
 ## Options
 
@@ -39,12 +38,9 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 | `--file <path>` | Template file path, relative to the current directory (template generator) |
 | `--target <id>` | Only the events whose payload covers this target; the `ts` generator writes the module of this target. An unknown id exits with code `2` |
 | `--taxonomy <field>=<value>` | Only the events whose taxonomy field has this value (repeatable: different fields must all match, the same field twice matches either value). Any taxonomy field or fragment, such as the folder fields of the events template; the value is read as the field's type (`number`, `integer`, `boolean`). An unknown field exits with code `2` |
-| `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` (`generate.plugins`, `keygen.plugins`) |
-| `--external-generators <dir>` | Load custom generators (repeatable) |
-| `--external-transforms <dir>` | Load custom transform steps used by `keygen` (repeatable). Needed when the keygen pipelines use custom steps, because an unknown step is a configuration problem and `generate` refuses to export the plan |
 | `--verbose`, `-v` | Debug logs (on stderr) |
 
-`--output`, `--file`, `--pretty`, `--target` and `--taxonomy` need a generator name: the `generate.run` entries set their own (`target`, `events`). `--external-*` directories are resolved against the current directory. Options of other commands (`--json`, `--fix`, `--external-rules`) are rejected with exit code `2`.
+`--output`, `--file`, `--pretty`, `--target` and `--taxonomy` require a generator name. For `generate.run`, configure these settings on each entry. Options from other commands, such as `--json` and `--fix`, are rejected with exit code `2`.
 
 ## Output
 
@@ -82,7 +78,7 @@ Each written file is logged on stderr as `Generated file="<absolute path>"`. `ou
 |------|------|
 | `0` | The output was written |
 | `1` | The plan cannot be loaded completely (see below), or the generator failed |
-| `2` | Missing or unknown generator name, invalid arguments, an `--external-*` directory that does not exist, `opentp.yaml` or `opentp.cli.yaml` missing or not usable, or a `generate.run` entry with an unknown generator, target id or taxonomy field, a `template` entry without `file`, a `file` that does not exist, or an `output` or `file` outside the directory of `opentp.cli.yaml` |
+| `2` | Missing or unknown generator name, invalid arguments, `opentp.yaml` or `opentp.cli.yaml` missing or not usable, or a `generate.run` entry with an unknown generator, target id or taxonomy field, a `template` entry without `file`, a `file` that does not exist, or an `output` or `file` outside the directory of `opentp.cli.yaml` |
 
 ## Loading errors
 
@@ -96,7 +92,7 @@ Each written file is logged on stderr as `Generated file="<absolute path>"`. `ou
 
 ```
 [opentp.cli.yaml]
-  ✗ keygen.transforms.slug[0]: Unknown transform step 'slugify' (custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)
+  ✗ keygen.transforms.slug[0]: Unknown transform step 'slugify' (available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)
 ✗ Generation aborted: the tracking plan could not be loaded (run 'opentp validate') errorCount=1 eventCount=1
 ```
 
@@ -122,13 +118,6 @@ Prints YAML to stdout. Use `--output` to write a file.
 
 ```bash
 opentp generate json --output ./dist/events.json
-```
-
-### Using custom generators
-
-```bash
-opentp generate markdown --external-generators ./tools/generators
-opentp generate markdown --allow-plugins     # generate.plugins in opentp.cli.yaml
 ```
 
 ## Output Format
@@ -336,57 +325,9 @@ opentp generate template --file templates/events.md.tpl
 - `auth::logout_click`: User clicks the logout button (logout_click)
 ```
 
-## Custom Generators
+## Custom output
 
-The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](/cli/config#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
-
-A generator is a module whose default export (or `module.exports`) has a `name` and a `generate(context)` function that returns `{ stdout }` or `{ files: [{ path, content }] }` (or a promise of one):
-
-```javascript
-// tools/generators/markdown/index.js
-module.exports = {
-  name: "markdown",
-  generate: (context) => {
-    const lines = ["# Events", ""];
-    for (const event of context.events) {
-      const web = context.effective(event).web;
-      const fields = web ? Object.keys(web.fields).join(", ") : "not sent on web";
-      lines.push(`- ${event.key}: ${fields}`);
-    }
-    const content = `${lines.join("\n")}\n`;
-    return context.options.output
-      ? { files: [{ path: context.options.output, content }] }
-      : { stdout: content };
-  },
-};
-```
-
-```bash
-opentp generate markdown --external-generators tools/generators
-```
-
-```
-# Events
-
-- auth::login_click: event_name, auth_method, dimension_1
-- auth::logout_click: event_name
-```
-
-The context:
-
-| Member | Content |
-|---|---|
-| `config` | `opentp.yaml` as written |
-| `events` | The loaded events, sorted by file path (`key`, `taxonomy`, `lifecycle`, `payload` as written, `relativePath`, ...) |
-| `dictionaries` | A `Map` from dictionary name to its values |
-| `options` | `output`, `file` and `pretty` from the command line or the `generate.run` entry |
-| `effective(event)` | The event's effective payload per target and version (the `effectivePayload` of the export); a fresh copy on every call |
-| `cliConfig` | The settings of `opentp.cli.yaml` in effect, read-only (`null` without the file) |
-| `tracker` | The resolved [tracker binding](/cli/config#the-resolved-binding) per target id (`null` without a `tracker` section) |
-
-Paths in `files` are relative to `--root` (absolute paths are used as they are); directories are created. A generator that throws fails the command (`Generator failed`, exit code `1`).
-
-Load generators with `--external-generators <dir>` (resolved against the current directory, always loaded) or with `generate.plugins` in `opentp.cli.yaml` (resolved against that file, loaded only with `--allow-plugins` or `OPENTP_ALLOW_PLUGINS=1`; see [Plugins](/cli/config#plugins)). Each `<dir>/<name>/index.js` is loaded as an ES module or a CommonJS module, depending on the nearest `package.json` (`"type": "module"` or not). A generator registers under its `name`; a plugin with the name of a built-in generator replaces it.
+For text output, use the [template generator](#template). For a different output format, add a generator to `src/generators/mod.rs`, test its output and rebuild the CLI. See [Contributing](https://github.com/opentrackplan/opentp-cli/blob/main/CONTRIBUTING.md#code-style-and-extensions).
 
 ## Application repositories
 

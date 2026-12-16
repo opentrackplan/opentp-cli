@@ -79,9 +79,9 @@ On Windows, compare `(Get-FileHash .\opentp.exe -Algorithm SHA256).Hash` with th
 
 > **The npm package `opentp` is obsolete.** The CLI is not published to npm. The old npm package (last version 0.5.0, spec `2025-06`) cannot read current plans; if you installed it, remove it with `npm uninstall -g opentp`.
 
-### Building the native candidate
+### Building from source
 
-The Rust implementation lives in this repository alongside the TypeScript reference. The public installers continue to fetch the latest published release. Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`.
+Building from source needs rustup, a C/C++ toolchain and CMake. The repository pins Rust in `rust-toolchain.toml` and its dependencies in `Cargo.lock`. The public installers use the latest published release. To try a development branch, check it out before building.
 
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
@@ -90,9 +90,9 @@ cargo build --release --locked
 ./target/release/opentp --version
 ```
 
-The executable includes the schemas and a JavaScript engine for checks, transforms and generators. You can run the built-in commands without installing Node.js or Bun. Git is needed to fetch an uncached Git plan. For plugins that depend on a specific JavaScript runtime, see [Plugins](docs/config.md#plugins).
+The executable includes the schemas and all checks, transforms and generators. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
 
-Developers can still build the TypeScript reference with `npm ci && npm run build` and run `node dist/index.cjs --version`. See [Contributing](CONTRIBUTING.md) and the [compatibility checks](tests/compat/README.md).
+See [Contributing](CONTRIBUTING.md) and the [compatibility checks](tests/compat/README.md) to compare a build with the previous CLI.
 
 ## Quick Start
 
@@ -164,7 +164,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.11 <0.12"
+cli: ">=0.12 <0.13"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -225,7 +225,7 @@ opentp migrate              # rewrite the files (text edits; comments and format
 opentp validate
 ```
 
-and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.11.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
+and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.12.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
 
 ## CLI Commands
 
@@ -251,9 +251,6 @@ opentp validate --cli-config ci.opentp.cli.yaml   # Another opentp.cli.yaml (rel
 opentp validate --verbose               # Debug logs on stderr (-v)
 opentp validate --json > report.json    # Machine-readable result; stdout holds only the JSON
 opentp validate --fail-on overlap       # Report overlapping events (or unknownCheck) as errors
-opentp validate --allow-plugins         # Load the plugins named in opentp.cli.yaml
-opentp validate --external-rules ./rules    # Custom checks (repeatable)
-opentp validate --external-transforms ./transforms  # Custom keygen transforms (repeatable)
 opentp generate json -o events.json     # Write to a file (relative to --root) instead of stdout
 opentp generate json | jq '.events | length'   # stdout is complete and parseable
 ```
@@ -264,11 +261,11 @@ Logs go to stderr; stdout carries only the report, the `--json` document, the ge
 |-----------|---------|
 | `0` | Success (warnings do not change the exit code) |
 | `1` | Validation errors, a plan that cannot be loaded completely, or a failed generator; `migrate --check` found files to migrate |
-| `2` | Usage or configuration error: unknown command or option, invalid `OPENTP_LOG_LEVEL`, missing plugin directory, unknown generator, `opentp.yaml` missing or invalid (including a `2026-01` plan), `opentp.cli.yaml` not usable, `fix` without `keygen` |
+| `2` | Usage or configuration error: unknown command or option, invalid `OPENTP_LOG_LEVEL`, unknown generator, `opentp.yaml` missing or invalid (including a `2026-01` plan), `opentp.cli.yaml` not usable, `fix` without `keygen` |
 
 ### opentp.cli.yaml
 
-Settings of this CLI live in `opentp.cli.yaml` next to `opentp.yaml` (or `--cli-config`), never in the plan: `keygen` (event key generation), `checks` (check bindings such as webhooks, check plugins, the severity of `overlap` and `unknownCheck`), `tracker` (where each field travels in a Snowplow, GA4, Amplitude or Segment payload), `generate` (generator plugins and the runs of `opentp generate`), `mcp` (the tool groups) and, in an application repository that uses a plan from another repository, `plan:` (a directory, or a git URL pinned to a tag or commit SHA). Plugins named there load only with `--allow-plugins` or `OPENTP_ALLOW_PLUGINS=1`. See [docs/config.md](docs/config.md).
+Use `opentp.cli.yaml` next to `opentp.yaml` or pass `--cli-config` to choose another file. Configure key generation with `keygen`, check bindings and severities with `checks`, tracker fields with `tracker`, generator runs with `generate` and MCP tool groups with `mcp`. Application repositories use `plan` to select a directory or a Git plan pinned to a tag or commit. See [the configuration guide](docs/config.md).
 
 ### AI agents (MCP)
 
@@ -346,7 +343,7 @@ Transforms modify taxonomy values when event keys are generated (`keygen.transfo
 
 ### Validation Checks
 
-Use JSON-Schema-like constraints for portable validation (e.g. `minLength`, `maximum`, `pattern`, `format`), and named checks for the rest. `checks: { <id>: <params> }` refers to a portable check in `spec.checks`, a built-in check, a check bound in `opentp.cli.yaml`, or a plugin:
+Use constraints such as `minLength`, `maximum`, `pattern` and `format` for portable validation. A named check in `checks: { <id>: <params> }` can be defined in `spec.checks`, bound in `opentp.cli.yaml` or built into the CLI.
 
 ```yaml
 # opentp.yaml
@@ -394,67 +391,13 @@ checks:
 
 A webhook may read only the variables listed in `OPENTP_WEBHOOK_ENV` in the environment of the run (e.g. `OPENTP_WEBHOOK_ENV=TICKETS_TOKEN opentp validate` in CI); unset, it may read none. It limits which variables are read, not where they are sent: whoever can change `opentp.cli.yaml` can point a binding at another URL, so protect that file like code and do not run webhook checks that use secrets on untrusted changes. See [docs/rules.md](docs/rules.md).
 
-## Extensibility
+## Extending the CLI
 
-Plugins are JavaScript modules: custom checks, keygen transform steps and generators. Name their directories in `opentp.cli.yaml` (`checks.plugins`, `keygen.plugins`, `generate.plugins`, relative to that file) and allow them per run with `--allow-plugins` or `OPENTP_ALLOW_PLUGINS=1`; without that, opentp warns and runs without them, so a change to the repository cannot make every machine run new code. The `--external-rules`, `--external-transforms` and `--external-generators` options (relative to the current directory) always load. Each `<dir>/<name>/index.js` is loaded as an ES module (`export default { ... }`) or a CommonJS module (`module.exports = { ... }`), depending on the nearest `package.json`. See [docs/config.md](docs/config.md).
+For custom validation, start with [portable checks](docs/rules.md), a built-in check with parameters or a webhook. Combine [key generation steps](docs/transforms.md) into a pipeline. Use [templates](docs/generate.md#template) for custom text output.
 
-The Rust candidate embeds QuickJS. For plugins that need Node.js or Bun APIs, see [Plugin runtimes](docs/config.md#plugin-runtimes) for the optional `OPENTP_PLUGIN_RUNTIME` setting and consent rules.
+For behavior that needs new code, add a check, transform or generator to the [Rust source](CONTRIBUTING.md#code-style-and-extensions) and rebuild with `cargo build --release --locked`. The TypeScript generator remains built in.
 
-### Custom Rules
-
-```javascript
-// tools/checks/company-id/index.js
-module.exports = {
-  name: 'company-id',
-  validate: (value, params, context) =>
-    typeof value === 'string' && value.startsWith('COMP-')
-      ? { valid: true }
-      : { valid: false, error: 'Must start with COMP-' },
-};
-```
-
-```yaml
-# opentp.cli.yaml
-opentp: 2026-09
-
-checks:
-  plugins: [tools/checks]
-```
-
-```bash
-opentp validate --allow-plugins                  # checks.plugins of opentp.cli.yaml
-opentp validate --external-rules ./tools/checks  # or name the directory on the command line
-```
-
-The plan refers to the check by name (`checks: { company-id: true }`). A rule that throws does not abort validation: the value gets the error `check <name> failed: <message>`. See [docs/rules.md](docs/rules.md).
-
-### Custom Transforms
-
-```javascript
-// tools/transforms/reverse/index.js
-module.exports = {
-  name: 'reverse',
-  factory: (params) => (value) => value.split('').reverse().join('')
-};
-```
-
-```yaml
-# opentp.cli.yaml
-opentp: 2026-09
-
-keygen:
-  template: "{area | slug}::{event | slug}"
-  transforms:
-    slug: [lower, reverse]
-  plugins: [tools/transforms]
-```
-
-```bash
-opentp validate --allow-plugins
-opentp validate --external-transforms ./tools/transforms
-```
-
-An unknown or malformed step in a keygen pipeline is a configuration error reported against `opentp.cli.yaml`, so allow the plugins (or pass `--external-transforms`) for `fix`, `generate` and `mcp` as well. See [docs/transforms.md](docs/transforms.md).
+Version 0.12 removes JavaScript plugins. See [upgrading the CLI](docs/config.md#upgrading-the-cli) for removed options and settings.
 
 ## Project Structure
 
@@ -527,7 +470,7 @@ These variables are not persisted (set them again when needed).
 - [x] JSON Schemas
 - [x] Auto-fix keys
 - [x] Validation checks system
-- [x] Custom checks and transforms
+- [x] Portable checks and configurable transform pipelines
 - [x] Generators (JSON, YAML, TypeScript)
 - [x] MCP server for AI agents (`opentp mcp`)
 - [x] Overlapping-event detection, tracker bindings, application repositories, `opentp migrate`

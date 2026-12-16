@@ -83,6 +83,3 @@ Errors name the document by its number in the file and its key:
 | `--dry-run` | Validate and show the files; write nothing |
 | `--force` | Replace event files that are already at the path of an imported event (without it, such a file is an error) |
 | `--json` | Print the result as one JSON document on stdout: `documents`, `events` (document, key, file, text, replaces), `errors`, `warnings`, `written` |
-| `--allow-plugins` | Load the plugins named in `opentp.cli.yaml` |
-| `--external-rules <dir>` | Load custom checks (repeatable) |
-| `--external-transforms <dir>` | Load custom transform steps used by keygen (repeatable) |
