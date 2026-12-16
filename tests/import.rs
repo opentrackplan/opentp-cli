@@ -144,3 +144,65 @@ fn aliases_and_symlinks() {
     assert!(write(&plan, &proposal).is_err());
     assert!(!outside.path().join("create.yaml").exists());
 }
+#[test]
+fn cli_import_fix_and_validate() {
+    let (dir, _) = fixture();
+    let root = dir.path();
+    let cli = |args: &[&str]| {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_opentp"));
+        for (key, _) in std::env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("OPENTP_")
+            {
+                cmd.env_remove(key);
+            }
+        }
+        let output = cmd
+            .current_dir(root)
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["errors"], serde_json::json!([]));
+        report
+    };
+
+    let first = event("catalog::filters", "Filter");
+    let second = event("crm::open", "Open");
+    let batch = format!("{first}---\n{second}");
+    fs::write(root.join("batch.yaml"), &batch).unwrap();
+    let a = root.join("events/catalog/filters.yaml");
+    let b = root.join("events/crm/open.yaml");
+    let preview = cli(&["import", "batch.yaml", "--dry-run"]);
+    assert_eq!(preview["documents"], 2);
+    assert_eq!(preview["written"], false);
+    assert!(!a.exists() && !b.exists());
+
+    let result = cli(&["import", "batch.yaml"]);
+    assert_eq!(result["written"], true);
+    assert_eq!(result["events"], preview["events"]);
+    assert_eq!(fs::read_to_string(&a).unwrap(), first);
+    assert_eq!(fs::read_to_string(&b).unwrap(), second);
+    assert_eq!(cli(&["validate"])["events"], 2);
+
+    for command in [&["fix"][..], &["validate", "--fix"]] {
+        let edited = second.replace("crm::open", "stale # keep this comment");
+        fs::write(&b, &edited).unwrap();
+        let fixed = cli(command);
+        assert_eq!(fixed["events"], 2);
+        let text = fs::read_to_string(&b).unwrap();
+        assert!(
+            text.contains("crm::open") && text.contains("# keep this comment"),
+            "{text}"
+        );
+        assert_eq!(cli(&["validate"]), fixed);
+        assert_eq!(cli(command), fixed);
+        assert_eq!(fs::read_to_string(&b).unwrap(), text);
+        assert_eq!(fs::read_to_string(&a).unwrap(), first);
+        assert_eq!(fs::read_to_string(root.join("batch.yaml")).unwrap(), batch);
+    }
+}

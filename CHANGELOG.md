@@ -45,6 +45,8 @@ Releases up to 0.7.4 are described only in their
   engine with ECMAScript syntax. A two-second match limit guards against excessive backtracking.
 - CI runs the original 996 tests from a pinned Git commit and compares the new CLI with
   that reference. Releases reuse the four tested binaries and their SHA-256 manifest.
+- Validation visits sibling paths in name order on every platform. Diagnostics from different
+  files can appear in a different order than they did in the old binary.
 - Large reports drain correctly on child-process pipes. A reader that closes its pipe early no
   longer triggers a spurious generator error on Windows.
 - Migration checks for concurrent edits and stages settings before writing event files. It attempts

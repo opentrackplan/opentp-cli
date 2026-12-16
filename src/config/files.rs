@@ -48,16 +48,21 @@ pub fn scan(dir: &Path, plan_root: &Path) -> Result<Vec<(String, PathBuf)>, Stri
         return Ok(files);
     }
     let skip = TOOL_FILES.map(|f| absolute(&plan_root.join(f)));
-    // The distributed CLI visits entries depth first in filesystem order.
-    // Generators, dictionary selection, overlap and MCP impose their own order.
-    let open = |p: &Path| fs::read_dir(p).map_err(|e| format!("Cannot read {}: {e}", p.display()));
+    // Node's readdir visited siblings in name order. Rust's read_dir order
+    // depends on the filesystem, which would shuffle validation diagnostics.
+    let open = |p: &Path| {
+        let mut entries = fs::read_dir(p)
+            .and_then(|items| items.collect::<Result<Vec<_>, _>>())
+            .map_err(|e| format!("Cannot read {}: {e}", p.display()))?;
+        entries.sort_by_cached_key(fs::DirEntry::file_name);
+        Ok::<_, String>(entries.into_iter())
+    };
     let mut stack = vec![open(dir)?];
     while let Some(dir_entries) = stack.last_mut() {
-        let Some(next) = dir_entries.next() else {
+        let Some(entry) = dir_entries.next() else {
             stack.pop();
             continue;
         };
-        let entry = next.map_err(|e| e.to_string())?;
         let file = entry.path();
         if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
             stack.push(open(&file)?);

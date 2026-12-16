@@ -89,7 +89,7 @@ jobs:
       - name: Test Rust on the target platform
         run: |
           rustup target add "$TARGET"
-          cargo test --locked --target "$TARGET"
+          cargo test --locked --no-fail-fast --target "$TARGET"
       - name: Build a single standalone executable
         run: |
           set -euo pipefail

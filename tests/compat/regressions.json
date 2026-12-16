@@ -168,5 +168,17 @@
     "file": "tests/removed_plugins.rs",
     "case": "pinned_plan_settings_are_checked",
     "asserts": "Reject plugin settings in a pinned plan before use."
+  },
+  {
+    "id": "RS-1025",
+    "file": "tests/loading.rs",
+    "case": "traversal_visits_siblings_in_name_order",
+    "asserts": "Visit sibling entries in deterministic name order and preserve depth-first traversal across filesystems."
+  },
+  {
+    "id": "RS-1026",
+    "file": "tests/import.rs",
+    "case": "cli_import_fix_and_validate",
+    "asserts": "Import two events, repair a stale key with both CLI spellings, keep comments and validate again without further changes."
   }
 ]

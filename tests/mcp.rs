@@ -52,20 +52,29 @@ fn refresh_all_indexes_on_size_time_creation_and_deletion() {
     assert!(snap.by_key(KEY).is_some());
     assert_eq!(store.current().unwrap().generation, generation);
 
-    // Keep length constant, only change timestamp.
-    let old = fs::metadata(&event).unwrap().modified().unwrap();
-    fs::File::open(&event)
-        .unwrap()
-        .set_modified(old + Duration::from_secs(10))
-        .unwrap();
+    // Windows requires write access to change the timestamp. Close the handle
+    // before inspecting the timestamp or asking the store to rescan the plan.
+    let set_time = |time| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&event)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+        assert_eq!(fs::metadata(&event).unwrap().modified().unwrap(), time);
+    };
+    let before = fs::metadata(&event).unwrap();
+    let time = before.modified().unwrap() + Duration::from_secs(10);
+    set_time(time);
+    assert_eq!(fs::metadata(&event).unwrap().len(), before.len());
     assert_eq!(store.current().unwrap().generation, generation + 1);
-    // Keep timestamp constant, change size.
-    let file = fs::File::open(&event).unwrap();
-    let time = file.metadata().unwrap().modified().unwrap();
+
+    // Keep the new timestamp constant and change only the size.
     let source = fs::read_to_string(&event).unwrap();
     let updated = source.replace(KEY, "zzqwxunique");
+    assert_ne!(source.len(), updated.len());
     fs::write(&event, &updated).unwrap();
-    file.set_modified(time).unwrap();
+    set_time(time);
     let snap = store.current().unwrap();
     assert_eq!(snap.generation, generation + 2);
     assert!(snap.by_key(KEY).is_none());

@@ -18,6 +18,40 @@ fn run(root: &std::path::Path) -> String {
 }
 
 #[test]
+fn traversal_visits_siblings_in_name_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // Insert in reverse order. A global string sort would put auth.yaml
+    // before auth/enum.yaml and change the order of per-file diagnostics.
+    for rel in [
+        "z.yml",
+        "auth.yaml",
+        "auth/login.yaml",
+        "auth/enum.yaml",
+        "a.yaml",
+    ] {
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let names = config::files::scan(root, root)
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "a.yaml",
+            "auth/enum.yaml",
+            "auth/login.yaml",
+            "auth.yaml",
+            "z.yml"
+        ]
+    );
+}
+
+#[test]
 fn config_discovery_and_version() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
