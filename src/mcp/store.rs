@@ -186,7 +186,7 @@ impl Store {
         let groups = Groups::new(settings::groups(&cfg.value));
         let mut store = Self::new(options);
         if project.doc.value.is_object() {
-            let plan = Plan::from_project(project, false)?;
+            let plan = Plan::from_project(project)?;
             if let Err(e) = store.install(plan) {
                 log.warn(format!(
                     "The plan cannot be loaded; every tool reports it until it is fixed: {e}"
@@ -235,7 +235,7 @@ impl Store {
     fn reload(&mut self) -> Result<(), String> {
         let project =
             application::project_using(&self.root, self.explicit.as_deref(), None, quiet(), load)?;
-        let plan = Plan::from_project(project, false)?;
+        let plan = Plan::from_project(project)?;
         self.install(plan)
     }
     pub fn current(&mut self) -> Result<&Snapshot, String> {

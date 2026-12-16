@@ -18,7 +18,8 @@ Releases up to 0.7.4 are described only in their
   code 2 for `checks.plugins`, `keygen.plugins`, `generate.plugins`, `--allow-plugins`, the
   `--external-*` options and the old plugin environment variables. Replace custom behavior
   with portable checks, built-in steps, webhook bindings or changes to the Rust source
-  before removing the settings. Keep using 0.11.0 until that work is complete.
+  before removing the settings. A rule binding must name a built-in check even on export.
+  Keep using 0.11.0 until that work is complete.
 - Plans that pin the previous minor version in `opentp.cli.yaml` need a matching pin such
   as `cli: ">=0.12 <0.13"`. The plan format remains `2026-09`. Use `opentp migrate` only
   for plans on `2026-01`.

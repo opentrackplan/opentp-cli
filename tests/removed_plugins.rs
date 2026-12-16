@@ -140,3 +140,35 @@ fn pinned_plan_settings_are_checked() {
         "of the plan '../tracker': checks.plugins",
     );
 }
+#[test]
+fn unknown_rule_cannot_be_provided_by_a_late_plugin() {
+    // Removing only the plugin list must not bypass a dangling binding on export.
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fixture(root, "coverage-valid");
+    let settings = root.join("opentp.cli.yaml");
+    fs::write(
+        settings,
+        "opentp: 2026-09\nkeygen: { template: '{event}' }\nchecks:\n  bindings:\n    ticket: { rule: old-custom-rule }\n",
+    )
+    .unwrap();
+    fs::write(root.join("export.json"), "original\n").unwrap();
+    let before = snapshot(root);
+    for args in [
+        &["validate"][..],
+        &["fix"],
+        &["generate", "json", "-o", "export.json"],
+        &["mcp"],
+    ] {
+        let output = command(root).args(args).output().unwrap();
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {err}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert!(
+            err.contains("checks.bindings.ticket.rule: unknown rule 'old-custom-rule'"),
+            "{args:?}: {err}"
+        );
+        assert!(err.contains("built-in check or a webhook binding"));
+        assert_eq!(before, snapshot(root), "{args:?}");
+    }
+}

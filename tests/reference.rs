@@ -31,6 +31,13 @@ fn expected(row: &Vector) -> Value {
                 .replace("(custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)", "(available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)");
             serde_json::from_str(&text).unwrap()
         }
+        "TS-0010" => {
+            assert_eq!(row.args[2]["pluginsSkipped"], true);
+            assert_eq!(row.output, json!([]));
+            json!([
+                "checks.bindings.x.rule: unknown rule 'plugin-rule' (use a built-in check or a webhook binding)"
+            ])
+        }
         // Three JS rules in the archived case could throw. The fourth check
         // is the built-in length check and still has to report its failure.
         "TS-0843" if row.op == "validateWithRules" => {
@@ -240,6 +247,34 @@ fn predicate_cases() {
         })
     })
 }
+// Reuse the production document walk and layer merge. Only convert their
+// diagnostics to the names used by the former field helper.
+fn field_exclusivity(field: &Value, spec: Option<&Value>) -> Value {
+    use opentp::{checks::rules::fail, resolver::layers::layer_merge};
+    let doc = Document {
+        value: json!({"event": {"payload": {"schema": {"field":field}}}}),
+        root: None,
+        merges: vec![],
+    };
+    let walk = Walk::new(&doc, true);
+    if let Some(issue) = walk.issues.first() {
+        assert_eq!(walk.issues.len(), 1);
+        assert_eq!(issue.path, "payload.schema.field");
+        return fail("EXCLUSIVE_FIELD_VIOLATION", &issue.message);
+    }
+    let merged = layer_merge(spec, field, true, &Default::default());
+    let Some(problem) = merged.problems.first() else {
+        return Value::Null;
+    };
+    assert_eq!(merged.problems.len(), 1);
+    let code = match problem.keyword.as_str() {
+        "value" => "VALUE_NOT_IN_ENUM",
+        "enum" => "ENUM_NOT_SUBSET",
+        other => panic!("unexpected field problem at {other}"),
+    };
+    fail(code, &problem.message)
+}
+
 #[test]
 fn rule_cases() {
     use opentp::checks::*;
@@ -251,7 +286,7 @@ fn rule_cases() {
         Ok(match r.op.as_str() {
             "rule" => rules::builtin(text(&a[0]), &a[1], &a[2]),
             "validateWithRules" => json!(env.run(&a[0], &a[1], &a[2])),
-            "validateFieldExclusivity" => rules::exclusivity(&a[0], &a[1]),
+            "validateFieldExclusivity" => field_exclusivity(&a[0], a.get(1)),
             "hasRule" => json!(env.has(text(&a[0]))),
             "getRuleNames" => json!(rules::NAMES),
             _ => panic!(),
@@ -264,9 +299,7 @@ fn binding_cases() {
     replay(include_str!("compat/bindings.json"), |r| {
         let a = &r.args;
         Ok(match r.op.as_str() {
-            "getBindingProblems" => json!(
-                Checks::new(&a[1], &a[0], false).binding_problems(a[2]["pluginsSkipped"] == true)
-            ),
+            "getBindingProblems" => json!(Checks::new(&a[1], &a[0], false).binding_problems()),
             "unknownCheckMessage" => unknown(text(&a[0])).into(),
             "isToolRuleId" => tool_rule(&a[0]).into(),
             _ => panic!(),

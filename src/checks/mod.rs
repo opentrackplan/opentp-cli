@@ -77,7 +77,7 @@ impl<'a> Checks<'a> {
     pub fn is_webhook(&self, id: &str) -> bool {
         self.kind(id) == Kind::Binding && self.bindings[id].get("webhook").is_some()
     }
-    pub fn binding_problems(&self, skipped: bool) -> Vec<String> {
+    pub fn binding_problems(&self) -> Vec<String> {
         let mut out = vec![];
         for (id, binding) in entries(self.bindings) {
             let path = format!("checks.bindings.{id}");
@@ -102,7 +102,7 @@ impl<'a> Checks<'a> {
                     out.push(format!(
                         "{path}.rule: 'webhook' is not a rule; bind it as {{ webhook: {{ url }} }}"
                     ))
-                } else if !self.has(rule) && !skipped {
+                } else if !self.has(rule) {
                     out.push(format!("{path}.rule: unknown rule '{rule}' (use a built-in check or a webhook binding)"))
                 }
             }

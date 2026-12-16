@@ -260,7 +260,7 @@ pub fn verify(
     findings.manual.extend(
         validator
             .checks
-            .binding_problems(true)
+            .binding_problems()
             .into_iter()
             .map(|m| Finding::new(&cli_rel, "", m)),
     );

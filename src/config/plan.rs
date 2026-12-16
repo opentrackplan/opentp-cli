@@ -35,10 +35,7 @@ pub struct Plan {
     pub bases: crate::resolver::Bases,
 }
 impl Plan {
-    pub(crate) fn from_project(
-        project: super::application::Project,
-        skip_checks: bool,
-    ) -> Result<Self, String> {
+    pub(crate) fn from_project(project: super::application::Project) -> Result<Self, String> {
         use crate::validation::Validator;
         let settings = project.settings;
         let mut plan = Plan::from_documents(
@@ -51,9 +48,7 @@ impl Plan {
         plan.plan_webhooks = project.plan_webhooks;
         plan.tracker_origin = project.tracker_origin;
         {
-            let problems = Validator::new(&plan, &[], false)
-                .checks
-                .binding_problems(skip_checks);
+            let problems = Validator::new(&plan, &[], false).checks.binding_problems();
             if !problems.is_empty() {
                 return Err(problems
                     .into_iter()

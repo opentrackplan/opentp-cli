@@ -1,9 +1,5 @@
 use super::pattern;
-use crate::{
-    model::{array, display, kind, text},
-    resolver::layers::list,
-    validation::document::EXCLUSIVE,
-};
+use crate::model::{kind, text};
 use serde_json::{Value, json};
 
 pub const NAMES: [&str; 7] = [
@@ -106,50 +102,4 @@ pub fn builtin(name: &str, value: &Value, params: &Value) -> Value {
         _ => (),
     }
     pass()
-}
-
-/// The legacy helper checks a single declaration against the spec enumeration.
-/// Full plan validation performs the richer layer checks in the resolver.
-pub fn exclusivity(field: &Value, spec: &Value) -> Value {
-    if [
-        field["enum"].is_array(),
-        field.get("dict").is_some(),
-        field.get("value").is_some(),
-    ]
-    .into_iter()
-    .filter(|b| *b)
-    .count()
-        > 1
-    {
-        return fail("EXCLUSIVE_FIELD_VIOLATION", EXCLUSIVE);
-    }
-    if let Some(allowed) = spec["enum"].as_array() {
-        if let Some(v) = field.get("value")
-            && !allowed.contains(v)
-        {
-            return fail(
-                "VALUE_NOT_IN_ENUM",
-                format!(
-                    "Value \"{}\" is not in allowed enum: {}",
-                    display(v),
-                    list(allowed)
-                ),
-            );
-        }
-        let invalid: Vec<_> = array(&field["enum"])
-            .iter()
-            .filter(|v| !allowed.contains(v))
-            .collect();
-        if !invalid.is_empty() {
-            return fail(
-                "ENUM_NOT_SUBSET",
-                format!(
-                    "Enum values {} are not in spec enum: {}",
-                    list(invalid),
-                    list(allowed)
-                ),
-            );
-        }
-    }
-    Value::Null
 }

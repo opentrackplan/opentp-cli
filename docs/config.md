@@ -551,6 +551,8 @@ For a new handler, change the [Rust source](https://github.com/opentrackplan/ope
 
 Remove `--allow-plugins`, `--external-rules`, `--external-transforms` and `--external-generators` from scripts. Unset `OPENTP_ALLOW_PLUGINS` and `OPENTP_PLUGIN_RUNTIME`. The CLI reports obsolete options and settings as configuration errors (exit code `2`), including settings in a pinned plan. This prevents a write with missing checks or key generation steps.
 
+Replace any `checks.bindings.<id>.rule` that refers to a removed check. The CLI rejects unknown rule bindings on export as well as validation.
+
 Run `opentp validate` and compare the results and generated files with your previous version before committing.
 
 ## Trust

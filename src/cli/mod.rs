@@ -90,7 +90,7 @@ fn prepare(options: &Options, log: Log) -> Result<Plan, String> {
     if options.command == Command::Fix && !settings.value["keygen"].is_object() {
         return Err("fix needs keygen in opentp.cli.yaml (key generation is a tool setting: add a keygen section with template and transforms)".into());
     }
-    Plan::from_project(project, options.command == Command::Generate)
+    Plan::from_project(project)
 }
 
 pub fn open(options: &Options, log: Log) -> Result<Plan, String> {
