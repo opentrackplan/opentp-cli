@@ -67,6 +67,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.3.0",
+    "ajv": "^8.20.0",
     "semver": "^7.8.5",
     "yaml": "^2.8.4",
     "zod": "^4.6.5"

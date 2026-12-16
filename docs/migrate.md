@@ -75,6 +75,7 @@ Each file is migrated by its own header, so the command can finish an interrupte
 
 ### Event and dictionary files
 
+- Both versions require `dict.type`. A dictionary that omits it is listed for manual review, even when its values let the CLI infer an event field's type.
 - `opentp: 2026-01` becomes `opentp: 2026-09` (quoting and comment kept).
 - `enum: []` is removed (a definition left empty becomes `{}`). In block style the line goes; in flow style only that flow mapping is rewritten.
 - An `example` written as a number or boolean on a field whose type is `string` is quoted with its original text: `example: 0012` becomes `example: "0012"` (not `"12"`).

@@ -10,6 +10,21 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+### Breaking changes
+
+- The CLI checks plan, event and dictionary files against the bundled `2026-09` JSON Schemas.
+  Plans accepted by 0.11.0 may now fail. Use `required: true` or `required: false` without quotes,
+  declare `dict.type`, and correct unsupported field types, formats and lifecycle statuses.
+  Run `opentp validate` with the new CLI before updating CI. CLI and MCP generation refuse
+  structurally invalid input before producing any output.
+
+### Fixed
+
+- `import` rejects a batch if two documents resolve to the same file, even with different keys,
+  `--force` or `--dry-run`. The diagnostic identifies both documents and their shared path.
+- Plan and dictionary errors are reported by `import` even when each new event is valid.
+  A file created after planning cannot be overwritten as a new event.
+
 ## [0.11.0] - 2026-12-09
 
 Supported spec version: **`2026-09`** (unchanged). `opentp migrate` now writes `cli: ">=0.11 <0.12"`.

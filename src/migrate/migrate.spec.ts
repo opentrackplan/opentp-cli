@@ -404,7 +404,7 @@ keygen:
     expect(await validatePlan(root)).toEqual([]);
   });
 
-  it("takes the type of fields that only name a dictionary from the dictionary", async () => {
+  it("infers field types from dictionary values but flags the missing dict.type for review", async () => {
     const root = plan({
       "opentp.yaml": PLAN_2026_01.replace(
         '      template: "{area}/{event}.yaml"\n',
@@ -419,7 +419,13 @@ keygen:
     });
     const result = await run(root);
     expect(result.warnings).toEqual([]);
-    expect(result.manual).toEqual([]);
+    expect(result.manual).toEqual([
+      {
+        file: "dictionaries/tiers.yaml",
+        path: "dict.type",
+        message: "Missing required field: dict.type",
+      },
+    ]);
     const config = fs.readFileSync(path.join(root, "opentp.yaml"), "utf-8");
     expect(config).toContain("        tier: { type: integer, dict: tiers }\n");
     expect(config).toContain("        country: { type: string }\n");

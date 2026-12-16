@@ -5,6 +5,7 @@
  * spec.targets.<T>), and field-name suggestions for the closed vocabulary.
  */
 
+import fieldSchema from "../../schemas/spec/field.schema.json";
 import type {
   ArrayItems,
   Field,
@@ -341,26 +342,10 @@ export function typedKeywordProblems(
   return problems;
 }
 
-const ITEM_KEYWORDS = [
-  "type",
-  "enum",
-  "dict",
-  ...STRING_KEYWORDS,
-  ...NUMBER_KEYWORDS,
-  "checks",
-] as const;
-const FIELD_KEYWORDS = [
-  "name",
-  "title",
-  "description",
-  "example",
-  "pii",
-  "required",
-  "policy",
-  "value",
-  ...ITEM_KEYWORDS,
-  ...ARRAY_KEYWORDS,
-] as const;
+const ITEM_KEYWORDS = Object.keys(fieldSchema.definitions.arrayItems.properties).filter(
+  (key) => key !== "x-opentp",
+);
+const FIELD_KEYWORDS = Object.keys(fieldSchema.properties).filter((key) => key !== "x-opentp");
 
 const REPORTED_ELSEWHERE = new Set(["<<", "valueRequired"]);
 

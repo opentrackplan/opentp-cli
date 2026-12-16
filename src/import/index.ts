@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { draftTemplateProblems, isEventRelativePath, loadEventDraft } from "../core/draft";
-import { errorsOnly, warningsOnly } from "../core/validator";
+import { errorsOnly, loadIssuesToErrors, warningsOnly } from "../core/validator";
 import type { PlanSnapshot } from "../mcp/plan";
 import type { ResolvedEvent, ValidationError } from "../types";
 import { isYamlMapping } from "../util";
@@ -33,6 +33,7 @@ export interface ImportedEvent {
 }
 
 export interface ImportProblem {
+  /** 1-based document number, or 0 for a problem in the plan itself */
   document: number;
   key?: string;
   path: string;
@@ -113,6 +114,30 @@ export interface ImportOptions {
   force?: boolean;
 }
 
+/** Probe an existing plan file without creating anything, including during --dry-run. */
+function ignoresCase(configPath: string): boolean {
+  const upper = path.join(path.dirname(configPath), path.basename(configPath).toUpperCase());
+  const other = fs.statSync(upper, { bigint: true, throwIfNoEntry: false });
+  if (!other) return false;
+  const config = fs.statSync(configPath, { bigint: true });
+  return other.dev === config.dev && other.ino === config.ino;
+}
+
+/** Existing files can have multiple names. New files can share a parent via a directory link. */
+function destinationOf(file: string, foldCase: boolean): { id: string; exists: boolean } {
+  let parent = file;
+  let stat = fs.statSync(parent, { bigint: true, throwIfNoEntry: false });
+  while (!stat && path.dirname(parent) !== parent) {
+    parent = path.dirname(parent);
+    stat = fs.statSync(parent, { bigint: true, throwIfNoEntry: false });
+  }
+  const prefix = stat ? `${stat.dev}:${stat.ino}` : parent;
+  let suffix = path.relative(parent, file);
+  if (foldCase) suffix = suffix.toLowerCase();
+  if (process.platform === "darwin") suffix = suffix.normalize("NFC");
+  return { id: `${prefix}/${suffix}`, exists: parent === file && !!stat };
+}
+
 /** Validates the documents and works out the file of each event; writes nothing */
 export async function planImport(
   plan: PlanSnapshot,
@@ -140,6 +165,8 @@ export async function planImport(
   }
   const candidates: Array<ImportedEvent & { draft: ResolvedEvent }> = [];
   const byKey = new Map<string, number>();
+  const destinations = new Map<string, ImportedEvent>();
+  const foldCase = ignoresCase(plan.configPath);
   const fields = pathVariables(plan.eventsTemplate);
 
   for (const document of documents) {
@@ -221,6 +248,21 @@ export async function planImport(
       continue;
     }
     const file = plan.eventsRoot ? `${plan.eventsRoot}/${relativePath}` : relativePath;
+    // Key generation is optional. Two distinct keys can name the same output through taxonomy.
+    // --force only replaces files on disk, never another document of this batch.
+    const destination = destinationOf(result.event.filePath, foldCase);
+    const firstAtPath = destinations.get(destination.id);
+    if (firstAtPath) {
+      errors.push(
+        problem(
+          document.index,
+          key,
+          "event.taxonomy",
+          `${file} is also the destination of document ${firstAtPath.document} (${firstAtPath.key})`,
+        ),
+      );
+      continue;
+    }
     const existing = plan.events.find((planned) => planned.relativePath === relativePath);
     const elsewhere = plan.events.find(
       (planned) => planned.key === key && planned.relativePath !== relativePath,
@@ -236,34 +278,39 @@ export async function planImport(
       );
       continue;
     }
-    const replaces =
-      existing !== undefined || fs.existsSync(path.join(plan.eventsPath, relativePath));
+    const replaces = existing !== undefined || destination.exists;
     if (replaces && !options.force) {
       errors.push(
         problem(document.index, key, "", `${file} already exists: run with --force to replace it`),
       );
       continue;
     }
-    candidates.push({
+    const candidate = {
       document: document.index,
       key,
       file,
       text: document.text,
       replaces,
       draft: result.event,
-    });
+    };
+    destinations.set(destination.id, candidate);
+    candidates.push(candidate);
   }
 
   const drafts = candidates.map((candidate) => candidate.draft);
-  const results: ValidationError[] =
-    drafts.length > 0 ? (await plan.validateDrafts(drafts)).results : [];
+  const results = loadIssuesToErrors(plan.dictIssues, []);
+  if (drafts.length > 0) results.push(...(await plan.validateDrafts(drafts)).results);
   for (const draft of drafts) results.push(...plan.draftOverlaps(draft));
   const byPath = new Map(candidates.map((candidate) => [candidate.draft.relativePath, candidate]));
   const report = (list: ValidationError[], out: ImportProblem[]) => {
     for (const entry of list) {
       const candidate = byPath.get(entry.event);
-      if (candidate)
+      if (candidate) {
         out.push(problem(candidate.document, candidate.key, entry.path, entry.message));
+      } else {
+        const path = entry.path ? `${entry.event}.${entry.path}` : entry.event;
+        out.push(problem(0, undefined, path, entry.message));
+      }
     }
   };
   report(errorsOnly(results), errors);
@@ -285,7 +332,7 @@ export function writeImport(plan: PlanSnapshot, events: ImportedEvent[]): string
   return events.map((event) => {
     const target = path.join(plan.root, event.file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, event.text);
+    fs.writeFileSync(target, event.text, { flag: event.replaces ? "w" : "wx" });
     return target;
   });
 }

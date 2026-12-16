@@ -342,6 +342,61 @@ describe("main", () => {
     );
   });
 
+  it("rejects a quoted required flag once at its written path and never generates optional params", async () => {
+    const root = planCopy("quoted-required", () => {});
+    const file = "auth/2/false/login_button_click.yaml";
+    editYaml(path.join(root, "events", file), ({ event }) => {
+      event.payload.schema.auth_method = { required: "true" };
+    });
+    expect(await main(["validate", "--json", "--root", root])).toBe(EXIT_FAILURE);
+    expect(JSON.parse(stdout[0]).errors).toEqual([
+      {
+        event: file,
+        path: "payload.schema.auth_method.required",
+        message: expect.stringContaining("boolean"),
+        severity: "error",
+      },
+    ]);
+
+    stdout.length = 0;
+    const output = path.join(root, "events.gen.ts");
+    fs.writeFileSync(output, "// Keep the previous module");
+    expect(await main(["generate", "ts", "--target", "web", "--root", root, "-o", output])).toBe(
+      EXIT_FAILURE,
+    );
+    expect(stdout).toEqual([]);
+    expect(stderr.join("\n")).toContain("payload.schema.auth_method.required");
+    expect(fs.readFileSync(output, "utf8")).toBe("// Keep the previous module");
+  });
+
+  it("checks plan, dictionary and event shapes without errors from unrelated schema alternatives", async () => {
+    const root = planCopy("schema-errors", (config) => {
+      config.spec.events.payload.schema.extra = { type: "object" };
+      config.spec.events.taxonomy.release_date.format = "unknown";
+    });
+    const dict = "dictionaries/taxonomy/areas.yaml";
+    editYaml(path.join(root, dict), ({ dict }) => {
+      dict.values.push(42);
+    });
+    const file = "auth/2/false/login_button_click.yaml";
+    editYaml(path.join(root, "events", file), ({ event }) => {
+      event.lifecycle = { status: "depricated", deprecatedAt: "2026-02-29" };
+    });
+    expect(await main(["validate", "--json", "--root", root])).toBe(EXIT_FAILURE);
+    const { errors } = JSON.parse(stdout[0]);
+    expect(
+      errors.map(({ event, path }: { event: string; path: string }) => [event, path]).sort(),
+    ).toEqual(
+      [
+        ["opentp.yaml", "spec.events.payload.schema.extra.type"],
+        ["opentp.yaml", "spec.events.taxonomy.release_date.format"],
+        [dict, "dict.values[5]"],
+        [file, "event.lifecycle.status"],
+        [file, "event.lifecycle.deprecatedAt"],
+      ].sort(),
+    );
+  });
+
   it("prints only the JSON document on stdout with --json, also with -v", async () => {
     const args = ["--json", "-v", "--root", fixture("coverage-invalid")];
     expect(await main(args)).toBe(EXIT_FAILURE);

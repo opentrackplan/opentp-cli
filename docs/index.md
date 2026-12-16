@@ -41,10 +41,10 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 |---------|-------------|
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
-| [`generate`](/cli/generate) | Export the plan with a generator, or run the `generate.run` entries of `opentp.cli.yaml` |
+| [`generate`](/cli/generate) | Check file structure, then export the plan or run the `generate.run` entries of `opentp.cli.yaml` |
 | [`migrate`](/cli/migrate) | Upgrade a `2026-01` plan to `2026-09` (plan repositories only) |
 | [`mcp`](/cli/mcp) | Serve the plan to AI agents over MCP (stdio, read-only tools) |
-| [`import`](/cli/import) | Validate the events of one YAML file and write each to its own file (plan repositories only) |
+| [`import`](/cli/import) | Validate a YAML batch and write each event to a distinct path (plan repositories only) |
 
 ## Quick Examples
 

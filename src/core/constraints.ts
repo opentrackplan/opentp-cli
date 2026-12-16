@@ -9,17 +9,6 @@
 
 import type { StringFormat } from "../types";
 
-/** The `format` values defined by the spec */
-export const STRING_FORMATS: readonly StringFormat[] = [
-  "date",
-  "date-time",
-  "email",
-  "uuid",
-  "uri",
-  "ipv4",
-  "ipv6",
-];
-
 /** The constraint keywords of a portable check (`spec.checks.<id>`) */
 export const PORTABLE_CHECK_KEYWORDS = [
   "minLength",
@@ -158,13 +147,15 @@ const FORMAT_CHECKS: Record<StringFormat, (value: string) => boolean> = {
   ipv6: isIpv6,
 };
 
+export const STRING_FORMATS = Object.keys(FORMAT_CHECKS) as readonly StringFormat[];
+
 export function isStringFormat(format: unknown): format is StringFormat {
   return typeof format === "string" && Object.hasOwn(FORMAT_CHECKS, format);
 }
 
 /**
- * Whether `value` has the given format. Unknown formats are not checked (true): opentp.yaml and
- * event files are not schema-checked by the CLI.
+ * Whether `value` has the given format. The document schema reports unknown formats at their
+ * definition, so do not report the same problem on each value.
  */
 export function matchesFormat(format: unknown, value: string): boolean {
   return isStringFormat(format) ? FORMAT_CHECKS[format](value) : true;

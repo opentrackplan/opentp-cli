@@ -66,6 +66,7 @@ import {
   resolveEventPayload,
   UNVERSIONED_VERSION_KEY,
 } from "./payload";
+import { newSchemaIssues } from "./schema";
 
 /**
  * What a validation run needs besides the plan: the opentp.cli.yaml settings that add strictness.
@@ -241,7 +242,7 @@ function buildIgnoreList(ignoreChecks: Array<{ path: string }>): IgnoreList {
   const fields = new Set<string>();
 
   for (const entry of ignoreChecks) {
-    // Ignore entries are not schema-checked by the CLI: skip anything without a string path
+    // Continue checking other fields even when an ignore entry is malformed.
     const path = isYamlMapping(entry) ? entry.path : undefined;
     if (typeof path !== "string") continue;
     paths.add(path);
@@ -323,6 +324,36 @@ export function loadIssuesToErrors(
   ];
 }
 
+/** A field ignore covers values and enum members, never the shape of the field or the enum. */
+function eventStructureIssues(event: ResolvedEvent, ignore = buildIgnoreList(event.ignore)) {
+  return (event.schemaIssues ?? []).filter(({ path }) => {
+    if (path === "opentp" || path === "event.key") return !ignore.paths.has(path);
+    if (!path.startsWith("payload.") || !ignore.fields.size) return true;
+    const fieldPath = path.replace(
+      /\.(?:(?:value|example)(?:\[\d+\])?|(?:items\.)?enum\[\d+\])$/,
+      "",
+    );
+    if (fieldPath === path) return true;
+    for (const field of ignore.fields) {
+      if (fieldPath.endsWith(`.schema.${field}`)) return false;
+    }
+    return true;
+  });
+}
+
+/** Generators check file structure without running event rules, plugins or webhooks. */
+export function eventSchemaErrors(events: ResolvedEvent[], keyChecks: boolean): ValidationError[] {
+  const errors: ValidationError[] = [];
+  for (const event of events) {
+    if (!event.schemaIssues?.length) continue;
+    for (const issue of eventStructureIssues(event)) {
+      if (!keyChecks && issue.path === "event.key") continue;
+      errors.push({ event: event.relativePath, ...issue, severity: "error" });
+    }
+  }
+  return errors;
+}
+
 /** Only the errors (warnings never fail a run) */
 export function errorsOnly(results: ValidationError[]): ValidationError[] {
   return results.filter((result) => result.severity === "error");
@@ -369,7 +400,7 @@ export async function validateEvents(
   const configWalk = walkConfigDocument(config);
 
   // Config-level problems, reported once
-  errors.push(...configIssuesToErrors(validateConfig(config)));
+  errors.push(...configIssuesToErrors(validateConfig(config, configWalk)));
   errors.push(...cliConfigIssuesToErrors(getKeygenProblems(resolved.keygen, config)));
   const tracker = resolveTracker(settings.tracker, config, settings.trackerOrigin);
   errors.push(...cliConfigIssuesToErrors(tracker?.problems ?? []));
@@ -767,7 +798,7 @@ export async function validateEvent(
   errors.push(...taxonomyErrors);
 
   // 3. Payload validation
-  const payloadErrors = await validatePayload(
+  const { errors: payloadErrors, writtenPaths } = await validatePayload(
     event,
     config,
     dictionaries,
@@ -777,6 +808,12 @@ export async function validateEvent(
   );
   errors.push(...payloadErrors);
 
+  const known = [...errorsOnly(errors), ...writtenPaths];
+  for (const issue of newSchemaIssues(eventStructureIssues(event, ignoreList), known)) {
+    // The checks above own these paths, including migration hints, key fixes and ignore rules.
+    if (issue.path === "opentp" || issue.path === "event.key") continue;
+    errors.push({ event: event.relativePath, ...issue, severity: "error" });
+  }
   return errors;
 }
 
@@ -1085,8 +1122,9 @@ async function validatePayload(
   ignore: IgnoreList,
   checks: CheckEnvironment,
   baseFields: BaseFieldCache,
-): Promise<ValidationError[]> {
+): Promise<{ errors: ValidationError[]; writtenPaths: { path: string }[] }> {
   const errors: ValidationError[] = [];
+  const writtenPaths: { path: string }[] = [];
   const lookup = dictionaryLookup(dictionaries);
   const piiConfig = piiConfigOf(config);
 
@@ -1216,6 +1254,7 @@ async function validatePayload(
         versionKey === UNVERSIONED_VERSION_KEY
           ? `payload.${targetId}.schema`
           : `payload.${targetId}.${versionKey}.schema`;
+      const start = errors.length;
       const exempt = isDeprecatedVersion(version.meta);
       const fields = effectiveFields(version.schema, base, lookup);
 
@@ -1301,10 +1340,25 @@ async function validatePayload(
         if (ignore.fields.has(at)) continue;
         push(`${schemaPrefix}.${at}`, [codeNameMessage(code, first, name)]);
       }
+
+      // Semantic checks use resolved targets. Schema checks use the selector as written.
+      if (
+        event.schemaIssues?.length &&
+        version.writtenPath &&
+        version.writtenPath !== schemaPrefix
+      ) {
+        for (const error of errors.slice(start)) {
+          if (error.path.startsWith(`${schemaPrefix}.`)) {
+            writtenPaths.push({
+              path: version.writtenPath + error.path.slice(schemaPrefix.length),
+            });
+          }
+        }
+      }
     }
   }
 
-  return errors;
+  return { errors, writtenPaths };
 }
 
 /**

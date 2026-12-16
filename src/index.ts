@@ -1,5 +1,5 @@
 // OpenTrackPlan CLI - Entry Point
-// Run: node dist/index.js [command] [options]
+// Run: node dist/index.cjs [command] [options]
 
 import "./cli";
 

@@ -86,12 +86,13 @@ Each written file is logged on stderr as `Generated file="<absolute path>"`. `ou
 
 ## Loading errors
 
-`generate` does not validate events (run `opentp validate` for that), but it refuses to export a plan that it cannot load completely. It prints the problems to stderr, writes nothing to stdout or `--output`, and exits with code `1` when:
+`generate` checks the structure of the whole plan before applying filters or writing files. For the full semantic checks, including event rules and webhooks, run [`opentp validate`](/cli/validate). The following problems stop generation with exit code `1`. Diagnostics go to stderr, stdout stays empty and existing output files are preserved.
 
-- `opentp.yaml` has a configuration problem (for example an invalid path template, a removed `2026-01` keyword, or a target group member that is not in `targets.all`);
-- the `keygen` or `tracker` settings of `opentp.cli.yaml` have a problem (for example an unknown transform step);
-- a dictionary file has an issue (YAML syntax error, missing or duplicate `dict.values`, wrong `opentp` version);
-- an event file cannot be loaded (YAML syntax error, no `event` or `event.taxonomy` mapping).
+- A plan, event or dictionary file fails a bundled schema check. For example, a quoted `required: "true"` would make a required parameter look optional.
+- `opentp.yaml` has a configuration problem, such as an invalid path template, a removed `2026-01` keyword or a group member missing from `targets.all`.
+- The `keygen` or `tracker` settings of `opentp.cli.yaml` have a problem, such as an unknown transform step.
+- A dictionary file has a YAML syntax error, missing or duplicate `dict.values`, or the wrong `opentp` version.
+- An event file cannot be loaded because of a YAML syntax error or a missing `event` or `event.taxonomy` mapping.
 
 ```
 [opentp.cli.yaml]

@@ -219,6 +219,9 @@ jobs:
           path: opentp-spec
           persist-credentials: false
 
+      - name: Check the bundled schemas against the supported spec tag
+        run: diff -ru opentp-spec/schemas schemas/spec
+
       - name: Smoke test (opentp-spec examples)
         env:
           SPEC_VERSION: ${{ steps.spec.outputs.version }}

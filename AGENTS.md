@@ -17,8 +17,9 @@ upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp 
   `2026-01` plan gets the migrate guidance (exit 2); any other `opentp:` value is a hard error.
   `opentp migrate` upgrades `2026-01` plans; 0.9.1 is the last release that reads `2026-01`.
 - **Spec ownership:** the format (JSON Schemas, semantics, examples) is owned by
-  `opentrackplan/opentp-spec`. This repo does **not** load those schemas at runtime. Every check is
-  hand-written TypeScript. CLI settings (`opentp.cli.yaml`) are owned here; their JSON Schema is
+  `opentrackplan/opentp-spec`. The CLI bundles exact copies of the supported tag's schemas.
+  Ajv checks file structure offline. TypeScript handles plan semantics and targeted diagnostics.
+  CLI settings (`opentp.cli.yaml`) are owned here. Their JSON Schema is
   generated from `src/cliconfig/schema.ts` into `schemas/opentp.cli.schema.json`.
 
 ## Rules
@@ -65,7 +66,7 @@ upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp 
 | Language | TypeScript (strict). Source is ESM (`"type": "module"`) |
 | Node bundle | esbuild `src/index.ts` -> `dist/index.cjs` (CJS, target node18, `#!/usr/bin/env node`). Used for development, CI smoke tests and `npm link`; never published. `main` and `bin.opentp` both point to it (`files` is kept, but `private: true` blocks `npm publish`). No `exports`, no `types`, no `.d.ts`. The esbuild target only sets the syntax level; it is deliberately left below `engines` |
 | Binaries | `bun build src/cli.ts --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv` (the entry is `cli.ts`, not `index.ts`; the two flags are mandatory, see Known issues). The only distributed artifact |
-| Runtime deps | `yaml` ^2.8.4, `@modelcontextprotocol/server` ^2.3.0 (MCP SDK v2), `zod` ^4 (MCP input schemas and the `opentp.cli.yaml` shape), `semver` ^7.8 (the `cli` range); all bundled. Application repositories also use the system `git` (never bundled) |
+| Runtime deps | Bundled dependencies include `ajv` ^8.20 (spec schemas), `yaml` ^2.8.4, `@modelcontextprotocol/server` ^2.3.0 (MCP SDK v2), `zod` ^4 (MCP inputs and `opentp.cli.yaml`) and `semver` ^7.8 (the `cli` range). Application repositories also use the system `git` (never bundled) |
 | Dev tooling | vitest 4.0.16, Biome 2.3.11, esbuild 0.25.x, TypeScript 5.9.x, `bun` ^1.4.2 as an npm devDependency (same version as `bun-version` in both workflows; also runs `npm run schema`), `@modelcontextprotocol/client` (MCP tests only) |
 | Node | `engines`: `^20.19.0 \|\| >=22.12.0` (what vite 7 / vitest 4 need; Node 18 is EOL). It describes only the development toolchain (build from source, tests); users run the binaries, which embed the Bun runtime and need no Node.js. Documented in README and getting-started ("From source") and CONTRIBUTING. CI tests Node 20 and 22 |
 | TypeScript configs | `tsconfig.json`: `src/` without specs (`resolveJsonModule` for `src/meta.ts`). `tsconfig.test.json` extends it and adds `*.spec.ts`. Both must have 0 errors |
@@ -74,11 +75,11 @@ upgrades old plans (`opentp migrate`) and serves the plan to AI agents (`opentp 
 
 ## Commands
 
-Run everything from `opentp-cli/`. All results below were verified on 2026-10-03.
+Run everything from `opentp-cli/`. Test and lint counts were updated on 2026-12-15.
 
 ```bash
 npm ci                          # install (same as CI)
-npm test                        # vitest run -> 54 files / 905 tests pass
+npm test                        # vitest run -> 56 files / 996 tests pass
 npx vitest run src/core/fixtures.spec.ts                 # integration fixtures only (11 tests)
 npx vitest run src/cli.spec.ts                           # argv parsing, exit codes, stdout/stderr split, generate/fix refusals (in-process main)
 npx vitest run src/cliconfig                             # opentp.cli.yaml, tracker, application repositories, git plans (256 tests)
@@ -86,7 +87,7 @@ npx vitest run src/migrate                               # opentp migrate (fixtu
 npx vitest run src/core/overlap.spec.ts                  # overlap rule, incl. a generated 1,000-event plan against a naive reference and 3,000/5,000-event plans with millions of pairs (~10 s)
 npx vitest run src/external-plugins.spec.ts              # loadExternal{Rules,Transforms,Generators} with temp dirs
 npx vitest run src/rules src/transforms src/generators   # plugin unit tests only
-npm run lint                    # biome check src/ -> "Checked 139 files ... No fixes applied."
+npm run lint                    # biome check src/ -> "Checked 146 files ... No fixes applied."
 npm run lint:fix                # biome check --write src/ (also sorts imports)
 npm run format                  # biome format --write src/
 npm run typecheck               # tsc --noEmit -p . && tsc --noEmit -p tsconfig.test.json -> 0 errors (CI runs both)
@@ -219,6 +220,8 @@ src/
                      `policy` in events, every `checks` entry and `dict` reference (reported once where
                      written, with the payload field key they belong to); knows which maps are keyed by
                      user names (in events also the payload selectors, version keys and aliases)
+    schema.ts        Ajv validation of raw plan, event and dictionary files. Maps JSON pointers to
+                     CLI paths and suppresses duplicate diagnostics from schema alternatives.
     dict.ts          loadDictionaries -> { dictionaries: Map, issues }, getDictValues (.yaml wins over .yml)
     event.ts         loadEvents -> { events, issues: EventLoadIssue[] }; createEventLoadContext +
                      loadEventDocument (one parsed document as if it were a file at a path: used by
@@ -287,7 +290,8 @@ src/
                      ts/ (index.ts: self-contained module per target, names.ts, generator.spec.ts:
                      strict tsc compile and an evaluated module against a recording tracker)
   import/            `opentp import`: index.ts (splitDocuments, planImport over a PlanSnapshot,
-                     writeImport; existing files only with --force), import.spec.ts
+                     writeImport), import.spec.ts. Distinct destinations are required even with
+                     --force. Document 0 reports problems in the plan itself.
   migrate/           opentp migrate: index.ts (migrate(): scan, plan, edit in memory, verify, write in
                      order), command.ts (output, --json, exit codes), scan.ts, analysis.ts (catalog, types,
                      slot families, valueRequired -> policy, webhook ids), config.ts (opentp.yaml
@@ -300,6 +304,8 @@ src/
                      ToolError), server.ts (buildMcpServer with tool groups, serveMcpStdio,
                      reserveStdoutForProtocol) + search/tools/server specs
 scripts/generate-cli-schema.ts   writes schemas/opentp.cli.schema.json (npm run schema; Bun)
+schemas/spec/        exact JSON Schemas from the supported spec tag, compared by CI and bundled
+                     into the Node and Bun builds. Make schema edits in opentp-spec.
 schemas/opentp.cli.schema.json   generated JSON Schema of opentp.cli.yaml, served through
                      opentp.dev/schemas/cli/* (website redirect to this repo's release tag on jsDelivr)
 tests/mcp-smoke.mjs  dependency-free stdio smoke test for `opentp mcp` (CI and the release binary smoke;
@@ -343,7 +349,7 @@ or `runMigrateCommand`.
    mode), anything else that is not `2026-09` throws too. `opentp.yaml` next to `opentp.yml` throws.
    Then `info.title/version`, `spec.paths.events.root/template`, `spec.events.taxonomy` and
    `spec.events.payload.targets.all` are required (`spec.events.payload.schema`, the catalog, is
-   optional). No JSON-Schema validation. A throw (or a missing `opentp.yaml`) means exit 2 (logged on
+   optional). `validateConfig` checks the bundled schema after loading. A throw (or a missing `opentp.yaml`) means exit 2 (logged on
    stderr, no `--json` document). A leading `/` in config paths is root-relative.
 3. **opentp.cli.yaml** (`loadCliConfig`, or `completeApplication` in application mode). Shape errors
    (zod), unknown keys, `opentp` that differs from the plan's, an invalid or unsatisfied `cli` range,
@@ -438,7 +444,7 @@ Arguments are parsed by `parseCliArgs` (`node:util` `parseArgs` with `strict: tr
 |---|---|
 | `validate` (default) | Pipeline above |
 | `fix` (or `validate --fix`/`-f`) | Needs `keygen` in `opentp.cli.yaml` (else exit 2); refuses in an application repository (exit 2). Rewrites keys (none while opentp.yaml, keygen or tracker problems exist), then validates; the exit code comes from validation |
-| `generate <name>` | `<name>` is the second positional, wherever it appears (`generate -o x.json json` works). Built-ins: `json`, `yaml`, `template`; an unknown name exits 2. Does **not** validate events or load check plugins, but **refuses (exit 1)** when the plan cannot be loaded completely: any `validateConfig` issue, keygen or tracker problem, dictionary issue or event load issue. The problems go to stderr, stdout stays empty, nothing is written. Generator `stdout` is written verbatim (`process.stdout.write`), so piped output equals the `-o` file. Events are sorted by `relativePath` before any generator runs |
+| `generate <name>` | `<name>` is the second positional, wherever it appears (`generate -o x.json json` works). Built-ins are `json`, `yaml`, `template` and `ts`. An unknown name exits 2. Checks file structure before filtering events and skips event rules and check plugins. Exits 1 for any `validateConfig` issue, keygen or tracker problem, dictionary issue, event load or schema error. Problems go to stderr, stdout stays empty and nothing is written. Generator `stdout` is written verbatim (`process.stdout.write`), so piped output equals the `-o` file. Events are sorted by `relativePath` before any generator runs |
 | `generate` (no name) | Runs `generate.run` entries of `opentp.cli.yaml` (outputs and `file` relative to that file and inside its directory). Every entry is checked before any runs (`getRunEntryProblems`: generator, containment, template `file`, `target`/`events`); any problem: exit 2. No entries: exit 2. `-o`, `--file`, `--pretty` without a name: usage error |
 | `migrate` | `src/migrate` (see "migrate"). Options `--check`, `--dry-run`, `--json`, `-v`, `--cli-config`. Exit 0 (migrated, nothing to do, dry run), 1 (`--check` found work, or nothing could be written), 2 (no opentp.yaml, both .yaml/.yml, version not 2026-01/2026-09, `plan:` present, an existing opentp.cli.yaml with the wrong shape) |
 | `mcp` | Serves the plan over MCP on stdin/stdout until stdin closes (exit 0). See "MCP server" |
@@ -971,8 +977,8 @@ unusable until it is in both tables.
   for every value check); keywords that the document walk must see go to `src/core/document.ts`.
 - `opentp migrate` only knows 2026-01 -> 2026-09: a keyword added within 2026-09 needs no migrate
   change.
-- A metadata-only keyword needs only types, fixture usage and docs. Unknown keywords are ignored
-  silently (no JSON Schema validation), so a new keyword has no effect until it is coded.
+- A metadata-only keyword needs the updated spec schemas, types, fixture usage and docs.
+  The allowed field and event keys used for suggestions come from the bundled schemas.
 
 **Report a load-time or configuration problem as an error**
 1. **A problem in `opentp.yaml` alone** (no dictionaries needed): `validateConfig` in
@@ -990,6 +996,10 @@ unusable until it is in both tables.
 **Bump the spec version** (a new `YYYY-MM`; the workspace guide has the cross-repo order)
 1. Cut and push the spec tag first: CI checks out `opentrackplan/opentp-spec` at the tag named like
    `specVersion` and validates `examples/{simple,full,extensions}` (with the expected warnings).
+   Refresh `schemas/spec/` from that tag with
+   `git -C ../opentp-spec archive YYYY-MM schemas | tar -xf - -C schemas/spec --strip-components=1`.
+   Check for added or removed files and adjust imports in `src/core/schema.ts`. CI compares the
+   entire directory with the tag. `npm run schema` only updates the CLI settings schema.
 2. `package.json` `specVersion`. `loadConfig` requires `opentp === SPEC_VERSION`; dictionaries and
    events are compared with `config.opentp`. Decide what happens to the previous version:
    `PREVIOUS_SPEC_VERSION` in `src/core/config.ts` drives the guidance messages and the migrate hint,
@@ -1128,8 +1138,7 @@ unusable until it is in both tables.
 - **Lockfile platforms.** `package-lock.json` must contain the optional platform packages for every OS (`@rollup/rollup-linux-x64-gnu`, `@esbuild/linux-x64`, `@biomejs/cli-linux-x64`, `@oven/bun-linux-x64`, ...). npm 10 on macOS can drop the non-macOS entries when it updates the lockfile, and then `npm ci` on the Linux CI runners misses native binaries. Update dependencies with npm 11 or later (`npx npm@11 install`) and check with `grep -c '"node_modules/@rollup/rollup-linux-x64-gnu"' package-lock.json` (must be 1).
 - **Files that do not match the path template are skipped with no message** (a file one directory too
   deep, a typo in a directory name). Check `count=`. An optional `--strict` is not implemented.
-- **The CLI does not apply the spec's JSON Schemas.** Unknown keys are ignored silently, except
-  `<<` (YAML merge keys are not part of YAML 1.2): `mergeKeyPaths` (`document.ts`) reports every
+- **YAML merge keys require source-level checks.** `mergeKeyPaths` (`document.ts`) reports every
   plain `<<` key in the document walk of `opentp.yaml`, event and dictionary files (never ignorable)
   and `readCliConfig` refuses it in `opentp.cli.yaml` (exit 2); migrate lists them under `manual`.
   Plain keys are found in the YAML text by `parseYaml` (`util/yaml.ts`, stored on the root value as

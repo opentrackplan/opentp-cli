@@ -8,7 +8,7 @@
  */
 
 import { isAlias, isMap, isSeq, type Node, type Pair } from "yaml";
-import { naturalCompare } from "../core/fields";
+import { isDeprecatedVersion, naturalCompare } from "../core/fields";
 import { resolveEventPayload } from "../core/payload";
 import type { OpenTPConfig } from "../types";
 import { isYamlMapping } from "../util";
@@ -186,20 +186,13 @@ function eventVersions(events: ScannedFile[], config: Data): EventVersion[] {
         out.push({
           file: file.rel,
           target,
-          deprecated: isDeprecated(version.meta),
+          deprecated: isDeprecatedVersion(version.meta),
           schema: definitions(version.schema),
         });
       }
     }
   }
   return out;
-}
-
-/** Versions marked `meta.deprecated` are exempt from policy (as in the validator) */
-function isDeprecated(meta: unknown): boolean {
-  if (!isYamlMapping(meta)) return false;
-  const deprecated = meta.deprecated;
-  return deprecated !== undefined && deprecated !== null && deprecated !== false;
 }
 
 // --- Types ---------------------------------------------------------------------------------------

@@ -206,7 +206,9 @@ opentp validate
 # ✓ All events are valid count=1
 ```
 
-Validation fails closed (exit code `1`): event or dictionary files that cannot be loaded (YAML syntax errors with line and column, a missing `event` or `event.taxonomy`), unknown fields, keys that cannot be generated, checks that throw, and problems in `opentp.yaml` and `opentp.cli.yaml` (invalid templates, unknown keygen pipelines or transform steps, unknown dictionaries or target ids) are all reported as errors. Warnings (unknown check ids, overlapping events) are listed but do not change the exit code (`tests/data/overlap` ends with `✓ All events are valid warnings=4 count=12`). `opentp generate` refuses to export a plan that cannot be loaded completely. See [docs/validate.md](docs/validate.md).
+The CLI bundles the `2026-09` JSON Schemas for `opentp.yaml`, events and dictionaries. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
+
+`opentp validate` also checks the plan as a whole. Unreadable event or dictionary files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). Warnings such as unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
 
 ### Upgrading a 2026-01 plan
 
@@ -232,7 +234,7 @@ and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
 | `opentp migrate` | Upgrade a `2026-01` plan to `2026-09` |
 | `opentp mcp` | Serve the plan to AI agents over MCP (stdio, read-only tools) |
-| `opentp import <file>` | Validate the events of one YAML file (documents separated by `---`) and write each to its own file |
+| `opentp import <file>` | Validate YAML documents separated by `---` and write each event to a distinct file. Two documents targeting the same path always fail the batch, even with `--force`. |
 | `opentp --help` | Show help                                           |
 | `opentp --version` | Show version                                        |
 

@@ -778,6 +778,7 @@ method: { <<: *base, x-acme: { <<: { a: 1 } } }`,
     const report = JSON.parse(stdout.join("")) as Report;
     expect(errorList(report)).toEqual([
       ["dictionaries/apps.yaml", "dict.<<", MESSAGE],
+      ["dictionaries/apps.yaml", "dict.type", "Missing required field: dict.type"],
       ["opentp.yaml", "spec.events.payload.schema.method.<<", MESSAGE],
       ["opentp.yaml", "spec.events.payload.schema.method.x-acme.<<", MESSAGE],
       // Nothing was merged
@@ -830,6 +831,48 @@ other: { type: string, x-acme: *x }`,
 });
 
 // --- opentp.yaml rules that the schemas enforce ------------------------------------------------------
+
+describe("file structure and payload ignores", () => {
+  it("keeps version keys, escaped field names and array indices distinct", async () => {
+    const report = await validate({
+      catalog: "a/~b: { type: string }",
+      eventFiles: loginEvent(
+        'web:\n  current: "2"\n  "2":\n    schema:\n      a/~b: { required: "false" }',
+        "aliases: [{ key: sign_in }, { key: 42 }]",
+      ),
+    });
+    expect(report.errors.map((e) => e.path).sort()).toEqual([
+      "event.aliases[1].key",
+      "payload.web.2.schema.a/~b.required",
+    ]);
+  });
+
+  it("never lets an ignore hide a malformed field definition", async () => {
+    const report = await validate({
+      catalog: "method: { type: string }",
+      eventFiles: loginEvent(
+        'schema: { method: { required: "true", enum: 5 } }',
+        "ignore: [{ path: payload.method }]",
+      ),
+    });
+    expect(report.errors.map((e) => e.path).sort()).toEqual([
+      "payload.schema.method.enum",
+      "payload.schema.method.required",
+    ]);
+  });
+
+  it("still lets a dotted field ignore its value type in validation and generation", async () => {
+    const root = writePlan({
+      catalog: "user.id: { type: string }",
+      eventFiles: loginEvent(
+        'schema: { user.id: { type: string, value: 42, x-acme: { required: "true" } } }',
+        'ignore: [{ path: "payload::user.id" }]',
+      ),
+    });
+    expect(await main(["validate", "--root", root])).toBe(EXIT_OK);
+    expect(await main(["generate", "json", "--root", root])).toBe(EXIT_OK);
+  });
+});
 
 describe("opentp.yaml rules that the 2026-09 schemas enforce", () => {
   const PLAN = (targets: string, rest = "") => `opentp: 2026-09

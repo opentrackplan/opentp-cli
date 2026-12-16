@@ -60,6 +60,7 @@ import {
   configIssuesToErrors,
   errorLines,
   errorsOnly,
+  eventSchemaErrors,
   formatErrors,
   loadIssuesToErrors,
   validateEvents,
@@ -408,14 +409,14 @@ Commands:
   validate               Validate the tracking plan (default)
   fix                    Rewrite event keys from keygen in opentp.cli.yaml, then validate
                          (plan repositories only)
-  generate <name>        Export the tracking plan with a generator (no validation)
+  generate <name>        Check file structure and export the plan with a generator
   generate               Run the generate.run entries of opentp.cli.yaml
   mcp                    Serve the tracking plan to AI agents over MCP (stdio, read-only tools)
   migrate                Upgrade a 2026-01 tracking plan to 2026-09 (rewrites only what changes;
                          plan repositories only)
-  import <file>          Write the events of one YAML file (documents separated by ---) to their
-                         own files at the path of the events template, after validating them
-                         (nothing is written when any document has an error; plan repositories only)
+  import <file>          Validate a YAML batch (documents separated by ---) before writing any
+                         event files. Each document needs a distinct path, even with --force.
+                         Plan repositories only.
   help                   Show this help message
   version                Show version
 
@@ -1094,17 +1095,14 @@ async function runGenerate(options: CliOptions): Promise<number> {
   );
   logger.debug({ count: events.length, issues: eventIssues.length }, "Events loaded");
 
-  // Generate does not validate events, but refuses to export a plan that could not be loaded
-  // completely: opentp.yaml configuration errors, keygen problems in opentp.cli.yaml, dictionary
-  // issues, or event files that failed to load. The problems go to stderr so that stdout stays
-  // clean.
-  // The tracker binding: generators get it resolved per target; its problems also stop generate
+  // Check all files before running any generator. Event rules and webhooks belong to validate.
   const tracker = resolveTracker(cli?.config.tracker, config, cli?.application?.trackerOrigin);
   const loadErrors = [
     ...configIssuesToErrors(validateConfig(config)),
     ...cliConfigIssuesToErrors(getKeygenProblems(keygen, config)),
     ...cliConfigIssuesToErrors(tracker?.problems ?? []),
     ...loadIssuesToErrors(dictResult.issues, eventIssues),
+    ...eventSchemaErrors(events, !cli?.application),
   ];
   if (loadErrors.length > 0) {
     console.error(formatErrors(loadErrors));
@@ -1296,9 +1294,11 @@ async function runImport(options: CliOptions): Promise<number> {
   for (const problem of result.errors) console.error(`  ✗ ${where(problem)}: ${problem.message}`);
   for (const problem of result.warnings) console.error(`  ⚠ ${where(problem)}: ${problem.message}`);
   if (result.errors.length > 0) {
-    console.error(
-      `✗ Nothing imported: ${result.errors.length} error(s) in ${new Set(result.errors.map((problem) => problem.document)).size} of ${result.documents} document(s)`,
-    );
+    const documents = new Set(result.errors.map((problem) => problem.document));
+    const detail = documents.has(0)
+      ? ""
+      : ` in ${documents.size} of ${result.documents} document(s)`;
+    console.error(`✗ Nothing imported: ${result.errors.length} error(s)${detail}`);
     return EXIT_FAILURE;
   }
   for (const event of result.events) {

@@ -49,13 +49,17 @@ An event whose path fields cannot be found is an error. A key that keygen does n
 
 ## Validation
 
-Every document is checked the way [`validate`](/cli/validate) checks an event file, against the plan and against the other documents of the file:
+Every document is checked the way [`validate`](/cli/validate) checks an event file. The checks cover the plan and all documents in the batch.
 
-- the errors of the event (unknown fields and keywords, values, types, taxonomy, key);
-- a document without `event.key`, and a key that another document of the file or another file of the plan already has;
-- overlaps with the events of the plan and of the file (warnings, as in `validate`).
+- Plan, event and dictionary files must match the bundled schemas.
+- Event fields, keywords, values, types, taxonomy and keys must satisfy the plan.
+- Each document needs an `event.key` that is unique across the batch and the rest of the plan.
+- Two documents targeting the same file cause an error, even if their keys differ. On a case-insensitive volume, `login.yaml` and `LOGIN.yaml` name the same file.
+- Overlaps with existing events or other documents in the batch produce warnings by default.
 
-When any document has an error, nothing is written and the exit code is `1`. An event file that is already at the path of an imported event is an error too, unless `--force` is given: then it is replaced and listed with `~`. Otherwise every event is written (here with `--force`, which replaced one file):
+Any validation error stops the batch before writing and sets exit code `1`. With `--json`, document numbers start at 1. A problem in the plan itself has `document: 0`.
+
+`--force` allows replacement of a file already on disk when the batch is checked. Two documents in the batch must still resolve to distinct paths. `--dry-run` performs the same checks. In a successful import, `+` marks a new file and `~` marks a replacement.
 
 ```text
   + events/catalog/apply_filters.yaml  catalog::apply_filters

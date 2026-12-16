@@ -27,6 +27,7 @@ import {
   cliConfigIssuesToErrors,
   configIssuesToErrors,
   errorsOnly,
+  eventSchemaErrors,
   loadIssuesToErrors,
   warningsOnly,
 } from "../core/validator";
@@ -68,6 +69,7 @@ function loadProblems(plan: PlanSnapshot): ValidationError[] {
     ...configIssuesToErrors(plan.configIssues),
     ...cliConfigIssuesToErrors(plan.cliIssues),
     ...loadIssuesToErrors(plan.dictIssues, plan.eventIssues),
+    ...eventSchemaErrors(plan.events, plan.keyChecks),
   ];
 }
 
@@ -257,7 +259,7 @@ function findEventOrNull(
 ): { event: ResolvedEvent; alias?: string } | null {
   const event = plan.byKey.get(key);
   if (event) return { event };
-  // `aliases` is not schema-checked by the CLI: tolerate any shape
+  // A plan with schema errors can still be inspected.
   const byAlias = plan.events.find(
     (candidate) =>
       Array.isArray(candidate.aliases) &&

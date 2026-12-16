@@ -211,7 +211,7 @@ export function overlapIgnores(ignore: unknown): { all: boolean; keys: Set<strin
   let all = false;
   if (!Array.isArray(ignore)) return { all, keys };
   for (const entry of ignore) {
-    // Ignore entries are not schema-checked by the CLI: skip anything without a string path
+    // Continue checking other pairs even when an ignore entry is malformed.
     const path = isYamlMapping(entry) ? entry.path : undefined;
     if (typeof path !== "string") continue;
     if (path === "overlap") all = true;

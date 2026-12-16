@@ -18,6 +18,7 @@ import {
 import { PORTABLE_CHECK_KEYWORDS } from "./constraints";
 import { walkConfigDocument } from "./document";
 import { analyzeBaseLayers } from "./fields";
+import { newSchemaIssues, schemaIssues } from "./schema";
 
 const CONFIG_FILENAMES = ["opentp.yaml", "opentp.yml"];
 
@@ -189,6 +190,17 @@ export function loadConfig(filePath: string, options: LoadConfigOptions = {}): O
     throw new Error("Missing required field: spec.events.payload.targets.all");
   }
 
+  // These paths are used for file discovery before validateConfig can report other problems.
+  if (typeof config.spec.paths.events.root !== "string") {
+    throw new Error("Invalid field: spec.paths.events.root must be a string");
+  }
+  if (
+    config.spec.paths.dictionaries !== undefined &&
+    typeof config.spec.paths.dictionaries?.root !== "string"
+  ) {
+    throw new Error("Invalid field: spec.paths.dictionaries.root must be a string");
+  }
+
   return config;
 }
 
@@ -199,12 +211,14 @@ export function loadConfig(filePath: string, options: LoadConfigOptions = {}): O
  * and the problems of the base layers (catalog, spec.targets.all, spec.targets.<T>) that do not
  * need dictionaries (validateEvents reports the others). Does not throw.
  */
-export function validateConfig(config: OpenTPConfig): ConfigIssue[] {
+export function validateConfig(
+  config: OpenTPConfig,
+  walk = walkConfigDocument(config),
+): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
 
   // Removed keywords (x-opentp, valueRequired), payload field definitions that are not mappings,
   // empty enums, conflicting value/enum/dict and invalid field regexes, where they are written
-  const walk = walkConfigDocument(config);
   issues.push(...walk.issues);
 
   // Check ids written on fields, items, taxonomy and pii settings (spec.checks ids: below)
@@ -338,6 +352,7 @@ export function validateConfig(config: OpenTPConfig): ConfigIssue[] {
     if (!issue.dictionary) issues.push({ path: issue.path, message: issue.message });
   }
 
+  issues.push(...newSchemaIssues(schemaIssues("opentp", config), issues));
   return issues;
 }
 

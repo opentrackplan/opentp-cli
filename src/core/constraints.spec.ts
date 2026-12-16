@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import fieldSchema from "../../schemas/spec/field.schema.json";
 import {
   codePointLength,
   matchesFormat,
   numberConstraintProblems,
   portableCheckProblems,
+  STRING_FORMATS,
   stringConstraintProblems,
 } from "./constraints";
 
@@ -19,6 +21,10 @@ describe("codePointLength", () => {
 });
 
 describe("format (2026-09 definitions)", () => {
+  it("implements exactly the formats allowed by the bundled spec", () => {
+    expect(new Set(STRING_FORMATS)).toEqual(new Set(fieldSchema.definitions.format.enum));
+  });
+
   it.each([
     [
       "date",

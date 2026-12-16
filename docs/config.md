@@ -76,6 +76,8 @@ The first line of the example points YAML editors (through the YAML language ser
 
 The schema describes the shape of the file. The CLI checks more (for example that the fields named in `tracker` exist in the plan), so `opentp validate` stays the reference. The schema is published with each CLI release (`schemas/opentp.cli.schema.json` in the repository).
 
+The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Those files always use the supported spec version. No `opentp.cli.yaml` setting or network access is needed for structural validation.
+
 ## Top-level keys
 
 | Key | Meaning |

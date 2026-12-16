@@ -374,6 +374,8 @@ export interface ResolvedEvent {
    * event is still loaded and validated.
    */
   fileIssues?: DocumentIssue[];
+  /** Structural errors in the original document, before extracting taxonomy or merging fields. */
+  schemaIssues?: DocumentIssue[];
   /** Every `checks` entry written in the file (classified against the known check ids later) */
   checkRefs?: CheckRef[];
   /** Every `dict` reference written in the file (unknown dictionaries are reported once there) */

@@ -28,7 +28,6 @@ export function validateFieldExclusivity(
   // or a subset enum/dict
   if (specField) {
     const specHasEnum = specField.enum !== undefined && Array.isArray(specField.enum);
-    const _specHasDict = specField.dict !== undefined;
 
     // Event has value, spec has enum - validate value is in enum
     if (hasValue && specHasEnum && specField.enum) {

@@ -279,6 +279,16 @@ describe("validateEventDraft", () => {
     expect(projectRelative.valid).toBe(true);
   });
 
+  it("reports a draft's invalid required flag at its written path", async () => {
+    const draft = parse(loginYaml);
+    draft.event.payload.schema.auth_method = { required: "true" };
+    const result = await validateEventDraft(plan, { path: LOGIN_FILE, yaml: stringify(draft) });
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual([
+      { path: "payload.schema.auth_method.required", message: expect.stringContaining("boolean") },
+    ]);
+  });
+
   it("reports a key that does not fit the path and a key used by another event", async () => {
     const result = await validateEventDraft(plan, {
       path: "auth/2/false/login_copy.yaml",
@@ -739,6 +749,15 @@ describe("generate", () => {
     await expect(generate(plan, { generator: "yaml", keys: ["nope"] })).rejects.toThrow(
       /Unknown event keys: nope/,
     );
+  });
+
+  it("does not export events with invalid field definitions", async () => {
+    const root = planCopy();
+    editYaml(path.join(root, "events", LOGIN_FILE), ({ event }) => {
+      event.payload.schema.auth_method = { required: "true" };
+    });
+    const copy = await new PlanStore(root).current();
+    await expect(generate(copy, { generator: "json" })).rejects.toThrow(/1 problems/);
   });
 
   it("refuses a plan that could not be loaded completely", async () => {

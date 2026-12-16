@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import eventSchema from "../../schemas/spec/event.schema.json";
 import { createTransforms } from "../transforms";
 import type { EventFile, KeygenConfig, OpenTPConfig, ResolvedEvent, TaxonomyField } from "../types";
 import {
@@ -16,6 +17,7 @@ import {
 import { getKeygenProblems } from "./config";
 import { walkEventDocument } from "./document";
 import { didYouMean, suggestNames } from "./fields";
+import { schemaIssues } from "./schema";
 
 /**
  * A file that could not be loaded. `file` is the path relative to the events root, or
@@ -223,14 +225,17 @@ export function loadEventDocument(
       ignore: Array.isArray(eventFile.event.ignore) ? eventFile.event.ignore : [],
       payload: eventFile.event.payload,
       fileIssues: walk.issues,
+      schemaIssues: schemaIssues("event", document),
       checkRefs: walk.checks,
       dictRefs: walk.dicts,
     },
   };
 }
 
-const FILE_KEYS = ["opentp", "event"];
-const EVENT_KEYS = ["key", "lifecycle", "taxonomy", "aliases", "ignore", "payload"];
+const FILE_KEYS = Object.keys(eventSchema.properties).filter((key) => key !== "x-opentp");
+const EVENT_KEYS = Object.keys(eventSchema.properties.event.properties).filter(
+  (key) => key !== "x-opentp",
+);
 /** Keys with their own errors: merge keys and the removed x-opentp (an x- key) */
 const MERGE_KEY = "<<";
 

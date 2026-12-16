@@ -9,6 +9,7 @@ import {
 } from "../util";
 import { fileVersionMessage } from "./config";
 import { walkDocument } from "./document";
+import { newSchemaIssues, schemaIssues } from "./schema";
 
 export interface DictionaryIssue {
   file: string;
@@ -89,6 +90,7 @@ export function loadDictionaries(
       continue;
     }
 
+    const firstIssue = issues.length;
     // Removed keywords (x-opentp): reported, the dictionary still loads
     for (const issue of walkDocument(document).issues) {
       issues.push({ file: relativePath, ...issue });
@@ -147,6 +149,9 @@ export function loadDictionaries(
       });
     }
 
+    for (const issue of newSchemaIssues(schemaIssues("dict", document), issues.slice(firstIssue))) {
+      issues.push({ file: relativePath, ...issue });
+    }
     dictionaries.set(dictKey, dict.dict.values);
   }
 

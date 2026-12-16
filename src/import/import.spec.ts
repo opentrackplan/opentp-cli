@@ -129,6 +129,70 @@ describe("planImport", () => {
     ]);
   });
 
+  it("reports invalid plan and dictionary fields even when the draft is valid", async () => {
+    const root = makePlan();
+    fs.writeFileSync(
+      path.join(root, "opentp.yaml"),
+      OPENTP.replace("  paths:", "  paths:\n    dictionaries: { root: /dictionaries }").replace(
+        "filter_name: {",
+        'filter_name: { required: "false",',
+      ),
+    );
+    fs.mkdirSync(path.join(root, "dictionaries"));
+    fs.writeFileSync(
+      path.join(root, "dictionaries/actions.yaml"),
+      "opentp: 2026-09\ndict: { type: string, values: [Open, 1] }\n",
+    );
+    const plan = await new PlanStore(root).current();
+    const result = await planImport(plan, event("crm::open", "event_action: { value: Open }"));
+    expect(result.events).toEqual([]);
+    expect(result.errors.map(({ document, path }) => [document, path]).sort()).toEqual([
+      [0, "dictionaries/actions.yaml.dict.values[1]"],
+      [0, "opentp.yaml.spec.events.payload.schema.filter_name.required"],
+    ]);
+  });
+
+  it("treats case variants as the same destination only on case-insensitive volumes", async () => {
+    const root = makePlan();
+    const plan = await new PlanStore(root).current();
+    const source = [
+      event("crm::login", "event_action: { value: Login }"),
+      event("crm::LOGIN", "event_action: { value: Logout }"),
+    ].join("---\n");
+    const result = await planImport(plan, source);
+    if (fs.existsSync(path.join(root, "EVENTS"))) {
+      expect(result.events).toEqual([]);
+      expect(result.errors[0].message).toContain("destination of document 1");
+    } else {
+      expect(result.errors).toEqual([]);
+      expect(result.events).toHaveLength(2);
+    }
+  });
+
+  it("detects two paths to one existing file before replacing it with force", async () => {
+    const root = makePlan({ "crm/open.yaml": event("crm::old", "event_action: {}") });
+    fs.linkSync(path.join(root, "events/crm/open.yaml"), path.join(root, "events/crm/alias.yaml"));
+    const plan = await new PlanStore(root).current();
+    const source = [
+      event("crm::alias", "event_action: { value: Alias }"),
+      event("crm::open", "event_action: { value: Open }"),
+    ].join("---\n");
+    const result = await planImport(plan, source, { force: true });
+    expect(result.events).toEqual([]);
+    expect(result.errors[0].message).toContain("destination of document 1");
+  });
+
+  it("does not overwrite a new file created after planning, even with force", async () => {
+    const root = makePlan();
+    const plan = await new PlanStore(root).current();
+    const result = await planImport(plan, event("crm::open", "event_action: {}"), { force: true });
+    const file = path.join(root, "events/crm/open.yaml");
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, "created after planning");
+    expect(() => writeImport(plan, result.events)).toThrow(/EEXIST/);
+    expect(fs.readFileSync(file, "utf8")).toBe("created after planning");
+  });
+
   it("replaces a file of the plan only with force, and marks it", async () => {
     const root = makePlan({ "crm/open.yaml": event("crm::open", "event_action: { value: Open }") });
     const plan = await new PlanStore(root).current();
@@ -190,6 +254,72 @@ describe("planImport", () => {
 });
 
 describe("opentp import", () => {
+  it.each([
+    "",
+    "--dry-run",
+    "--force",
+  ])("rejects distinct keys with the same destination before writing any file (%s)", async (flag) => {
+    const flags = flag ? [flag] : [];
+    const { main, EXIT_FAILURE } = await import("../cli");
+    const root = makePlan();
+    fs.writeFileSync(path.join(root, "opentp.cli.yaml"), "opentp: 2026-09\n");
+    const file = path.join(root, "task.yaml");
+    const taxonomy = "{ area: auth, event: login }";
+    fs.writeFileSync(
+      file,
+      [
+        event("crm::open", "event_action: { value: Open }", "{ area: crm, event: open }"),
+        event("auth::login", "event_action: { value: Login }", taxonomy),
+        event("auth::logout", "event_action: { value: Logout }", taxonomy),
+      ].join("---\n"),
+    );
+    const target = path.join(root, "events/auth/login.yaml");
+    const previous = event("auth::login", "event_action: { value: Previous }", taxonomy);
+    if (flag === "--force") {
+      fs.mkdirSync(path.dirname(target));
+      fs.writeFileSync(target, previous);
+    }
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(await main(["import", file, "--root", root, "--json", ...flags])).toBe(EXIT_FAILURE);
+      const result = JSON.parse(output.mock.calls[0][0]);
+      expect(result).toMatchObject({
+        written: false,
+        events: [],
+        errors: [
+          {
+            document: 3,
+            key: "auth::logout",
+            message: expect.stringMatching(/events\/auth\/login\.yaml.*document 2.*auth::login/),
+          },
+        ],
+      });
+      expect(fs.existsSync(path.join(root, "events/crm/open.yaml"))).toBe(false);
+      if (flag === "--force") expect(fs.readFileSync(target, "utf8")).toBe(previous);
+      else expect(fs.existsSync(target)).toBe(false);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it("rejects an invalid field shape in a batch without importing its valid documents", async () => {
+    const plan = await new PlanStore(makePlan()).current();
+    const source = [
+      event("crm::open", "event_action: { value: Open }"),
+      event("crm::close", 'filter_name: { required: "true" }'),
+    ].join("---\n");
+    const result = await planImport(plan, source);
+    expect(result.events).toEqual([]);
+    expect(result.errors).toEqual([
+      {
+        document: 2,
+        key: "crm::close",
+        path: "payload.schema.filter_name.required",
+        message: expect.stringContaining("boolean"),
+      },
+    ]);
+  });
+
   it("writes the events, refuses an invalid file and writes nothing on --dry-run", async () => {
     const { main, EXIT_FAILURE, EXIT_OK } = await import("../cli");
     const out: string[] = [];
