@@ -4,7 +4,7 @@ The reference is [`110538a`](https://github.com/opentrackplan/opentp-cli/commit/
 
 ## Run locally
 
-From the repository root with rustup, a C/C++ toolchain, Git and Node 22 installed, run
+From the repository root with rustup, a C/C++ toolchain, Git and Node 24 installed, run
 
 ```sh
 cargo test --locked

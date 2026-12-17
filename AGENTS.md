@@ -41,7 +41,7 @@ cargo build --release --locked
 ./target/release/opentp validate --root tests/data/coverage-valid
 ```
 
-Use a full clone, Node 22.12 or newer in the 22.x series, npm and tar for the compatibility checks.
+Use a full clone, Node 24, npm and tar for the compatibility checks. CI also runs the pinned original tests on Node 22 and 26.
 
 ```sh
 node tests/compat/verify.mjs

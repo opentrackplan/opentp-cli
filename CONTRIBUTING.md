@@ -40,7 +40,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 - Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The TLS dependency needs a native C/C++ toolchain and CMake. See the [CI matrix](.github/workflows/ci.yml) for platform setup.
 - Git is used for application plans and local repository tests. The test process must be able to bind a loopback port.
-- The optional compatibility suite needs Node.js 22.12 or later in the 22.x series, npm and tar. CI also runs the original tests on Node 20.19 or later in the 20.x series. Native builds and ordinary Rust tests need none of these tools.
+- Use Node.js 24, npm and tar for the full compatibility suite. CI also runs the pinned original tests with Node.js 22 and 26. Native builds and ordinary Rust tests need none of these tools.
 
 ### Getting Started
 
@@ -91,7 +91,11 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 
 ### Continuous Integration
 
-[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Linux also checks the five bundled schemas against the exact spec commit and validates its examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` exercise packaging without publishing.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Linux also checks the five bundled schemas against the exact spec commit and validates its examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
+
+The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
+
+New commits supersede earlier runs for the same branch or pull request. Let main finish before tagging so two matrices for the same revision do not compete for runners. If GitHub cannot assign an Apple Silicon runner, retry the failed job. For a separate capacity check, run **CI** manually on the same ref and select `macos-15`. The alternate image still runs all tests and packaging. It never publishes or replaces a required release check.
 
 ## Releasing (maintainers)
 

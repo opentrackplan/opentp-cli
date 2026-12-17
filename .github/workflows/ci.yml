@@ -5,38 +5,51 @@ on:
     branches: [main, master, 'ci/**']
   pull_request:
     branches: [main, master]
+  # A separate manual rehearsal can use the other Apple Silicon image during a capacity incident.
+  workflow_dispatch:
+    inputs:
+      macos_arm64:
+        description: Apple Silicon runner
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
   # release.yml runs this workflow as its `verify` job, so a tag is released only after the same gates pass.
   workflow_call:
 
 permissions:
   contents: read
 
+# Superseded commits can release their runners. Keep releases independent of branch checks.
+concurrency:
+  group: opentp-cli-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   compatibility:
     name: Reference tests (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      - name: Verify the original 996 tests on Node 20
-        if: matrix.node == 20
+      - name: Verify the original 996 tests
+        if: matrix.node != 24
         run: node tests/compat/verify.mjs --reference-only
       - name: Check formatting and lint all Rust targets
-        if: matrix.node == 22
+        if: matrix.node == 24
         run: |
           cargo fmt --all --check
           cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Verify the full reference suite and native behavior
-        if: matrix.node == 22
+        if: matrix.node == 24
         run: node tests/compat/verify.mjs
 
   candidates:
@@ -46,16 +59,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             target: x86_64-unknown-linux-musl
             asset: opentp-linux
-          - os: macos-latest
+          - os: ${{ inputs.macos_arm64 || 'macos-26' }}
             target: aarch64-apple-darwin
             asset: opentp-mac
-          - os: macos-15-intel
+          - os: macos-26-intel
             target: x86_64-apple-darwin
             asset: opentp-mac-intel
-          - os: windows-latest
+          - os: windows-2025
             target: x86_64-pc-windows-msvc
             asset: opentp.exe
     defaults:
@@ -65,12 +78,22 @@ jobs:
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
+      - name: Verify native runner architecture
+        run: |
+          set -euo pipefail
+          echo "Runner $RUNNER_OS $RUNNER_ARCH, image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          rustc -Vv
+          case "$TARGET" in
+            aarch64-*) test "$RUNNER_ARCH" = ARM64 ;;
+            x86_64-*) test "$RUNNER_ARCH" = X64 ;;
+            *) echo "::error::Unsupported target $TARGET"; exit 1 ;;
+          esac
       - name: Install Linux C toolchain
         if: runner.os == 'Linux'
         run: |
@@ -103,7 +126,7 @@ jobs:
           node scripts/check-release.mjs - "./$ASSET"
       - name: Check out the supported spec tag
         if: runner.os == 'Linux'
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentrackplan/opentp-spec
           ref: '2026-09'
@@ -132,8 +155,8 @@ jobs:
         shell: powershell
         run: ./tests/compat/windows-path.ps1
       - name: Retain the tested binary
-        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/ci/')
-        uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/ci/')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-${{ matrix.asset }}
           path: ${{ matrix.asset }}
@@ -142,11 +165,11 @@ jobs:
 
   package:
     name: Verify four binaries and checksums
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/ci/')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/ci/')
     needs: [compatibility, candidates]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: rust-opentp*
           path: binaries
@@ -159,7 +182,7 @@ jobs:
           sha256sum --strict -c SHA256SUMS
           cat SHA256SUMS
           wc -c opentp*
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opentp-binaries
           path: binaries/*
