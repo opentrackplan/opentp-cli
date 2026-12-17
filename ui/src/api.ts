@@ -63,10 +63,12 @@ export type Relation = {
   redacted: boolean
   recognitionOnly: boolean
   validation?: string[]
+  missingRequired?: string[][]
+  truncated?: boolean
   advice: string
 }
 export type Overlaps = {
-  pairs: { keys: string[]; suppressedBy: string[]; relations: Relation[] }[]
+  pairs: { keys: string[]; files: string[]; suppressedBy: string[]; relations: Relation[] }[]
 }
 type Issue = { segments: (string | number)[]; code?: string; id?: string }
 type Row = {

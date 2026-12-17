@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "format:check": "prettier --check --no-semi --single-quote --print-width 110 src/ *.mjs vite.config.ts index.html",
     "build": "tsc --noEmit && vite build && node bundle.mjs",
     "test": "vitest run",
     "browser": "node browser.mjs"

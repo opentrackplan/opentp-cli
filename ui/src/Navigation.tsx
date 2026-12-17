@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   FileJson2,
   Folder,
@@ -215,6 +216,8 @@ export function Navigation({ plan, active, dictionary, close }: NavProps) {
   )
 }
 
+const pageSize = 60
+
 export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) {
   const [input, setInput] = useState('')
   const search = input.trim()
@@ -222,34 +225,43 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
     search ? endpoint('search', plan.generation, { q: search }) : null,
     85,
   )
-  const [selected, setSelected] = useState(0)
+  const [cursor, setSelected] = useState(0)
+  const field = useRef<HTMLInputElement>(null)
   const entries = useMemo(() => new Map(plan.events.map((e) => [e.key, e])), [plan])
-  const events = search ? (response?.data?.keys ?? []) : plan.events.map((e) => e.key)
-  const dicts = search ? (response?.data?.dictionaries ?? []) : plan.dictionaries.map((e) => e.name)
-  const eventResults = events.map((k) => ({
-    key: k,
-    href: eventLink(k),
-    kind: 'Event',
-    sub: label(entries.get(k)?.taxonomy.action ?? ''),
-  }))
-  const dictionaryResults = dicts.map((k) => ({
-    key: k,
-    href: dictionaryLink(k),
-    kind: 'Dictionary',
-    sub: '',
-  }))
-  const results = [...eventResults.slice(0, 60), ...dictionaryResults.slice(0, 30)]
-  if (search) results.sort((a, b) => Number(b.key === search) - Number(a.key === search))
+  const results = useMemo(() => {
+    const events = search ? (response?.data?.keys ?? []) : plan.events.map((e) => e.key)
+    const dicts = search ? (response?.data?.dictionaries ?? []) : plan.dictionaries.map((e) => e.name)
+    const rows = [
+      ...events.map((key) => ({
+        key,
+        href: eventLink(key),
+        kind: 'Event',
+        sub: label(entries.get(key)?.taxonomy.action ?? ''),
+      })),
+      ...dicts.map((key) => ({ key, href: dictionaryLink(key), kind: 'Dictionary', sub: '' })),
+    ]
+    if (search) rows.sort((a, b) => Number(b.key === search) - Number(a.key === search))
+    return rows
+  }, [plan, entries, response?.data, search])
+  // Keep the entire ranking reachable, with a bounded number of DOM nodes.
+  const selected = Math.max(0, Math.min(cursor, results.length - 1))
+  const start = Math.floor(selected / pageSize) * pageSize
+  const end = Math.min(start + pageSize, results.length)
+  function changePage(next: boolean) {
+    setSelected(next ? Math.min(start + pageSize, results.length - 1) : Math.max(0, start - pageSize))
+    field.current?.focus()
+  }
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     list.current?.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' })
-  }, [selected])
+  }, [selected, results])
   return (
     <Modal title="Search the plan" close={close} className="finder">
       <div className="search-box flex items-center gap-3">
         <Search size={20} />
         <input
           data-focus
+          ref={field}
           autoComplete="off"
           autoCorrect="off"
           spellCheck="false"
@@ -269,6 +281,10 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
               e.preventDefault()
               setSelected((selected + results.length + (e.key === 'ArrowDown' ? 1 : -1)) % results.length)
             }
+            if (e.key === 'PageDown' || e.key === 'PageUp') {
+              e.preventDefault()
+              changePage(e.key === 'PageDown')
+            }
             if (e.key === 'Enter' && results[selected]) {
               e.preventDefault()
               location.hash = results[selected].href
@@ -282,6 +298,7 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
             className="icon-btn"
             aria-label="Clear search"
             onClick={() => {
+              field.current?.focus()
               setInput('')
               setSelected(0)
             }}
@@ -291,12 +308,15 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
         )}
       </div>
       <div role="listbox" id="suggestions" ref={list} aria-label="Results" className="suggestions">
-        {results.map((r, i) => (
+        {results.slice(start, end).map((r, i) => (
           <a
             key={r.href}
             role="option"
-            id={'result-' + i}
-            aria-selected={selected === i}
+            tabIndex={-1}
+            id={'result-' + (start + i)}
+            aria-posinset={start + i + 1}
+            aria-setsize={results.length}
+            aria-selected={selected === start + i}
             href={r.href}
             onClick={close}
           >
@@ -315,9 +335,33 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
         )}
       </div>
       <footer>
-        <span>↑ ↓ Navigate</span>
+        <span className="hidden sm:inline">↑ ↓ Navigate</span>
         <span>Enter to open</span>
-        <span>Esc to close</span>
+        {results.length > pageSize ? (
+          <div className="paging">
+            <button
+              type="button"
+              aria-label="Previous results"
+              disabled={!start}
+              onClick={() => changePage(false)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span aria-live="polite">
+              {start + 1}-{end} of {results.length}
+            </span>
+            <button
+              type="button"
+              aria-label="Next results"
+              disabled={end === results.length}
+              onClick={() => changePage(true)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        ) : (
+          <span>Esc to close</span>
+        )}
       </footer>
     </Modal>
   )

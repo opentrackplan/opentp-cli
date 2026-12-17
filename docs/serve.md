@@ -17,7 +17,7 @@ The default is `http://127.0.0.1:8080/`. Use `--port 0` to pick an available por
 ## Find an event
 
 - Browse the event tree or filter by target and lifecycle. On narrow screens, open the navigation drawer.
-- Open search with Ctrl+K or Command+K. Search for a key, old alias, taxonomy, field, fixed value or dictionary value. An exact key or alias comes first. Search uses the local text index shared with MCP.
+- Open search with Ctrl+K or Command+K. Search for a key, old alias, taxonomy, field, fixed value or dictionary value. An exact key or alias comes first. Search uses the local text index shared with MCP. Move with the arrow keys, Page Up or Page Down and open the selected result with Enter. Each page holds up to 60 results.
 - Choose a target and version on the event page. Inspect the resolved taxonomy, current and deprecated markers, field requirements, constraints and their source declarations. Open linked dictionaries to inspect values.
 - Copy a link to the current view or navigate through browser history. The URL points to this local server. A new process on another port needs a new URL.
 

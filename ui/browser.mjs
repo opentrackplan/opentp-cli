@@ -86,6 +86,8 @@ try {
   await page.locator('.results').getByRole('link', { name: 'session_id' }).click()
   await page.locator('details.field[open]').getByText('Field sources').waitFor()
   assert.match(page.url(), /field=session_id/)
+  await page.locator('.pairs').getByText('events/auth/partner.yaml', { exact: true }).waitFor()
+  await page.locator('.pairs').getByText('auth::login needs user_id, session_id', { exact: true }).waitFor()
   await button('Replay in Try a hit').click()
   await match()
   await verdict('ambiguous')
@@ -158,6 +160,31 @@ try {
   assert.equal(await page.locator('img').count(), 0)
   await page.goto(url + '/#event=missing')
   await page.getByText('Unknown event', { exact: true }).waitFor()
+  // Populate a second page and check the production keyboard/focus behavior.
+  for (let n = 0; n < 61; n++) {
+    const key = 'sample_' + String(n).padStart(2, '0')
+    write(sample.dir, `events/auth/${key}.yaml`, {
+      opentp: '2026-11',
+      event: { key, payload: { schema: { event_name: { value: key } } } },
+    })
+  }
+  await page.reload()
+  await page.getByText('Unknown event', { exact: true }).waitFor()
+  await page.setViewportSize({ width: 375, height: 720 })
+  await button('Search the plan').click()
+  await page.getByText('1-60 of 63', { exact: true }).waitFor()
+  await search.press('PageDown')
+  await page.getByText('61-63 of 63', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('option').count(), 3)
+  await button('Previous results').click()
+  await page.getByText('1-60 of 63', { exact: true }).waitFor()
+  assert.equal(await search.evaluate((el) => el === document.activeElement), true)
+  await search.press('ArrowUp')
+  const last = page.getByRole('option', { selected: true })
+  assert.equal(await last.getAttribute('aria-posinset'), '63')
+  const lastKey = await last.locator('strong').innerText()
+  await search.press('Enter')
+  await heading(lastKey).waitFor()
   assert.deepEqual(errors, [])
   console.log(
     `${engine.name()} passed navigation, history, mobile, theme, search, replay, reload and privacy checks`,

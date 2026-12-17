@@ -27,7 +27,7 @@ fn location(source: &Value) -> String {
     format!("{} {}", text(&source["file"]), literal(&source["segments"]))
 }
 fn plural(n: &Value, noun: &str) -> String {
-    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+    crate::diagnostics::count(n.as_u64().unwrap_or_default() as usize, noun)
 }
 
 fn words(id: &str) -> String {

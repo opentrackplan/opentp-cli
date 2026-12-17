@@ -55,6 +55,10 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
+### Iterate on the browser UI
+
+For fast React updates, keep a packaged development binary running on the default port with a disposable plan. In one terminal run `./target/release/opentp serve --root tests/data/coverage-valid`. In another run `cd ui` followed by `npm run dev`. Open `http://127.0.0.1:5173/`. Vite reloads frontend changes and forwards only local API requests to Rust at `127.0.0.1:8080`. Restart the binary to test Rust changes. Run `npm run format:check` and rebuild the assets before testing the packaged executable.
+
 ### Test the built executable
 
 ```bash

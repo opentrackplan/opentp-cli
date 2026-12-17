@@ -280,6 +280,17 @@ impl Store {
                 stat(&mut state, plan.root.join(name))
             }
         }
+        // The offline pin check also depends on the detached checkout.
+        // Losing it must invalidate the view even when no YAML has changed.
+        if self.offline
+            && plan
+                .pinned
+                .as_deref()
+                .is_some_and(|s| s.starts_with("git+"))
+        {
+            stat(&mut state, plan.root.join(".git/HEAD"));
+            stat(&mut state, plan.root.join(".git/objects"));
+        }
         tree(&mut state, plan.events_dir())?;
         if let Some(dicts) = plan.dictionaries_dir() {
             tree(&mut state, dicts)?

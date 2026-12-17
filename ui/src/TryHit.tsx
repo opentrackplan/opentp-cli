@@ -28,7 +28,7 @@ function Results({ report, close }: { report: Report; close: () => void }) {
           </div>
           <small>
             {m.version ?? 'Unversioned'} {m.current && ' · Current'} {m.deprecated && ' · Deprecated'}
-            {m.extraCount > 0 && ` · ${m.extraCount} extra fields`}
+            {m.extraCount > 0 && ` · ${m.extraCount} extra ${m.extraCount === 1 ? 'field' : 'fields'}`}
           </small>
           {m.unconstrained && <p>Recognizes every hit on this target.</p>}
           {[...m.issues, ...m.skippedChecks].map((issue, j) => (

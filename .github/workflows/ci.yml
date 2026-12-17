@@ -41,6 +41,7 @@ jobs:
         working-directory: ui
         run: |
           npm ci --ignore-scripts --no-fund --no-audit
+          npm run format:check
           npm test
           npm run build
       - id: bundle

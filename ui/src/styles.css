@@ -1048,13 +1048,35 @@ dialog::backdrop {
 .suggestions a:hover {
   background: var(--lift);
 }
+.paging {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.paging button {
+  padding: 6px;
+  border-radius: 6px;
+  color: var(--accent);
+}
+.paging button:disabled {
+  color: var(--muted);
+  opacity: 0.45;
+}
+.paging button:enabled:hover {
+  background: var(--tint);
+}
 .finder footer {
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 46px;
   border-top: 1px solid var(--line);
-  padding: 12px 18px;
+  padding: 8px 18px;
   font-size: 11px;
   color: var(--muted);
   display: flex;
-  gap: 16px;
+  gap: 12px;
 }
 .trial p {
   font-size: 13px;

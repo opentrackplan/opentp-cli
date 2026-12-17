@@ -77,6 +77,15 @@ fn sample(f: &Value) -> Option<Value> {
         _ => json!("example"),
     })
 }
+fn example_text(example: &Value) -> String {
+    // Whitespace alone must never push a replayable example over the input limit.
+    let pretty = numbers::encode(example, true);
+    if pretty.len() <= matching::input::MAX_BYTES {
+        pretty
+    } else {
+        numbers::literal(example)
+    }
+}
 fn event(p: &Plan, e: &Event) -> Value {
     let mut out = summary(p, e);
     let mut payload = vec![];
@@ -134,7 +143,7 @@ fn event(p: &Plan, e: &Event) -> Value {
                     "dictionary":dict.filter(|_|!sensitive)}));
             }
             versions.push(json!({"id":shape.id(),"current":shape.current(),"deprecated":shape.deprecated,"fields":fields,
-                "changes":v.meta.as_ref().and_then(|v|v.get("changes")),"example":numbers::encode(&example,true),
+                "changes":v.meta.as_ref().and_then(|v|v.get("changes")),"example":example_text(&example),
                 "withheld":withheld,"aliases":t.aliases.iter().filter(|(_,name)|*name==&v.key).map(|(a,_)|a).collect::<Vec<_>>()}));
         }
         payload.push(json!({"target":name,"versions":versions}));
@@ -200,6 +209,11 @@ pub(super) fn request(
         ));
     }
     let get = |name: &str| q.get(name).map(String::as_str);
+    let current_only = || match get("currentOnly") {
+        None | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        _ => Err((400, "Invalid currentOnly flag")),
+    };
     let generation = s.generation;
     if (path == "/api/match" || get("generation").is_some())
         && get("generation").and_then(|n| n.parse::<u64>().ok()) != Some(generation)
@@ -228,17 +242,12 @@ pub(super) fn request(
         }
         "/api/overlap" => {
             let key = get("event").ok_or((400, "Specify an event"))?;
-            let mut result = inspect(
-                s,
-                Some(key),
-                get("target"),
-                get("currentOnly") == Some("true"),
-            )
-            .map_err(|_| (400, "Unknown event or target"))?;
+            let mut result = inspect(s, Some(key), get("target"), current_only()?)
+                .map_err(|_| (400, "Unknown event or target"))?;
             for pair in result["pairs"].as_array_mut().unwrap() {
                 for row in pair["relations"].as_array_mut().unwrap() {
                     if row["replayable"] == true {
-                        row["exampleText"] = json!(numbers::encode(&row["example"], true));
+                        row["exampleText"] = example_text(&row["example"]).into();
                     }
                 }
             }
@@ -248,11 +257,7 @@ pub(super) fn request(
             let target = get("target").ok_or((400, "Specify a target"))?;
             s.check_target(target)
                 .map_err(|_| (400, "Unknown target"))?;
-            let current = match get("currentOnly") {
-                None | Some("false") => false,
-                Some("true") => true,
-                _ => return Err((400, "Invalid currentOnly flag")),
-            };
+            let current = current_only()?;
             let hit = match matching::input::parse(body) {
                 Ok(hit) => hit,
                 Err(e) => return Ok((400, json!({"error":e}))),
@@ -263,4 +268,22 @@ pub(super) fn request(
     };
     data["generation"] = json!(generation);
     Ok((200, data))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matching::input::{MAX_BYTES, parse};
+
+    #[test]
+    fn pretty_examples_stay_within_the_hit_budget() {
+        let short = json!({"method":"card"});
+        assert!(example_text(&short).contains('\n'));
+        let room = MAX_BYTES - numbers::literal(&json!({"key":""})).len();
+        let boundary = json!({"key":"x".repeat(room)});
+        assert!(numbers::encode(&boundary, true).len() > MAX_BYTES);
+        let text = example_text(&boundary);
+        assert_eq!(text.len(), MAX_BYTES);
+        assert_eq!(parse(text.as_bytes()).unwrap(), boundary);
+    }
 }

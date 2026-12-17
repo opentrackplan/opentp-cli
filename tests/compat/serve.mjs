@@ -1,7 +1,7 @@
 // Same-origin and reload checks against the actual candidate, with an empty PATH.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,6 +22,8 @@ async function request(url, options) {
 const bin = resolve(process.argv[2]);
 const sample = fixture();
 const root = sample.dir;
+const cache = join(root, "cache");
+cliEnv.OPENTP_CACHE_DIR = cache;
 const { address, stop } = await serve(bin, root);
 const login = "events/auth/login.yaml";
 const hidden = "SENSITIVE_TRANSIENT_VALUE";
@@ -141,6 +143,8 @@ try {
     "v1",
   );
   assert.deepEqual((await api("overlap?event=auth%3A%3Alogin")).pairs, []);
+  await api("overlap?event=auth%3A%3Alogin&currentOnly=invalid", 400);
+  await api(`match?target=web&generation=${g}&currentOnly=invalid`, 400, hit);
   const cli = spawnSync(bin, ["match", "-", "--json"], {
     cwd: root,
     env: cliEnv,
@@ -169,6 +173,8 @@ try {
   const [r, pair] = await Promise.all([match(after, 200), api("overlap?event=auth%3A%3Apartner")]);
   assert.equal(r.outcome, "ambiguous");
   assert.equal(pair.versionPairs, 2);
+  assert.equal((await api("overlap?event=auth%3A%3Apartner&currentOnly=true")).versionPairs, 1);
+  assert.equal((await api("overlap?event=auth%3A%3Apartner&currentOnly=false")).versionPairs, 2);
   const replay = await match(after, 200, pair.pairs[0].relations[0].exampleText);
   assert.equal(replay.validKeys, 0);
   assert.equal(replay.matches.length, 3);
@@ -220,6 +226,31 @@ try {
   await api("plan", 422);
   write(root, "dict/sessions.yaml", dict);
   assert.ok((await api("plan")).generation > edited.generation);
+  // Switch from a local plan to a pinned checkout with no Git on PATH.
+  // Losing or replacing that checkout must never leave the old view live.
+  const pin = "ab".repeat(20);
+  const ref = `https://example.invalid/plan.git#${pin}`;
+  const checkout = join(cache, "plans", hash(ref).slice(0, 16));
+  const objects = join(checkout, ".git", "objects");
+  mkdirSync(objects, { recursive: true });
+  for (const [file, value] of Object.entries(getCase("recognizedHits").files)) {
+    write(checkout, file, value);
+  }
+  write(checkout, ".git/HEAD", pin);
+  rmSync(join(root, "opentp.yaml"));
+  write(root, "opentp.cli.yaml", { opentp: "2026-11", plan: `git+${ref}` });
+  const pinned = await api("plan");
+  assert.equal(pinned.events.length, 2);
+  write(checkout, ".git/HEAD", "ref: refs/heads/main");
+  await api("status", 422);
+  await match(pinned.generation, 422);
+  write(checkout, ".git/HEAD", pin);
+  await match(pinned.generation, 409);
+  const fresh = await api("plan");
+  rmSync(objects, { recursive: true });
+  await api("plan", 422);
+  mkdirSync(objects);
+  assert.ok((await api("status")).generation > fresh.generation);
   console.log(
     "Verified standalone assets, loopback isolation, hit privacy, parity and atomic reloads",
   );

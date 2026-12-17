@@ -6,7 +6,7 @@ use crate::{
     checks::{Checks, Kind},
     cli::Options,
     config::plan::Plan,
-    diagnostics::{Log, report, stdout},
+    diagnostics::{Log, count, report, stdout},
     model::{array, entries, text},
     resolver::Shape,
     snapshot::Snapshot,
@@ -240,12 +240,12 @@ impl Report {
     }
     fn render(&self) -> String {
         let mut out = format!(
-            "{}  {}  {} recognized keys  {} valid keys  {} versions\n",
+            "{}  {}  {}  {}  {}\n",
             self.target,
             self.outcome.to_uppercase(),
-            self.recognized_keys,
-            self.valid_keys,
-            self.matches.len()
+            count(self.recognized_keys, "recognized key"),
+            count(self.valid_keys, "valid key"),
+            count(self.matches.len(), "version")
         );
         let mut last = None;
         for row in &self.matches {
@@ -269,7 +269,7 @@ impl Report {
                 out.push_str("  recognizes every hit");
             }
             if row.extra_count > 0 {
-                let _ = write!(out, "  {} extra fields", row.extra_count);
+                let _ = write!(out, "  {}", count(row.extra_count, "extra field"));
             }
             out.push('\n');
             for issue in &row.issues {

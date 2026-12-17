@@ -19,7 +19,7 @@ opentp overlap --event auth::login_click --target web --json
 - `--target` selects one concrete target. By default every covered target participates.
 - `--current-only` compares the resolved current versions on **both** sides. By default the command includes historical and deprecated versions. Versions of one key never form a pair with each other.
 
-`--json` returns `keyPairs`, `versionPairs`, the number of candidate `comparisons` and `pairs`. Each key pair appears once. Its `relations` list includes every intersecting target and version combination. The positions in `versions`, `current`, `deprecated` and `validation` follow `keys` order. A `null` version is unversioned. `historicalOnly` on the pair means no relation in scope joins two current versions.
+`--json` returns `keyPairs`, `versionPairs`, the number of candidate `comparisons` and `pairs`. Each key pair appears once. The relative paths in `files` follow the same order as `keys`. Its `relations` list includes every intersecting target and version combination. The positions in `versions`, `current`, `deprecated` and `validation` follow `keys` order. A `null` version is unversioned. `historicalOnly` on the pair means no relation in scope joins two current versions.
 
 ## Interpret an intersection
 
@@ -31,7 +31,7 @@ For example, consider two events with the same fixed `event_name`. One lists `me
 
 ## Replay the example
 
-The example uses a deterministic shared value for each necessary restriction. It omits a field whenever both sides permit absence. This proves recognition. Validation can still require free fields or additional checks. Review `validation`, `recognitionOnly` and `advice` before using it as a valid sample.
+The example uses a deterministic shared value for each necessary restriction. It omits a field whenever both sides permit absence. This proves recognition. Validation can still require free fields or additional checks. Review `validation`, `recognitionOnly` and `advice` before using it as a valid sample. The two `missingRequired` lists identify required fields omitted from the example in key order. Run `match` to see all issue codes and skipped checks.
 
 For a pair on `web` with a replayable example, pipe the first example into [match](/cli/match). The command may exit `1` because the example deliberately triggers ambiguity.
 

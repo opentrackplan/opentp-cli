@@ -91,6 +91,7 @@ it('preserves the original JSON bytes, shows every match and invalidates without
     validation: i ? 'valid' : 'invalid',
     issues: i ? [] : [{ segments: ['a.b', 1], code: 'enum' }],
     skippedChecks: [],
+    extraCount: i + 1,
   }))
   mock({
     matches: rows,
@@ -110,6 +111,9 @@ it('preserves the original JSON bytes, shows every match and invalidates without
   )
   const results = await screen.findByRole('region', { name: 'Match results' })
   expect(within(results).getAllByRole('article')).toHaveLength(2)
+  expect(results).toHaveTextContent('1 extra field')
+  expect(results).not.toHaveTextContent('1 extra fields')
+  expect(results).toHaveTextContent('2 extra fields')
   expect(within(results).getByText('a.b[1]').closest('a')).toHaveAttribute(
     'href',
     eventLink('auth::login', 'web', null, 'a.b'),
@@ -130,4 +134,29 @@ it('never shows the previous plan on an invalid load', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Invalid plan'))
   expect(screen.getByText('Try a hit')).toBeDisabled()
   expect(screen.queryByRole('navigation')).toBeNull()
+})
+
+it('keeps every event and dictionary reachable across search pages', async () => {
+  const events = Array.from({ length: 80 }, (_, i) => ({ ...plan.events[0], key: 'event-' + i }))
+  const dictionaries = Array.from({ length: 41 }, (_, i) => ({ ...plan.dictionaries[0], name: 'dict-' + i }))
+  const user = userEvent.setup()
+  mock({ keys: events.map((e) => e.key), dictionaries: dictionaries.map((d) => d.name) })
+  render(<SearchPanel plan={{ ...plan, events, dictionaries }} close={vi.fn()} />)
+  const input = screen.getByRole('combobox')
+  expect(screen.getByText('1-60 of 121')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Previous results' })).toBeDisabled()
+  await user.keyboard('{PageDown}')
+  expect(screen.getByText('event-60').closest('a')).toHaveAttribute('aria-selected', 'true')
+  await user.click(screen.getByRole('button', { name: 'Next results' }))
+  expect(input).toHaveFocus()
+  expect(screen.getByText('121-121 of 121')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Next results' })).toBeDisabled()
+  await user.keyboard('{ArrowUp}')
+  expect(screen.getByText('dict-39').closest('a')).toHaveAttribute('aria-selected', 'true')
+  await user.keyboard('{ArrowDown}{ArrowDown}')
+  expect(screen.getByText('event-0').closest('a')).toHaveAttribute('aria-selected', 'true')
+  await user.type(input, 'dict-40')
+  expect((await screen.findByText('dict-40')).closest('a')).toHaveAttribute('aria-posinset', '1')
+  await user.keyboard('{Enter}')
+  expect(location.hash).toEqual('#dictionary=dict-40')
 })

@@ -551,10 +551,18 @@ impl OverlapIndex {
         }
         out.dedup();
     }
-    fn visit(&self, visit: impl FnMut(usize, usize, &Match)) -> usize {
-        self.traverse(false, visit)
+    fn visit(&self, mut visit: impl FnMut(usize, usize, &Match)) -> usize {
+        let Ok(count) = self.traverse(false, |i, j, m| {
+            visit(i, j, m);
+            Ok::<_, std::convert::Infallible>(())
+        });
+        count
     }
-    fn traverse(&self, inspect: bool, mut visit: impl FnMut(usize, usize, &Match)) -> usize {
+    fn traverse<E>(
+        &self,
+        inspect: bool,
+        mut visit: impl FnMut(usize, usize, &Match) -> Result<(), E>,
+    ) -> Result<usize, E> {
         let mut ids = Vec::new();
         let mut m = Match {
             records: inspect.then(Vec::new),
@@ -570,11 +578,11 @@ impl OverlapIndex {
                 }
                 m.compare(first, second, &mut comparisons);
                 if m.kind.is_some() {
-                    visit(i, j, &m)
+                    visit(i, j, &m)?;
                 }
             }
         }
-        comparisons
+        Ok(comparisons)
     }
     pub fn all(&self, error: bool) -> Vec<Issue> {
         let mut attached: Vec<_> = (0..self.events.len())
@@ -651,7 +659,10 @@ pub struct Relation<'a> {
     pub owner: Option<&'a str>,
 }
 impl OverlapIndex {
-    pub fn relations<'a>(&'a self, mut emit: impl FnMut(Relation<'a>)) -> usize {
+    pub(crate) fn relations<'a>(
+        &'a self,
+        mut emit: impl FnMut(Relation<'a>) -> Result<(), String>,
+    ) -> Result<usize, String> {
         self.traverse(true, |i, j, m| {
             let (left, right) = (&self.events[i], &self.events[j]);
             let owner = (!left.skips(right)).then(|| {
@@ -680,8 +691,9 @@ impl OverlapIndex {
                     terms,
                     kind,
                     owner,
-                });
+                })?;
             }
+            Ok(())
         })
     }
 }

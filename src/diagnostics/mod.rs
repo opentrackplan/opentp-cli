@@ -66,6 +66,10 @@ fn write_output(f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> Result<(), 
         _ => Ok(()),
     }
 }
+pub(crate) fn count(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 pub fn stdout(text: &str) -> Result<(), String> {
     write_output(|w| w.write_all(text.as_bytes()))
 }

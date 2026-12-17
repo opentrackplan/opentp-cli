@@ -137,6 +137,7 @@ fn overlap_replays_every_version_and_respects_the_filter_from_both_sides() {
         );
         let pair = &out["pairs"][0];
         assert_eq!(pair["keys"], expected["keyPair"]);
+        assert_eq!(pair["files"], json!([EVENT, "events/auth/partner.yaml"]));
         assert_eq!(out["keyPairs"], 1);
         assert_eq!(out["versionPairs"], 2);
         for (i, row) in array(&pair["relations"]).iter().enumerate() {
@@ -145,6 +146,12 @@ fn overlap_replays_every_version_and_respects_the_filter_from_both_sides() {
             assert_eq!(row["broader"], expected["broader"]);
             assert_eq!(row["example"], expected["recognitionExample"]);
             assert_eq!(row["validation"], json!(["invalid", "invalid"]));
+            let missing = if i == 0 {
+                json!(["user_id"])
+            } else {
+                json!(["user_id", "session_id"])
+            };
+            assert_eq!(row["missingRequired"], json!([missing, ["user_id"]]));
             let hit = check_hit(p, row["example"].clone(), 1);
             assert_eq!(hit["outcome"], "ambiguous");
             assert_eq!(hit["validKeys"], 0);

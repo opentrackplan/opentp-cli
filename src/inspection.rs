@@ -5,10 +5,10 @@ use crate::{
         plan::Plan,
         settings::{Severity, severity},
     },
-    diagnostics::{Log, report, stdout},
+    diagnostics::{Log, count, report, stdout},
     matching,
     model::{array, numbers::literal, text},
-    resolver::{Shape, Target, layers::allowed},
+    resolver::{Shape, Target, layers::allowed, origin::Source},
     snapshot::Snapshot,
     validation::overlap::{ABSENT, Kind, PAIR_LIMIT, Relation, ignores, value_token},
 };
@@ -85,7 +85,13 @@ impl<'a> Relation<'a> {
         reasons.dedup();
         reasons
     }
-    pub(crate) fn evidence(&self, s: &Snapshot) -> Value {
+    pub(crate) fn evidence(&self, s: &Snapshot) -> Result<Value, String> {
+        let invalid = || {
+            format!(
+                "Cannot verify an overlap example for '{}' and '{}' on '{}'",
+                self.keys[0], self.keys[1], self.target
+            )
+        };
         let plan = &s.plan;
         let targets = self.targets(s);
         let shapes: [Shape; 2] = std::array::from_fn(|i| {
@@ -122,13 +128,13 @@ impl<'a> Relation<'a> {
                 redacted |= !absent;
             } else {
                 let values: [Value; 2] = std::array::from_fn(|i| domain(plan, terms[i], fields[i]));
-                let source = values.iter().find(|v| v.is_array()).unwrap();
+                let source = values.iter().find(|v| v.is_array()).ok_or_else(invalid)?;
                 let common: Vec<_> = array(source)
                     .iter()
                     .filter(|v| set.contains(&value_token(v)))
                     .collect();
                 if !absent {
-                    hit[&name] = (*common[0]).clone();
+                    hit[&name] = common.first().copied().cloned().ok_or_else(invalid)?;
                 }
                 field["shared"] = json!(common);
                 field["first"] = values[0].clone();
@@ -151,17 +157,40 @@ impl<'a> Relation<'a> {
             let tokens = matching::tokens(&hit);
             // Replay only the two named versions. Scanning the whole plan
             // for every witness would turn dense investigations into O(n^3).
-            let verdicts: [&str; 2] = std::array::from_fn(|i| {
-                let predicate = &self.terms[i].predicate;
-                debug_assert!(predicate.mismatch(&tokens).is_none());
-                matching::validate(plan, self.keys[i], &shapes[i], predicate, &hit).validation
+            if self
+                .terms
+                .iter()
+                .any(|term| term.predicate.mismatch(&tokens).is_some())
+            {
+                return Err(invalid());
+            }
+            let rows: [matching::Row; 2] = std::array::from_fn(|i| {
+                matching::validate(
+                    plan,
+                    self.keys[i],
+                    &shapes[i],
+                    &self.terms[i].predicate,
+                    &hit,
+                )
             });
+            let verdicts = rows.each_ref().map(|row| row.validation);
+            let missing = rows.each_ref().map(|row| {
+                row.issues
+                    .iter()
+                    .filter(|issue| issue["code"] == "required")
+                    .map(|issue| text(&issue["segments"][0]))
+                    .collect::<Vec<_>>()
+            });
+            out["missingRequired"] = json!(missing);
+            if rows.iter().any(|row| row.truncated) {
+                out["truncated"] = true.into();
+            }
             out["validation"] = json!(verdicts);
             out["recognitionOnly"] = json!(verdicts != ["valid", "valid"]);
-            out["replayable"] = json!(literal(&hit).len() <= matching::input::MAX_BYTES);
+            out["replayable"] = json!(matching::input::parse(literal(&hit).as_bytes()).is_ok());
             out["example"] = hit;
         }
-        out
+        Ok(out)
     }
 }
 
@@ -212,19 +241,23 @@ pub fn inspect(
             || target.is_some_and(|t| t != r.target)
             || (current_only && r.current(s) != [true, true])
         {
-            return;
+            return Ok(());
         }
         let pair = pairs.entry(r.keys).or_insert_with(|| {
-            json!({"keys":r.keys,"warningOwner":r.owner,
+            let files = r
+                .keys
+                .map(|key| Source::event(&s.plan, s.by_key(key).expect("known event"), &[]).file);
+            json!({"keys":r.keys,"files":files,"warningOwner":r.owner,
             "suppressedBy":r.visibility(s),"historicalOnly":true,"relations":[]})
         });
-        let evidence = r.evidence(s);
+        let evidence = r.evidence(s)?;
         if evidence["historicalOnly"] == false {
             pair["historicalOnly"] = false.into();
         }
         pair["relations"].as_array_mut().unwrap().push(evidence);
         version_pairs += 1;
-    });
+        Ok(())
+    })?;
     let pairs: Vec<_> = pairs
         .into_values()
         .map(|mut p| {
@@ -246,8 +279,12 @@ pub fn inspect(
 
 fn render(data: &Value) -> String {
     let mut out = format!(
-        "{} event pairs, {} version pairs\n",
-        data["keyPairs"], data["versionPairs"]
+        "{}, {}\n",
+        count(data["keyPairs"].as_u64().unwrap() as usize, "event pair"),
+        count(
+            data["versionPairs"].as_u64().unwrap() as usize,
+            "version pair"
+        )
     );
     for pair in array(&data["pairs"]) {
         let _ = writeln!(
@@ -255,6 +292,12 @@ fn render(data: &Value) -> String {
             "\n{}  +  {}",
             text(&pair["keys"][0]),
             text(&pair["keys"][1])
+        );
+        let _ = writeln!(
+            out,
+            "  {}  +  {}",
+            text(&pair["files"][0]),
+            text(&pair["files"][1])
         );
         if !array(&pair["suppressedBy"]).is_empty() {
             let _ = writeln!(out, "  Suppressed in validate by {}", pair["suppressedBy"]);
@@ -327,6 +370,19 @@ fn render(data: &Value) -> String {
                     text(&r["validation"][0]),
                     text(&r["validation"][1])
                 );
+            }
+            for (i, fields) in array(&r["missingRequired"]).iter().enumerate() {
+                if !array(fields).is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "    {} needs {}",
+                        text(&pair["keys"][i]),
+                        literal(fields)
+                    );
+                }
+            }
+            if r["truncated"] == true {
+                out.push_str("    Further issues omitted\n");
             }
             let _ = writeln!(out, "    {}", text(&r["advice"]));
         }

@@ -111,7 +111,9 @@ function Pairs({
       .filter((row) => row.versions[i] === version.id)
       .map((row) => ({
         row,
+        keys: pair.keys,
         other: pair.keys[1 - i],
+        file: pair.files[1 - i],
         otherId: row.versions[1 - i],
         suppressed: pair.suppressedBy,
       }))
@@ -130,7 +132,7 @@ function Pairs({
           No overlaps for this version on {target}.
         </p>
       ) : (
-        pairs.map(({ row, other, otherId, suppressed }, i) => (
+        pairs.map(({ row, keys, file, other, otherId, suppressed }, i) => (
           <details key={i} open={i === 0}>
             <summary>
               <ChevronRight size={14} className="caret" />
@@ -146,6 +148,7 @@ function Pairs({
                   ? 'Both events recognize the same hits.'
                   : 'Some hits match both events.'}
             </p>
+            <small>{file}</small>
             {row.historicalOnly && <small>Historical versions only</small>}
             {suppressed.length > 0 && <small>Hidden in validation · {suppressed.join(', ')}</small>}
             {row.constraints.map((term) => (
@@ -161,6 +164,15 @@ function Pairs({
               <>
                 <pre>{row.exampleText}</pre>
                 <small>{row.recognitionOnly ? 'Recognition only' : 'Both versions valid'}</small>
+                {row.missingRequired?.map(
+                  (names, j) =>
+                    names.length > 0 && (
+                      <small key={keys[j]}>
+                        {keys[j]} needs {names.join(', ')}
+                      </small>
+                    ),
+                )}
+                {row.truncated && <small>Further issues omitted</small>}
                 <button
                   className="secondary"
                   onClick={() => onTry({ target, raw: row.exampleText!, generation: plan.generation })}
@@ -345,7 +357,7 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
         <div className="section-title">
           <h2>Payload</h2>
           <span>
-            {v.fields.length} fields · {required} required
+            {v.fields.length} {v.fields.length === 1 ? 'field' : 'fields'} · {required} required
           </span>
         </div>
         <div className="switcher">

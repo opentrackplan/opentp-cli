@@ -106,7 +106,7 @@ fn details(before: &Value, after: &Value) -> Value {
 fn compare(base: &Snapshot, head: &Snapshot, commit: Option<String>) -> Result<Value, String> {
     let mut changes = Changes::default();
     let map = compare::plans(base, head, &mut changes)?;
-    let delta = relations::delta(base, head, &map);
+    let delta = relations::delta(base, head, &map)?;
     let (changes, events, shapes) = changes.finish();
     let count = |category: &str| changes.iter().filter(|v| v["category"] == category).count();
     let mut summary = json!({"changes":changes.len(),"breaking":count("breaking"),"review":count("review"),

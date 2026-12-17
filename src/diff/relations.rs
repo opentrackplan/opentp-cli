@@ -35,14 +35,19 @@ fn within(a: &Intersection, b: &Intersection) -> bool {
         .all(|(k, allowed)| a.get(k).is_some_and(|set| set.is_subset(allowed)))
 }
 
-pub(super) fn delta(base: &Snapshot, head: &Snapshot, map: &BTreeMap<String, String>) -> Delta {
+pub(super) fn delta(
+    base: &Snapshot,
+    head: &Snapshot,
+    map: &BTreeMap<String, String>,
+) -> Result<Delta, String> {
     let mut prior = BTreeMap::new();
     let mut existing = BTreeSet::new();
     let left = base.overlap().relations(|r| {
         let key = id(base, r, map);
         existing.insert(key.keys.clone());
         prior.insert(key, (r.current(base) == [true, true], r));
-    });
+        Ok(())
+    })?;
     let mut new = BTreeMap::new();
     let mut changed = BTreeMap::new();
     let mut new_keys = BTreeSet::new();
@@ -65,10 +70,10 @@ pub(super) fn delta(base: &Snapshot, head: &Snapshot, map: &BTreeMap<String, Str
                     };
                     changed.insert(
                         key,
-                        json!({"keys":r.keys,"reason":kind,"relation":r.evidence(head)}),
+                        json!({"keys":r.keys,"reason":kind,"relation":r.evidence(head)?}),
                     );
                 }
-                return;
+                return Ok(());
             }
         };
         if !existing.contains(&key.keys) {
@@ -76,13 +81,14 @@ pub(super) fn delta(base: &Snapshot, head: &Snapshot, map: &BTreeMap<String, Str
         }
         new.insert(
             key,
-            json!({"keys":r.keys,"reason":reason,"relation":r.evidence(head)}),
+            json!({"keys":r.keys,"reason":reason,"relation":r.evidence(head)?}),
         );
-    });
-    Delta {
+        Ok(())
+    })?;
+    Ok(Delta {
         new: new.into_values().collect(),
         changed: changed.into_values().collect(),
         new_keys: new_keys.len(),
         comparisons: left + right,
-    }
+    })
 }
