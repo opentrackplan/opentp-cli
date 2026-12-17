@@ -11,6 +11,44 @@ const range = ">=0.12 <0.13";
 const oldRange = ">=0.11 <0.12";
 const checksum = (data) => createHash("sha256").update(data).digest("hex");
 
+// Independently specified from the January fixture, including the deprecated
+// logout version and the platform constant inherited on mobile only.
+function presenceChanges() {
+  const all = ["web", "ios", "android"];
+  const mobile = ["ios", "android"];
+  const rows = [];
+  function add(event, prefix, targets, ...fields) {
+    for (const field of fields) {
+      rows.push({
+        file: `events/${event}.yaml`,
+        path: `payload.${prefix}schema.${field}`,
+        field,
+        targets,
+      });
+    }
+  }
+  add("auth/login", "", all, "event_label", "event_name");
+  add("auth/login", "", mobile, "platform");
+  add("auth/login", "", all, "schema_version");
+  for (const version of ["1.0.0", "2.0.0"]) {
+    const prefix = `all.${version}.`;
+    if (version === "2.0.0") add("auth/logout", prefix, all, "event_name");
+    add("auth/logout", prefix, mobile, "platform");
+    add("auth/logout", prefix, all, "schema_version");
+  }
+  add(
+    "checkout/purchase",
+    "mobile.",
+    mobile,
+    "event_name",
+    "platform",
+    "quantity",
+    "schema_version",
+  );
+  add("checkout/purchase", "web.", ["web"], "event_label", "event_name", "price", "schema_version");
+  return rows;
+}
+
 export function applyReleaseChanges(suite) {
   const settings = "tests/data/migrate-2026-01.expected/opentp.cli.yaml";
   const oldSettings = suite.inputs[settings];
@@ -27,6 +65,10 @@ export function applyReleaseChanges(suite) {
         expected.stdout = expected.stdout.replace("v0.11.0", `v${version}`);
         if (test.id === "help") {
           expected.stdout = expected.stdout
+            .replace(
+              "  --dry-run                        Write nothing; show what would change\n",
+              "$&  --accept-required-values         Accept making all reported optional constants required\n",
+            )
             .replace(
               /^ {2}--(?:allow-plugins|external-[a-z]+).*\n|^ {2}OPENTP_ALLOW_PLUGINS.*\n/gm,
               "",
@@ -61,14 +103,17 @@ export function applyReleaseChanges(suite) {
       }
       case "migration-check":
       case "migration-dry":
-      case "migration-write":
-        expected.stdout = expected.stdout.replace(oldRange, range);
+      case "migration-write": {
+        const { manual, summary, ...report } = JSON.parse(expected.stdout.replace(oldRange, range));
+        expected.stdout = `${JSON.stringify({ ...report, presenceChanges: presenceChanges(), manual, summary }, null, 2)}\n`;
         if (test.id === "migration-write") {
+          test.args.push("--accept-required-values");
           const file = settings.replace(".expected/", "/");
           assert.equal(expected.fileChanges[file], checksum(oldSettings));
           expected.fileChanges[file] = checksum(updated);
         }
         break;
+      }
       case "mcp-smoke":
         assert.deepEqual(test.args.splice(3), [
           "--external-transforms",

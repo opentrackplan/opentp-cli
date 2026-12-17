@@ -8,6 +8,7 @@ use crate::{
     },
     model::text,
     parser::{self, Document, Node},
+    transforms::template::Taxonomy,
 };
 use regex::Regex;
 use serde_json::Value;
@@ -92,12 +93,35 @@ fn yaml(path: &Path) -> bool {
 pub fn inside(dir: Option<&Path>, file: &Path) -> bool {
     dir.is_some_and(|d| file != d && file.starts_with(d))
 }
-pub fn scan(root: &Path, dirs: &[&Path]) -> Scan {
+pub fn scan(
+    root: &Path,
+    config: &File,
+    settings: &Path,
+    events: Option<&Path>,
+    dictionaries: Option<&Path>,
+) -> Scan {
     static OLD_HEADER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?m)^\u{FEFF}?opentp:[ \t]*["']?2026-01["']?[ \t]*(?:#.*)?\r?$"#).unwrap()
     });
     let mut result = Scan::default();
     let mut findings = Findings::default();
+    let template = text(&config.data()["spec"]["paths"]["events"]["template"]);
+    let matcher = Taxonomy::new(config.data(), &Value::Null).template;
+    if events.is_some() && matcher.as_ref().is_none_or(|m| m.variables.is_empty()) {
+        result.errors.push(config.error(
+            "spec.paths.events.template",
+            "Cannot identify event files. Use a valid template with at least one {field} placeholder.",
+        ));
+        return result;
+    }
+    let dirs = [events, dictionaries]
+        .into_iter()
+        .flatten()
+        .filter(|d| d.symlink_metadata().is_ok())
+        .collect::<Vec<_>>();
+    let settings = absolute(settings);
+    let settings_real = fs::canonicalize(&settings).ok();
+    let mut skipped = Vec::new();
     let mut links = vec![];
     let mut directories = vec![];
     let mut repeated = vec![];
@@ -137,7 +161,7 @@ pub fn scan(root: &Path, dirs: &[&Path]) -> Scan {
             };
             for entry in entries {
                 let path = entry.path();
-                if tool_files.contains(&path) {
+                if tool_files.contains(&path) || path == settings {
                     continue;
                 }
                 let name = entry.file_name();
@@ -190,7 +214,29 @@ pub fn scan(root: &Path, dirs: &[&Path]) -> Scan {
         }
     }
     let mut kept = Vec::new();
-    for mut list in candidates.into_values() {
+    for (real, mut list) in candidates {
+        // Classify before opening any candidate. A skipped symlink must protect
+        // its destination even when another name for it would be migrated.
+        let mut protected = Vec::new();
+        list.retain(|candidate| {
+            if let (Some(dir), Some(matcher)) = (events, &matcher)
+                && inside(events, &candidate.abs)
+                && !inside(dictionaries, &candidate.abs)
+                && matcher.extract(&rel(dir, &candidate.abs)).is_none()
+            {
+                protected.push(candidate.rel.clone());
+                return false;
+            }
+            true
+        });
+        if !protected.is_empty() {
+            protected.sort();
+            if !list.is_empty() || real == config.real || settings_real.as_ref() == Some(&real) {
+                result.errors.push(Finding::new(&protected[0], "", "A skipped event path shares its destination with a migration input. Separate the files before migrating."));
+            }
+            skipped.extend(protected);
+            continue;
+        }
         list.sort_by(|a, b| {
             b.in_plan
                 .cmp(&a.in_plan)
@@ -204,6 +250,11 @@ pub fn scan(root: &Path, dirs: &[&Path]) -> Scan {
         }
         kept.push(best)
     }
+    skipped.sort();
+    for file in skipped {
+        findings.warn(&file, "", format!("Path does not match spec.paths.events.template {template:?}: skipped before parsing and migration"));
+    }
+    result.errors.sort_by(|a, b| a.file.cmp(&b.file));
     kept.sort_by(|a, b| a.rel.encode_utf16().cmp(b.rel.encode_utf16()));
     for candidate in kept {
         let text = match fs::read_to_string(&candidate.abs) {

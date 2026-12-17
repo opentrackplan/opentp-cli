@@ -126,7 +126,13 @@ try {
   const plan = join(tmp, "migrate");
   cpSync(source, plan, { recursive: true });
   assert.match(run(2, ["validate", "--root", plan]).output, /Run "opentp migrate"/);
-  run(0, ["migrate", "--root", plan]);
+  const prior = snapshot(plan);
+  const blocked = JSON.parse(run(1, ["migrate", "--json", "--root", plan]).stdout);
+  assert.equal(blocked.summary.written, false);
+  assert.equal(blocked.presenceChanges.length, 17);
+  assert.match(blocked.errors[0].message, /--accept-required-values/);
+  assert.deepEqual(snapshot(plan), prior);
+  run(0, ["migrate", "--accept-required-values", "--root", plan]);
   const expected = snapshot(`${source}.expected`);
   assert.deepEqual(snapshot(plan), expected);
   report(plan, 3, 1);

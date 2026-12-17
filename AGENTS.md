@@ -107,6 +107,8 @@ commands on copies. Check status, both streams and the file tree after success a
 - `src/migrate/` upgrades `2026-01` plans one step to `2026-09`. It separates scanning,
   analysis, edits, verification and writes. Preserve aliases, comments and line endings,
   verify the proposed plan, stage new settings first and test recovery from partial writes.
+  Exclude unmatched event paths before parsing or inferring the catalog. Review every
+  optional constant across targets and versions before allowing a change in presence.
   Validate the migrated tree and check that another run changes nothing.
 - `src/generators/` contains `json`, `yaml`, `template` and `ts`. The `*.ts.txt` files
   are templates for standalone customer output. Test generated TypeScript with the compiler

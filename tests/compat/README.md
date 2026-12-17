@@ -61,6 +61,7 @@ Only `invalid` and `external-rule` allow diagnostics in a different order, with 
 ## Intentional differences to review before a release
 
 - Since 0.12.1, plan validation reports YAML paths outside the event template as `unmatchedEventPath`. These files are still skipped before parsing. The help text and the diagnostic for an unknown `--fail-on` id include the new rule.
+- Migration ignores unmatched paths before opening files. The January compatibility fixture has 17 presence changes. The accepted-write regression explicitly opts into the original transformation. The default refusal, unchanged files and acceptance boundary are covered in [migration tests](../migration.rs).
 - A non-finite YAML number fails when the file is read. The error points to the source line and column. Quoted values remain strings. The YAML emitter preserves whitespace-only multiline strings, long escapes and Unicode without splitting surrogate pairs.
 - Output is drained before exit, including when a parent process uses a pipe. A disconnected reader is treated as an early consumer exit. Other write errors still propagate.
 - Migration stages new settings before changing event files. On a recoverable failure it tries to restore earlier writes without overwriting concurrent edits. See [migration recovery](../../docs/migrate.md#how-files-are-written).

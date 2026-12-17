@@ -21,6 +21,25 @@ export function redirectChanges(source, id) {
     )
     .replace(" (opentp mcp does not load generate.plugins)", "");
 
+  // The reference fixture explicitly exercises the accepted conversion. The
+  // default refusal, unchanged files and detailed preview have native tests.
+  if (id.endsWith("/migrate/migrate.spec.ts")) {
+    source = source.replace(
+      "return migrate({ root, mode, cliConfig });",
+      "return migrate({ root, mode, cliConfig, acceptRequiredValues: true });",
+    );
+  }
+  if (id.endsWith("/migrate/command.spec.ts")) {
+    source = source
+      .replace(
+        'main(["migrate", "--root", root])',
+        'main(["migrate", "--root", root, "--accept-required-values"])',
+      )
+      .replace(
+        '["changed", "created", "warnings", "manual", "summary"]',
+        '["changed", "created", "warnings", "presenceChanges", "manual", "summary"]',
+      );
+  }
   if (id.endsWith("/cli.spec.ts")) {
     // The removed option itself now fails before generate.run path checks.
     source = source.replace(

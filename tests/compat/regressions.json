@@ -240,5 +240,47 @@
     "file": "tests/unmatched_paths.rs",
     "case": "literal_template_explains_why_the_exact_file_was_skipped",
     "asserts": "Explain a literal event template without placeholders in both text and JSON, preserving existing discovery behavior."
+  },
+  {
+    "id": "RS-1037",
+    "file": "tests/migration.rs",
+    "case": "skipped_yaml_never_enters_discovery_analysis_or_edits",
+    "asserts": "Skip unmatched valid, invalid and non-UTF8 YAML before reading fields, binding webhooks or proposing edits in any migration mode."
+  },
+  {
+    "id": "RS-1038",
+    "file": "tests/migration.rs",
+    "case": "preview_requires_consent_to_change_inherited_presence",
+    "asserts": "Refuse writes before explicit acceptance, preview cross-layer optional constants with and without valueRequired, then migrate and repeat safely."
+  },
+  {
+    "id": "RS-1039",
+    "file": "tests/migration.rs",
+    "case": "all_versions_and_targets_include_inherited_and_local_constants",
+    "asserts": "Report inherited, array, zero, false and deprecated constants per affected target and actual version, including references."
+  },
+  {
+    "id": "RS-1040",
+    "file": "tests/migration.rs",
+    "case": "late_january_file_is_reviewed_without_reprocessing_current_events",
+    "asserts": "A late January event in a September root is reviewed without migrating unmatched paths or reporting current events."
+  },
+  {
+    "id": "RS-1041",
+    "file": "tests/migration.rs",
+    "case": "nested_dictionaries_and_real_templates_keep_their_own_scope",
+    "asserts": "Keep dictionary roots and intentional external templates distinct from skipped event paths."
+  },
+  {
+    "id": "RS-1042",
+    "file": "tests/migration.rs",
+    "case": "acknowledgement_is_limited_to_presence_and_migration",
+    "asserts": "Limit the acceptance flag to migration and reject invalid templates and broken inputs even after approval."
+  },
+  {
+    "id": "RS-1043",
+    "file": "tests/migration.rs",
+    "case": "skipped_paths_are_protected_through_links",
+    "asserts": "Preserve excluded hard links and reject conflicting symlinks before the first migration write."
   }
 ]

@@ -21,6 +21,13 @@ Releases up to 0.7.4 are described only in their
 - The new `unmatchedEventPath` rule defaults to a warning. Use `--fail-on unmatchedEventPath`
   to fail validation in CI or set `checks.severity.unmatchedEventPath` in `opentp.cli.yaml`.
   Plans on OpenTrackPlan `2026-09` need no format changes.
+- `migrate` skips unmatched YAML under the events root before parsing, catalog inference
+  and edits. It lists each skipped path and protects files reached through multiple names.
+- `migrate` reports optional constants that would become mandatory in `2026-09`,
+  including values and optionality inherited across layers, targets and payload versions.
+  **Migration scripts need review.** When `presenceChanges` is nonempty, a write exits 1
+  without changing files. Review `opentp migrate --dry-run --json` and adjust the plan
+  or pass `--accept-required-values` to accept the listed transitions.
 
 ## [0.12.0] - 2026-12-17
 

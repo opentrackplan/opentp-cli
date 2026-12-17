@@ -1,7 +1,7 @@
 use super::Options;
 use crate::{
     diagnostics::{Log, report, stdout},
-    migrate::{self, Change, Finding, Mode, Outcome, Summary},
+    migrate::{self, Change, Finding, Mode, Outcome, PresenceChange, Summary},
 };
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -11,6 +11,11 @@ struct Document<'a> {
     changed: &'a [Change],
     created: &'a [Change],
     warnings: &'a [Finding],
+    #[serde(
+        rename = "presenceChanges",
+        skip_serializing_if = "<[PresenceChange]>::is_empty"
+    )]
+    presence_changes: &'a [PresenceChange],
     manual: &'a [Finding],
     summary: &'a Summary,
     #[serde(skip_serializing_if = "<[Finding]>::is_empty")]
@@ -46,7 +51,22 @@ fn grouped(list: &[Finding], log: Log, warn: bool, verbose: bool) {
     }
 }
 fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
+    if !out.presence_changes.is_empty() {
+        log.warn("Optional values in 2026-01 that become required in 2026-09:");
+        for change in &out.presence_changes {
+            eprintln!(
+                "    {}: {} ({})",
+                change.file,
+                change.path,
+                change.targets.join(", ")
+            );
+        }
+        if out.summary.mode != Mode::Write {
+            log.warn("Writing these changes requires --accept-required-values or a correction in the source plan.");
+        }
+    }
     if !out.errors.is_empty() {
+        grouped(&out.warnings, log, true, verbose);
         log.error(if out.write_error {
             "Migration could not be completed:"
         } else {
@@ -160,7 +180,12 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
     } else {
         Mode::Write
     };
-    let out = migrate::migrate(&o.root, o.cli_config.as_deref(), mode);
+    let out = migrate::migrate_reviewed(
+        &o.root,
+        o.cli_config.as_deref(),
+        mode,
+        o.accept_required_values,
+    );
     if let Some(message) = &out.usage_error {
         for line in message.lines() {
             log.error(line)
@@ -170,6 +195,7 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
             changed: &out.changed,
             created: &out.created,
             warnings: &out.warnings,
+            presence_changes: &out.presence_changes,
             manual: &out.manual,
             summary: &out.summary,
             errors: &out.errors,

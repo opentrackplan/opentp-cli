@@ -17,6 +17,13 @@ pub struct Finding {
     pub path: String,
     pub message: String,
 }
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct PresenceChange {
+    pub file: String,
+    pub path: String,
+    pub field: String,
+    pub targets: Vec<String>,
+}
 impl Finding {
     pub fn new(file: &str, path: &str, msg: impl Into<String>) -> Self {
         Self {
@@ -134,6 +141,8 @@ pub struct Outcome {
     pub changed: Vec<Change>,
     pub created: Vec<Change>,
     pub warnings: Vec<Finding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub presence_changes: Vec<PresenceChange>,
     pub manual: Vec<Finding>,
     pub summary: Summary,
     pub nothing_to_migrate: bool,

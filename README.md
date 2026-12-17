@@ -221,11 +221,15 @@ opentp 0.10 and later read only OpenTrackPlan `2026-09`. In a plan repository on
 
 ```bash
 opentp migrate --dry-run    # see what would change
-opentp migrate              # rewrite the files (text edits; comments and formatting stay)
+opentp migrate              # stops before writing if optional constants would become required
 opentp validate
 ```
 
-and bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.12.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
+Review the skipped paths and `presenceChanges` in `opentp migrate --dry-run --json`. Only use
+`opentp migrate --accept-required-values` if every listed value should be sent on every affected hit.
+Otherwise adjust the source definitions first. Unmatched event paths stay untouched and do not contribute fields.
+
+Bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.12.x in the same commit. A repository that has to stay on `2026-01` can keep `OPENTP_VERSION=0.9.1`. See [docs/migrate.md](docs/migrate.md).
 
 ## CLI Commands
 
@@ -261,7 +265,7 @@ Logs go to stderr; stdout carries only the report, the `--json` document, the ge
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Success (warnings do not change the exit code) |
-| `1` | Validation errors, a plan that cannot be loaded completely, or a failed generator; `migrate --check` found files to migrate |
+| `1` | Validation or generation failed, a plan cannot be loaded completely, migration needs review or `migrate --check` found pending edits |
 | `2` | Usage or configuration error: unknown command or option, invalid `OPENTP_LOG_LEVEL`, unknown generator, `opentp.yaml` missing or invalid (including a `2026-01` plan), `opentp.cli.yaml` not usable, `fix` without `keygen` |
 
 ### opentp.cli.yaml

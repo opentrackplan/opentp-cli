@@ -155,14 +155,15 @@ fn call(input: Value) -> Result<Value, String> {
             )));
         }
         "migrate" => {
-            return Ok(json!(opentp::migrate::migrate(
+            return Ok(json!(opentp::migrate::migrate_reviewed(
                 std::path::Path::new(text(&input["root"])),
                 input["cliConfig"].as_str().map(std::path::Path::new),
                 match text(&input["mode"]) {
                     "check" => opentp::migrate::Mode::Check,
                     "dry-run" => opentp::migrate::Mode::DryRun,
                     _ => opentp::migrate::Mode::Write,
-                }
+                },
+                input["acceptRequiredValues"] == true
             )));
         }
         "loadEvents" | "validateEvents" | "fixture" => return fixture(&input),

@@ -62,6 +62,7 @@ Options (import):
 Options (migrate):
   --check                          Write nothing; exit 1 when a file would change
   --dry-run                        Write nothing; show what would change
+  --accept-required-values         Accept making all reported optional constants required
   --json                           Print the result as one JSON document on stdout
 
 Logs go to stderr; stdout carries only the command output (the validation report, the --json

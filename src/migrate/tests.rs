@@ -38,6 +38,7 @@ fn edit_failure_does_not_write() {
         dir.path(),
         None,
         Mode::Write,
+        true,
         |file, _, _, _, _| {
             Err(Finding::internal(
                 &file.rel,
@@ -68,25 +69,32 @@ fn resume_between_groups() {
     for written in [1, 3, 6, 7] {
         let dir = fixture();
         let root = dir.path();
-        let out = migrate_with(root, None, Mode::Write, definitions::event, |changes| {
-            assert_eq!(changes.len(), 8);
-            assert_eq!(changes[6].rel, "opentp.cli.yaml");
-            assert_eq!(changes[7].rel, "opentp.yaml");
-            verify::write_with(changes, |i| {
-                if i == written {
-                    Err(std::io::Error::other("simulated interruption"))
-                } else {
-                    Ok(())
-                }
-            })
-        });
+        let out = migrate_with(
+            root,
+            None,
+            Mode::Write,
+            true,
+            definitions::event,
+            |changes| {
+                assert_eq!(changes.len(), 8);
+                assert_eq!(changes[6].rel, "opentp.cli.yaml");
+                assert_eq!(changes[7].rel, "opentp.yaml");
+                verify::write_with(changes, |i| {
+                    if i == written {
+                        Err(std::io::Error::other("simulated interruption"))
+                    } else {
+                        Ok(())
+                    }
+                })
+            },
+        );
         assert_eq!(out.exit_code, 1);
         assert!(
             fs::read_to_string(root.join("opentp.yaml"))
                 .unwrap()
                 .contains(PREV)
         );
-        let out = migrate(root, None, Mode::Write);
+        let out = migrate_reviewed(root, None, Mode::Write, true);
         assert_eq!(out.exit_code, 0, "{:?}", out.errors);
         assert_eq!(
             out.changed.len() + out.created.len(),
@@ -109,12 +117,19 @@ fn concurrent_edit_aborts_all_writes() {
     let dir = fixture();
     let root = dir.path();
     let mut expected = snapshot(root);
-    let result = migrate_with(root, None, Mode::Write, definitions::event, |changes| {
-        let changed = changes.last().unwrap();
-        fs::write(changed.path, b"concurrent edit").unwrap();
-        expected.insert(changed.rel.into(), b"concurrent edit".to_vec());
-        verify::write(changes)
-    });
+    let result = migrate_with(
+        root,
+        None,
+        Mode::Write,
+        true,
+        definitions::event,
+        |changes| {
+            let changed = changes.last().unwrap();
+            fs::write(changed.path, b"concurrent edit").unwrap();
+            expected.insert(changed.rel.into(), b"concurrent edit".to_vec());
+            verify::write(changes)
+        },
+    );
     assert_eq!(result.exit_code, 1);
     assert!(result.errors[0].message.contains("changed since"));
     assert_eq!(snapshot(root), expected);
@@ -129,22 +144,29 @@ fn rollback_preserves_edits_and_recovery_settings() {
         let root = dir.path();
         let expected = snapshot(Path::new("tests/data/migrate-2026-01.expected"));
         let mut before = snapshot(root);
-        let result = migrate_with(root, None, Mode::Write, definitions::event, |changes| {
-            let item = &changes[1];
-            verify::write_with(changes, |i| {
-                if changes[i].settings {
-                    fs::write(item.path, b"concurrent edit")?;
-                    before.insert(item.rel.into(), b"concurrent edit".to_vec());
-                    if competing_settings {
-                        fs::write(changes[i].path, b"new settings")?;
-                        before.insert(changes[i].rel.into(), b"new settings".to_vec());
-                    } else {
-                        return Err(std::io::Error::other("simulated write error"));
+        let result = migrate_with(
+            root,
+            None,
+            Mode::Write,
+            true,
+            definitions::event,
+            |changes| {
+                let item = &changes[1];
+                verify::write_with(changes, |i| {
+                    if changes[i].settings {
+                        fs::write(item.path, b"concurrent edit")?;
+                        before.insert(item.rel.into(), b"concurrent edit".to_vec());
+                        if competing_settings {
+                            fs::write(changes[i].path, b"new settings")?;
+                            before.insert(changes[i].rel.into(), b"new settings".to_vec());
+                        } else {
+                            return Err(std::io::Error::other("simulated write error"));
+                        }
                     }
-                }
-                Ok(())
-            })
-        });
+                    Ok(())
+                })
+            },
+        );
         assert!(result.write_error);
         assert_eq!(result.exit_code, 1);
         assert_eq!(snapshot(root), before);
@@ -177,7 +199,7 @@ fn read_only_files_fail_before_replacements() {
     let mut locked = original.clone();
     locked.set_readonly(true);
     fs::set_permissions(&path, locked).unwrap();
-    let result = migrate(root, None, Mode::Write);
+    let result = migrate_reviewed(root, None, Mode::Write, true);
     fs::set_permissions(path, original).unwrap();
     assert_eq!(result.exit_code, 1);
     assert!(result.errors[0].message.contains("read-only"));

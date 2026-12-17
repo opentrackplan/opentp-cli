@@ -28,7 +28,8 @@ opentp migrate [options]
 | Option | Description |
 |--------|-------------|
 | `--root <path>`, `-r <path>` | Plan root, the directory with `opentp.yaml` (default: `$OPENTP_ROOT`, otherwise the current directory) |
-| `--check` | Write nothing; exit `1` when a file would change (for CI) |
+| `--check` | Write nothing and exit `1` when a file would change (for CI) |
+| `--accept-required-values` | Accept every reported optional constant becoming mandatory. This only permits writes when all other preflight checks pass. |
 | `--dry-run` | Write nothing; print what would change (exit `0`) |
 | `--json` | Print the result as one JSON document on stdout |
 | `--cli-config <path>` | The `opentp.cli.yaml` to update (default: the one in the plan root, created there when needed) |
@@ -41,7 +42,7 @@ Any other option is a usage error (exit code `2`).
 ```bash
 git status                  # start from a clean working tree
 opentp migrate --dry-run    # see what would change
-opentp migrate              # rewrite the files
+opentp migrate              # stops for review if optional constants would become required
 opentp validate             # check the result; fix what it reports
 git diff                    # review
 ```
@@ -54,10 +55,38 @@ Running `opentp migrate` again changes nothing:
 ✓ Nothing to migrate: the plan is on 2026-09
 ```
 
+## Review required values
+
+Starting in 0.12.1, `opentp migrate` reports each optional constant whose presence would change.
+It resolves all targets and payload versions, including deprecated versions and `$ref` inheritance.
+In January a fixed value can be omitted unless a layer requires the field. September sends every
+fixed value. For example, a base `method: {type: string, required: false}` and an event
+`method: {value: email}` together change the obligation even though neither declaration alone
+contains both keywords.
+
+1. Run `opentp migrate --dry-run --json`. The optional `presenceChanges` array lists the event
+   `file`, effective `path` (including the version when applicable), `field` and affected `targets`.
+   The plain text report lists the same changes. Preview exits 0 and `--check` exits 1 for pending edits.
+2. A normal write with any such change exits 1 before the first edit. Review the report with
+   the producer. To keep an optional scalar constrained to one choice, consider an event
+   `enum: [email]` on an optional string field. Remove any conflicting pinning obligation deliberately.
+   The generated client will then accept an optional argument. Arrays and transitions between old
+   and new clients may need separate versions.
+3. If all listed constants should be mandatory, run `opentp migrate --accept-required-values`.
+   The flag keeps the report visible and cannot bypass other checks. Review the diff, validate
+   the plan and update the CLI pins. A completed migration needs no flag on repeat runs.
+
 ## Which files
 
 - `opentp.yaml` (or `opentp.yml`; both in the same directory is an error).
-- Every `*.yaml` / `*.yml` file under the plan root, and under the events and dictionaries roots (also when they are outside the plan root), whose `opentp` is `2026-01` and that has an `event` or a `dict` key: events, dictionaries, and also event skeletons or templates outside the events root (they are listed as migrated outside the roots). Directories whose names start with `.` and `node_modules` are skipped.
+- Inside the events root, only paths matching `spec.paths.events.template` are considered.
+  A skipped YAML path appears in `warnings`, stays untouched and contributes no fields, policies
+  or bindings. This also applies when the root already uses September. Invalid templates and
+  conflicting symbolic links stop migration before any write.
+- The scanner also checks the configured dictionary root and the rest of the plan directory
+  for January event or dictionary files. Configured roots can be external. Event skeletons
+  and templates outside the roots are still listed and migrated. Directories starting with
+  `.` and `node_modules` are skipped.
 - Other files with `opentp: 2026-01` (no `event` or `dict` key) are not changed; they are listed as warnings. A YAML file that cannot be loaded is a problem only when it is under the events or dictionaries root or starts with `opentp: 2026-01`; any other one is not a plan file: it is skipped with a warning.
 - `opentp.cli.yaml` is created or updated when settings move out of the plan (below). An existing one must have the right shape first (as for every other command): a shape problem stops migrate with exit code `2` before anything is written.
 
@@ -256,7 +285,9 @@ Next steps:
 
 ### `--json`
 
-stdout carries one JSON document and nothing else (also with `--verbose`):
+stdout carries one JSON document and nothing else (also with `--verbose`). When present, review
+`presenceChanges` even if `manual` is empty. A blocked write includes `errors` and
+`summary.written: false`. The following example shows an explicitly accepted migration.
 
 ```json
 {
@@ -316,6 +347,14 @@ stdout carries one JSON document and nothing else (also with `--verbose`):
       "message": "required: false next to value removed: the field is now always present (2026-09 has no optional constant; use versions for a transition period)"
     }
   ],
+  "presenceChanges": [
+    {
+      "file": "events/auth/login.yaml",
+      "path": "payload.schema.event_label",
+      "field": "event_label",
+      "targets": ["web", "ios", "android"]
+    }
+  ],
   "manual": [],
   "summary": {
     "from": "2026-01",
@@ -366,7 +405,7 @@ On a plan with nothing left to migrate, both exit `0` with `✓ Nothing to migra
 | Code | Meaning |
 |---|---|
 | `0` | Migrated, nothing to migrate, or a dry run |
-| `1` | `--check` found files to migrate, or the plan cannot be migrated (nothing was written; the reasons are listed, each with its file and path): a plan file cannot be parsed or loaded, the events or dictionaries root or a directory inside one cannot be read, the events root does not exist, `spec.events.payload` is missing, an existing `opentp.cli.yaml` has a different `keygen`, an alias that the migration would break or an anchor or alias on `spec.events.payload.schema` (see [Anchors and aliases](#anchors-and-aliases)), a key that cannot be edited as text (an explicit `? key`), a webhook configuration that a webhook binding does not accept (see [opentp.cli.yaml](#opentpcliyaml)), a migrated `opentp.yaml` or `opentp.cli.yaml` that cannot be loaded, or a mapping that migrate has to insert into (`spec`, `spec.events.payload`, `spec.targets`, `spec.targets.all`, `spec.targets.all.schema`, `checks` or `checks.bindings` in `opentp.cli.yaml`) written in flow style: `rewrite <path> in block style and run opentp migrate again`. An unexpected error is reported the same way (`Internal error (...)`, with the file) |
+| `1` | `--check` found files to migrate, optional constants need explicit acceptance, or the plan cannot be migrated (nothing was written; the reasons are listed, each with its file and path): a plan file cannot be parsed or loaded, the events or dictionaries root or a directory inside one cannot be read, the events root does not exist, `spec.events.payload` is missing, an existing `opentp.cli.yaml` has a different `keygen`, an alias that the migration would break or an anchor or alias on `spec.events.payload.schema` (see [Anchors and aliases](#anchors-and-aliases)), a key that cannot be edited as text (an explicit `? key`), a webhook configuration that a webhook binding does not accept (see [opentp.cli.yaml](#opentpcliyaml)), a migrated `opentp.yaml` or `opentp.cli.yaml` that cannot be loaded, or a mapping that migrate has to insert into (`spec`, `spec.events.payload`, `spec.targets`, `spec.targets.all`, `spec.targets.all.schema`, `checks` or `checks.bindings` in `opentp.cli.yaml`) written in flow style: `rewrite <path> in block style and run opentp migrate again`. An unexpected error is reported the same way (`Internal error (...)`, with the file) |
 | `2` | Usage or configuration error: `opentp.yaml` missing, `opentp.yaml` next to `opentp.yml`, a plan version other than `2026-01` or `2026-09`, `plan:` in `opentp.cli.yaml` (an application repository: run migrate in the plan repository), an existing `opentp.cli.yaml` with the wrong shape (one line per problem, as for the other commands) |
 
 ## How files are written
@@ -379,7 +418,7 @@ Each rename is atomic. The whole migration can still be interrupted. After a for
 
 ## What needs manual attention
 
-Before it writes anything, migrate validates the migrated plan (in a temporary copy) and lists, under "problems to fix by hand" (`manual` in `--json`), everything that `opentp validate` will still reject. Typical items:
+Before it writes anything, migrate validates the proposed plan in memory and lists, under "problems to fix by hand" (`manual` in `--json`), everything that `opentp validate` will still reject. Typical items:
 
 - An event that declares another `type` than the catalog (the catalog takes the type most events declare; the warning lists the other files): fix or remove the event's `type`.
 - An event that changes a base `value`, replaces it with `enum` or `dict`, or sets `required: false` on a field that has a base `value` (2026-01 allowed these).

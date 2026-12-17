@@ -3,6 +3,7 @@ mod analysis;
 mod config;
 mod definitions;
 mod edit;
+mod presence;
 mod report;
 mod scan;
 mod settings;
@@ -26,7 +27,7 @@ use crate::{
     PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC,
     config::{TOOL_FILES, files, settings as cli},
 };
-pub use report::{Change, Finding, Summary};
+pub use report::{Change, Finding, PresenceChange, Summary};
 use report::{Findings, MERGE_KEY};
 use scan::{File, inside, rel};
 use std::{
@@ -45,7 +46,23 @@ impl From<Finding> for Failure {
     }
 }
 pub fn migrate(root: &Path, cli_config: Option<&Path>, mode: Mode) -> Outcome {
-    migrate_with(root, cli_config, mode, definitions::event, verify::write)
+    migrate_reviewed(root, cli_config, mode, false)
+}
+
+pub fn migrate_reviewed(
+    root: &Path,
+    cli_config: Option<&Path>,
+    mode: Mode,
+    accept_required_values: bool,
+) -> Outcome {
+    migrate_with(
+        root,
+        cli_config,
+        mode,
+        accept_required_values,
+        definitions::event,
+        verify::write,
+    )
 }
 
 type EditFile = fn(
@@ -59,11 +76,19 @@ fn migrate_with(
     root: &Path,
     cli_config: Option<&Path>,
     mode: Mode,
+    accept_required_values: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Outcome {
     let root = files::absolute(root);
-    match run(&root, cli_config, mode, edit_file, write) {
+    match run(
+        &root,
+        cli_config,
+        mode,
+        accept_required_values,
+        edit_file,
+        write,
+    ) {
         Ok(result) => result,
         Err(Failure::Usage(msg)) => Outcome::usage(mode, msg),
         Err(Failure::Errors(errors)) => Outcome::failed(mode, errors),
@@ -189,6 +214,7 @@ fn run(
     root: &Path,
     explicit: Option<&Path>,
     mode: Mode,
+    accept_required_values: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Result<Outcome, Failure> {
@@ -219,16 +245,13 @@ fn run(
             format!("Events directory not found: {}", dir.display()),
         ));
     }
-    let dirs = [events_dir, dicts_dir]
-        .into_iter()
-        .flatten()
-        .filter(|d| d.symlink_metadata().is_ok())
-        .collect::<Vec<_>>();
-    let scan = scan::scan(root, &dirs);
-    errors.extend(scan.errors);
     let Some(config) = config.filter(|_| errors.is_empty()) else {
         return Err(Failure::Errors(errors));
     };
+    let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir);
+    if !scan.errors.is_empty() {
+        return Err(Failure::Errors(scan.errors));
+    }
     let mut findings = Findings {
         warnings: scan.warnings,
         ..Default::default()
@@ -245,6 +268,7 @@ fn run(
         return Ok(result);
     }
     let unbound = hooks.references(cli.as_ref());
+    result.presence_changes = presence::changes(&config, &events, events_dir);
     let mut inputs = pending.clone();
     if previous {
         inputs.push(&config)
@@ -339,7 +363,13 @@ fn run(
     result.summary.webhook_bindings = hooks.added.into_iter().map(|b| b.id).collect();
     if !changes.is_empty() {
         result.manual = findings.manual;
-        if mode == Mode::Write {
+        if mode == Mode::Write && !accept_required_values && !result.presence_changes.is_empty() {
+            result.errors.push(config.error(
+                "",
+                "Optional values would become required. Review the listed fields with --dry-run. Adjust the plan or rerun with --accept-required-values to accept all listed changes.",
+            ));
+            result.exit_code = 1;
+        } else if mode == Mode::Write {
             if let Err(error) = write(&changes) {
                 return Ok(Outcome {
                     write_error: true,
