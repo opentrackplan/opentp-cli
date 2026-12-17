@@ -285,92 +285,116 @@
   },
   {
     "id": "RS-1044",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "shared_schema_cases",
-    "asserts": "Validate the shared December structure verdicts with the bundled schemas."
+    "asserts": "Validate the shared November structure verdicts with the bundled schemas."
   },
   {
     "id": "RS-1045",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "shared_semantics_and_effective_outputs",
     "asserts": "Validate shared plans, error classes, generated projections and recognition separately from hit validity."
   },
   {
     "id": "RS-1046",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "explicit_upgrade_preserves_headers_source_and_exclusions",
     "asserts": "Keep quoted headers, comments, line endings, settings pins and skipped files stable across repeat upgrades."
   },
   {
     "id": "RS-1047",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "january_uses_one_review_and_matches_the_staged_route",
     "asserts": "Compare direct January upgrades with staged results and require review before a presence change."
   },
   {
     "id": "RS-1048",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "blockers_never_write_and_cannot_be_waived_by_presence_approval",
     "asserts": "Reject ambiguous source or destination plans in every mode without changing a file."
   },
   {
     "id": "RS-1049",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "audit_records_exception_scope_and_stale_examples",
     "asserts": "Report broad exceptions, obsolete header waivers and omitted examples. Enforce CLI version pins."
   },
   {
     "id": "RS-1050",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "decimal_precision_and_strict_headers_gate_every_writer",
     "asserts": "Prevent lossy numeric output and mixed versions before fixing or generating."
   },
   {
     "id": "RS-1051",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "import_fix_application_and_mcp_share_the_root_profile",
     "asserts": "Use the plan version for import, key repair, pinned applications and MCP."
   },
   {
     "id": "RS-1052",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "legacy_profile_is_unchanged_and_never_chosen_for_a_newer_root",
     "asserts": "Keep September semantics and prohibit fallback or downgrades."
   },
   {
     "id": "RS-1053",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "nested_roots_and_selected_settings_have_one_owner",
     "asserts": "Keep nested dictionaries and selected settings out of event discovery and import destinations."
   },
   {
     "id": "RS-1054",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "interrupted_and_ambiguous_migrations_stop_before_writing",
     "asserts": "Protect mixed headers, missing source roots and empty January taxonomy choices."
   },
   {
     "id": "RS-1055",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "linked_files_cannot_redirect_a_reviewed_migration",
     "asserts": "Keep linked files and external aliases out of a reviewed conversion."
   },
   {
     "id": "RS-1056",
     "file": "src/migrate/tests.rs",
-    "case": "migrate::tests::december_rolls_back_settings_and_events_after_late_failure",
+    "case": "migrate::tests::november_rolls_back_settings_and_events_after_late_failure",
     "asserts": "Restore existing or newly created settings after a late failure and preserve concurrent edits."
   },
   {
     "id": "RS-1057",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "proposed_keys_must_preserve_aliases_and_successors",
     "asserts": "Reject key repairs that would break successor links or claim an alias, including forced imports."
   },
   {
     "id": "RS-1058",
-    "file": "tests/spec_2026_12.rs",
+    "file": "tests/spec_2026_11.rs",
     "case": "january_item_replacement_cannot_silently_inherit_bounds",
     "asserts": "Stop the direct January upgrade if array item inheritance would silently change an allowed value."
+  },
+  {
+    "id": "RS-1059",
+    "file": "tests/spec_2026_11.rs",
+    "case": "version_help_and_errors_identify_both_readers",
+    "asserts": "Identify both supported formats and reject unshipped versions, mismatched children and unsupported targets."
+  },
+  {
+    "id": "RS-1060",
+    "file": "tests/spec_2026_11.rs",
+    "case": "existing_ranges_are_reviewed_without_rewriting_them",
+    "asserts": "Preserve existing CLI ranges and warn only when they admit readers that predate November support."
+  },
+  {
+    "id": "RS-1061",
+    "file": "tests/spec_2026_11.rs",
+    "case": "incompatible_plan_and_application_pins_fail_before_any_write",
+    "asserts": "Reject incompatible CLI pins in either repository before upgrades, validation or generation can write."
+  },
+  {
+    "id": "RS-1062",
+    "file": "tests/spec_2026_11.rs",
+    "case": "editor_urls_are_preserved_and_stale_hints_are_reported",
+    "asserts": "Keep existing editor directives and warn about outdated and moving plan schema URLs."
   }
 ]

@@ -168,8 +168,8 @@ impl Issue {
         self.rule = Some(id.into());
         self
     }
-    pub(crate) fn draft_rule(self, spec: crate::Spec, id: &str) -> Self {
-        if spec == crate::Spec::December {
+    pub(crate) fn november_rule(self, spec: crate::Spec, id: &str) -> Self {
+        if spec == crate::Spec::November {
             self.with_rule(id)
         } else {
             self

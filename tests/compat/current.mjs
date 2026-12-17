@@ -62,15 +62,23 @@ export function applyReleaseChanges(suite) {
     switch (test.id) {
       case "version":
       case "help":
-        expected.stdout = expected.stdout.replace("v0.11.0", `v${version}`);
+        expected.stdout = expected.stdout
+          .replace("v0.11.0", `v${version}`)
+          .replace("(spec 2026-09)", "(spec 2026-11)");
         if (test.id === "version") {
-          expected.stdout += "Development build with draft 2026-12 support\n";
+          expected.stdout =
+            expected.stdout.replace("/schemas/2026-09", "/schemas/2026-11") +
+            "Also reads: 2026-09\n";
         } else {
           expected.stdout = expected.stdout
-            .replace("(spec 2026-09)\n", "$&Development build with draft 2026-12 support\n")
+            .replace("(spec 2026-11)\n", "$&Also reads: 2026-09\n")
+            .replace(
+              "Upgrade a 2026-01 tracking plan to 2026-09 (rewrites only what changes;\n                         plan repositories only)",
+              "Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest\n                         format (plan repositories only)",
+            )
             .replace(
               "  --dry-run                        Write nothing; show what would change\n",
-              "$&  --to 2026-12                     Upgrade a 2026-01 or 2026-09 plan to the draft after preflight\n  --accept-required-values         Accept making all reported optional constants required\n",
+              "$&  --to 2026-11                     Upgrade a 2026-01 or 2026-09 plan after checking all proposed changes\n  --accept-required-values         Accept making all reported optional constants required\n",
             )
             .replace(
               /^ {2}--(?:allow-plugins|external-[a-z]+).*\n|^ {2}OPENTP_ALLOW_PLUGINS.*\n/gm,
@@ -85,7 +93,10 @@ export function applyReleaseChanges(suite) {
         }
         break;
       case "unsupported-plan-version":
-        expected.stderr = expected.stderr.replace("opentp 0.11.0 reads", `opentp ${version} reads`);
+        expected.stderr = expected.stderr.replace(
+          'opentp 0.11.0 reads 2026-09. Run "opentp migrate" to upgrade it',
+          `opentp ${version} reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11`,
+        );
         break;
       case "example-extensions":
       case "invalid":

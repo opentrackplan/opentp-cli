@@ -1,4 +1,4 @@
-//! Source-preserving migrations. December requires explicit selection on older plans.
+//! Source-preserving migrations. November requires explicit selection on older plans.
 mod analysis;
 mod config;
 mod definitions;
@@ -26,7 +26,7 @@ pub fn cli_range(version: &str) -> String {
 }
 mod verify;
 use crate::{
-    DRAFT_SPEC_VERSION as DEC, PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC,
+    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV,
     config::{TOOL_FILES, files, settings as cli},
 };
 pub use report::{Change, Finding, PresenceChange, Summary};
@@ -65,17 +65,17 @@ pub fn migrate_to(
     cli_config: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
-    to_december: bool,
+    to_november: bool,
 ) -> Outcome {
     execute(
         root,
         cli_config,
         mode,
         accept_required_values,
-        to_december,
+        to_november,
         definitions::event,
         |changes| {
-            if to_december {
+            if to_november {
                 verify::write_checked(changes, Some(&files::absolute(root)), |_| Ok(()))
             } else {
                 verify::write(changes)
@@ -116,7 +116,7 @@ fn execute(
     cli_config: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
-    to_december: bool,
+    to_november: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Outcome {
@@ -126,13 +126,13 @@ fn execute(
         cli_config,
         mode,
         accept_required_values,
-        to_december,
+        to_november,
         edit_file,
         write,
     ) {
         Ok(result) => result,
         Err(Failure::Usage(msg)) => Outcome::usage(mode, msg),
-        Err(Failure::Errors(errors)) if to_december => review::blocked(mode, "unknown", errors),
+        Err(Failure::Errors(errors)) if to_november => review::blocked(mode, "unknown", errors),
         Err(Failure::Errors(errors)) => Outcome::failed(mode, errors),
     }
 }
@@ -190,9 +190,9 @@ fn read_config(root: &Path, errors: &mut Vec<Finding>) -> Result<Option<File>, F
         "" => Err(Failure::Usage(format!(
             "{name}: missing required field: opentp"
         ))),
-        PREV | SPEC | DEC => Ok(Some(file)),
+        JAN | SEP | NOV => Ok(Some(file)),
         v => Err(Failure::Usage(format!(
-            "This plan uses OpenTrackPlan {v}; opentp migrate upgrades {PREV} plans to {SPEC}"
+            "This plan uses OpenTrackPlan {v}. Use opentp migrate for {JAN} to {SEP}, or --to {NOV} from {JAN} or {SEP}."
         ))),
     }
 }
@@ -222,7 +222,7 @@ fn select<'a>(
     for file in docs {
         let version = file.version();
         if file.kind == "other" {
-            if version == PREV {
+            if version == JAN {
                 let msg = if file.data().get("event").is_some() && file.data().get("dict").is_some()
                 {
                     "Has opentp: 2026-01 and both an event and a dict key: not migrated"
@@ -234,13 +234,13 @@ fn select<'a>(
             continue;
         }
         match version {
-            PREV => pending.push(file),
-            SPEC => hooks.reserve(file.data()),
+            JAN => pending.push(file),
+            SEP => hooks.reserve(file.data()),
             v => {
                 findings.warn(
                     &file.rel,
                     "opentp",
-                    format!("opentp: {v} is not {PREV}: not migrated"),
+                    format!("opentp: {v} is not {JAN}: not migrated"),
                 );
                 continue;
             }
@@ -257,7 +257,7 @@ fn run(
     explicit: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
-    to_december: bool,
+    to_november: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Result<Outcome, Failure> {
@@ -270,8 +270,8 @@ fn run(
     // The header determines whether to reject linked settings before reading
     // them. Give an application's plan: binding priority over a missing root.
     let config = read_config(root, &mut errors);
-    let december = to_december || matches!(&config, Ok(Some(f)) if f.version() == DEC);
-    let cli = if december && (scan::linked(root, &cli_path) || scan::multiple_links(&cli_path)) {
+    let november = to_november || matches!(&config, Ok(Some(f)) if f.version() == NOV);
+    let cli = if november && (scan::linked(root, &cli_path) || scan::multiple_links(&cli_path)) {
         errors.push(Finding::new(
             &cli_rel,
             "",
@@ -283,9 +283,9 @@ fn run(
     };
     let config = config?;
     let from = match config.as_ref().map(File::version) {
-        Some(PREV) => PREV,
-        Some(SPEC) => SPEC,
-        Some(DEC) => DEC,
+        Some(JAN) => JAN,
+        Some(SEP) => SEP,
+        Some(NOV) => NOV,
         _ => "unknown",
     };
     let directory = |name: &str| -> Option<PathBuf> {
@@ -307,13 +307,13 @@ fn run(
             format!("Events directory not found: {}", dir.display()),
         ));
     }
-    if december && !errors.is_empty() {
+    if november && !errors.is_empty() {
         return Ok(review::blocked(mode, from, errors));
     }
     let Some(config) = config.filter(|_| errors.is_empty()) else {
         return Err(Failure::Errors(errors));
     };
-    let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir, december);
+    let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir, november);
     let inputs = review::Inputs {
         root,
         config: &config,
@@ -321,10 +321,10 @@ fn run(
         cli_path: &cli_path,
         docs: &scan.docs,
     };
-    if december {
+    if november {
         inputs.inspect(&scan, &mut result);
         if !result.review.as_ref().unwrap().blockers.is_empty() {
-            result.warnings = scan.warnings;
+            result.warnings.extend(scan.warnings);
             return Ok(review::finalize(result));
         }
     } else if !scan.errors.is_empty() {
@@ -334,11 +334,11 @@ fn run(
         warnings: scan.warnings,
         ..Default::default()
     };
-    if december && config.version() != PREV {
+    if november && config.version() != JAN {
         return Ok(inputs.finish(result, vec![], findings, accept_required_values, write));
     }
     let mut hooks = webhooks::Webhooks::new(cli.as_ref());
-    let previous = config.version() == PREV;
+    let previous = config.version() == JAN;
     if !previous {
         hooks.reserve(config.data())
     }
@@ -360,7 +360,7 @@ fn run(
         hooks.collect(file)
     }
     hooks.warn(&mut findings);
-    if december {
+    if november {
         findings.blockers.extend_from_slice(&hooks.dropped);
     }
     let problems = hooks.problems();
@@ -408,7 +408,7 @@ fn run(
         }
     }
     let keygen = converted.as_ref().and_then(|c| c.keygen.as_ref());
-    if let Some((text, notes)) = settings::build(cli.as_ref(), keygen, &hooks.added)? {
+    if let Some((text, notes)) = settings::build(cli.as_ref(), keygen, &hooks.added, november)? {
         let change = Change::new(&cli_rel, "cli-config", false, notes);
         if cli.is_some() {
             result.changed.push(change)
@@ -431,7 +431,7 @@ fn run(
             .push(Change::new(&config.rel, "config", false, c.notes));
         changes.push(Proposed::edit(&config, c.text));
     }
-    if december {
+    if november {
         for id in unbound {
             findings.manual(
                 &cli_rel,

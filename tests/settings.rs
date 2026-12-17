@@ -1,4 +1,4 @@
-use opentp::{SPEC_VERSION, config::settings::*, diagnostics::Log, model::*, parser};
+use opentp::{SEPTEMBER_VERSION, config::settings::*, diagnostics::Log, model::*, parser};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -36,7 +36,7 @@ fn discovery_and_precedence() {
             ))
     );
     fs::remove_file(b).unwrap();
-    let settings = load(dir, None, Some(SPEC_VERSION), log).unwrap();
+    let settings = load(dir, None, Some(SEPTEMBER_VERSION), log).unwrap();
     assert_eq!(settings.path, Some(a));
     assert_eq!(settings.dir, dir);
     let v = &settings.value;

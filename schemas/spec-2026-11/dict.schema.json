@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://opentp.dev/schemas/2026-12/dict.schema.json",
+  "$id": "https://opentp.dev/schemas/2026-11/dict.schema.json",
   "title": "OpenTrackPlan Dictionary",
   "description": "Schema for OpenTrackPlan dictionary files (.yaml/.yml)",
   "type": "object",

@@ -7,7 +7,7 @@ sidebar:
 
 # opentp fix
 
-For a December draft, key repair first checks the plan and the proposed key namespace. A rename that breaks a successor link or claims an alias stops before writing. Resolve the ownership conflict explicitly. See [December draft](/cli/migrate#december-draft) for availability.
+For `2026-11` plans, key repair first checks the plan and the proposed key namespace. A rename that breaks a successor link or claims an alias stops before writing. Resolve the ownership conflict explicitly. See [November upgrade](/cli/migrate#november-upgrade).
 
 Rewrites every `event.key` that differs from the key generated from the event's taxonomy values by `keygen` in [`opentp.cli.yaml`](/cli/config#keygen), then validates the plan.
 
@@ -35,7 +35,7 @@ Given `keygen` in `opentp.cli.yaml`:
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -53,7 +53,7 @@ and an event with a wrong key:
 
 ```yaml
 # events/auth/login_click.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 event:
   key: wrong_key
@@ -79,7 +79,7 @@ and only the key changes in the event file:
 
 ```yaml
 # events/auth/login_click.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 event:
   key: auth::login_click

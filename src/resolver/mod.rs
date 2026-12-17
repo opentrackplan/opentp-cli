@@ -121,7 +121,7 @@ struct References<'a> {
 
 fn split<'a>(profile: crate::Spec, selector: &'a str, name: &'a str) -> Option<Id<'a>> {
     if let Some((s, k)) = name.split_once("::") {
-        if profile == crate::Spec::December {
+        if profile == crate::Spec::November {
             return (!s.is_empty() && !k.is_empty() && !k.contains("::")).then_some((s, k));
         }
         let (s, k) = (s.trim(), k.trim());
@@ -132,7 +132,7 @@ fn split<'a>(profile: crate::Spec, selector: &'a str, name: &'a str) -> Option<I
 
 impl<'a> References<'a> {
     fn prefix(&self, selector: &str) -> String {
-        if self.implicit && self.profile == crate::Spec::December {
+        if self.implicit && self.profile == crate::Spec::November {
             "payload".to_string()
         } else {
             format!("payload.{selector}")
@@ -150,7 +150,7 @@ impl<'a> References<'a> {
                 .scopes
                 .get(selector)
                 .ok_or_else(|| format!("Unknown target selector '{selector}'"))?;
-            if self.profile == crate::Spec::December && !scope.versioned {
+            if self.profile == crate::Spec::November && !scope.versioned {
                 return Err(format!(
                     "Payload '{selector}' is unversioned and cannot be referenced"
                 ));
@@ -184,7 +184,7 @@ impl<'a> References<'a> {
             let def = scope.versions[k];
             let own = Arc::new(fields(&def["schema"]));
             let prefix = self.prefix(s);
-            let at = if !scope.versioned && self.profile == crate::Spec::December {
+            let at = if !scope.versioned && self.profile == crate::Spec::November {
                 prefix
             } else {
                 format!("{prefix}.{k}")
@@ -210,7 +210,7 @@ impl<'a> References<'a> {
                 self.issues.push(Issue::new(path, "$ref must be a string"));
                 break Arc::new(Value::Null);
             };
-            if self.profile == crate::Spec::December && !scope.versioned && !r.contains("::") {
+            if self.profile == crate::Spec::November && !scope.versioned && !r.contains("::") {
                 self.issues.push(Issue::new(
                     path,
                     "An unversioned payload can only reference a named version in another payload",
@@ -237,7 +237,7 @@ impl<'a> References<'a> {
                 };
                 if !remote {
                     remote = true;
-                    if self.profile != crate::Spec::December {
+                    if self.profile != crate::Spec::November {
                         seen.clear();
                         stack.clear();
                     }
@@ -251,7 +251,7 @@ impl<'a> References<'a> {
                             &path,
                             format!("Reference '{r}' does not resolve to a version key"),
                         ));
-                        if self.profile != crate::Spec::December {
+                        if self.profile != crate::Spec::November {
                             self.issues
                                 .push(Issue::new(path, format!("Unknown $ref target '{r}'")));
                         }
@@ -260,7 +260,7 @@ impl<'a> References<'a> {
                 }
             };
             if id == next && !seen.is_empty() {
-                if self.profile == crate::Spec::December {
+                if self.profile == crate::Spec::November {
                     self.issues.push(Issue::new(
                         path,
                         format!("Cycle detected in $ref at '{s}::{k}'"),
@@ -268,7 +268,7 @@ impl<'a> References<'a> {
                 }
                 break Arc::new(Value::Null);
             }
-            if self.profile == crate::Spec::December {
+            if self.profile == crate::Spec::November {
                 self.origins.insert(id, next);
             }
             id = next;
@@ -278,7 +278,7 @@ impl<'a> References<'a> {
                 result = own
             } else {
                 let mut merged = ref_merge(&result, &own, &at, self.dicts, &mut self.issues);
-                if self.profile == crate::Spec::December {
+                if self.profile == crate::Spec::November {
                     for (name, def) in entries(&own) {
                         crate::validation::contract::prune_example(
                             &mut merged[name],
@@ -308,7 +308,7 @@ impl<'a> References<'a> {
                     aliases.insert(name.to_string(), k.to_string());
                 }
                 Err(e) => {
-                    let path = if self.profile == crate::Spec::December {
+                    let path = if self.profile == crate::Spec::November {
                         format!("{scope_path}.{name}")
                     } else {
                         format!("{scope_path}.aliases.{name}")
@@ -326,7 +326,7 @@ impl<'a> References<'a> {
             }
         };
         let versioned =
-            scope.versioned && (self.profile == crate::Spec::December || current != UNVERSIONED);
+            scope.versioned && (self.profile == crate::Spec::November || current != UNVERSIONED);
         let mut versions = IndexMap::new();
         let mut cache = HashMap::new();
         let prefix = if implicit {
@@ -344,7 +344,7 @@ impl<'a> References<'a> {
                 schema.clone()
             };
             let written_path =
-                if k == UNVERSIONED && !(versioned && self.profile == crate::Spec::December) {
+                if k == UNVERSIONED && !(versioned && self.profile == crate::Spec::November) {
                     format!("{prefix}.schema")
                 } else {
                     format!("{prefix}.{k}.schema")
@@ -421,11 +421,11 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
             continue;
         };
         if targets.is_empty() {
-            refs.issues.push(Issue::new(at,format!("Target selector '{s}' does not cover any target listed in spec.events.payload.targets.all")).draft_rule(refs.profile,"emptySelection"))
+            refs.issues.push(Issue::new(at,format!("Target selector '{s}' does not cover any target listed in spec.events.payload.targets.all")).november_rule(refs.profile,"emptySelection"))
         }
         for t in targets {
             if let Some(first) = mapping.get(t) {
-                conflicts.push(Issue::new(format!("payload.{t}"),format!("Target '{t}' is covered by both '{first}' and '{s}'. Each target must be covered at most once.")).draft_rule(refs.profile,"coverage"))
+                conflicts.push(Issue::new(format!("payload.{t}"),format!("Target '{t}' is covered by both '{first}' and '{s}'. Each target must be covered at most once.")).november_rule(refs.profile,"coverage"))
             } else {
                 mapping.insert(t, s);
             }
@@ -448,7 +448,7 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
         }
     }
     let mut seen = HashSet::new();
-    if refs.profile == crate::Spec::December {
+    if refs.profile == crate::Spec::November {
         for issue in &mut refs.issues[routing_issues..] {
             issue.rule = Some("reference".into());
         }

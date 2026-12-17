@@ -1,5 +1,5 @@
 use crate::{
-    PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC, VERSION,
+    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV, VERSION,
     diagnostics::Log,
     model::text,
     parser::{self, Document},
@@ -21,12 +21,14 @@ pub const TOOL_FILES: [&str; 4] = [
     "opentp.cli.yml",
 ];
 pub fn file_version(version: &str, pinned: bool, expected: &str) -> String {
-    let hint = if version != PREV {
+    let hint = if version != JAN {
         ""
-    } else if pinned && expected == SPEC {
+    } else if pinned && expected == SEP {
         " Pin a plan ref whose files are all on 2026-09."
     } else if pinned {
         " Pin a plan ref whose files are all on the same version."
+    } else if expected == NOV {
+        " Restore a consistent plan snapshot before running \"opentp migrate --to 2026-11\"."
     } else {
         " Run \"opentp migrate\" to upgrade it."
     };
@@ -78,26 +80,26 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
     }
     match text(&config["opentp"]) {
         "" => return Err("Missing required field: opentp".into()),
-        PREV => {
+        JAN => {
             return Err(if let Some(p) = pinned {
                 format!(
-                    "The pinned plan {p} uses OpenTrackPlan {PREV}; opentp {VERSION} reads {SPEC}. Pin a plan ref that is on {SPEC} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                    "The pinned plan {p} uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP} and {NOV}. Pin a plan ref that is on {SEP} or {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
                 )
             } else {
                 format!(
-                    "This plan uses OpenTrackPlan {PREV}; opentp {VERSION} reads {SPEC}. Run \"opentp migrate\" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                    "This plan uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP} and {NOV}. Run \"opentp migrate\" for {SEP} or \"opentp migrate --to {NOV}\" for {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
                 )
             });
         }
-        SPEC | crate::DRAFT_SPEC_VERSION => (),
+        SEP | NOV => (),
         v if !valid_version(v) => {
             return Err(format!(
-                "Invalid spec version '{v}'. Expected format YYYY-MM (e.g., {SPEC})"
+                "Invalid spec version '{v}'. Expected format YYYY-MM (e.g., {NOV})"
             ));
         }
         v => {
             return Err(format!(
-                "Unsupported OpenTrackPlan schema version '{v}'. This CLI supports '{SPEC}'."
+                "Unsupported OpenTrackPlan schema version '{v}'. This CLI supports '{SEP}' and '{NOV}'."
             ));
         }
     }

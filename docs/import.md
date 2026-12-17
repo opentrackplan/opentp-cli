@@ -7,7 +7,7 @@ sidebar:
 
 # opentp import
 
-Each batch document needs the same explicit `opentp` header as its destination. On a December draft, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a dictionary or the selected settings file. See [December draft](/cli/migrate#december-draft) for availability.
+Each batch document needs the same explicit `opentp` header as its destination. On a `2026-11` plan, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a dictionary or the selected settings file. See [November upgrade](/cli/migrate#november-upgrade).
 
 Reads one YAML file with several events, validates them against the plan, and writes each event to its own file at the path of the events template. Use it when events arrive as one file: written by an analyst or an AI agent for one task, attached to a ticket, or pasted from a review.
 
@@ -24,7 +24,7 @@ Each event is a complete YAML document. Separate events with `---` lines. A `...
 Start with the plan and key generation settings from [Getting Started](/cli/getting-started). Save this batch as `task.yaml` in the plan root.
 
 ```yaml
-opentp: 2026-09
+opentp: 2026-11
 event:
   key: catalog::apply_filters
   taxonomy:
@@ -33,7 +33,7 @@ event:
     schema:
       event_name: { value: apply_filters }
 ---
-opentp: 2026-09
+opentp: 2026-11
 event:
   key: crm::open
   taxonomy:

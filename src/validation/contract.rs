@@ -1,4 +1,4 @@
-//! Portable checks for 2026-12. This pass only consults the resolved plan.
+//! Portable checks for 2026-11. This pass only consults the resolved plan.
 //! Local bindings, severity settings and event exceptions cannot alter the result.
 use super::{Validator, constraints::portable, fields};
 use crate::{
@@ -217,7 +217,7 @@ fn analyze(field: &Value, parent: &Value, plan: &Plan) -> Vec<Failure> {
 
 impl Validator<'_> {
     pub(super) fn contract(&self, field: &Value, at: &str, origins: &[&str], out: &mut Vec<Issue>) {
-        if self.plan.profile() != crate::Spec::December {
+        if self.plan.profile() != crate::Spec::November {
             return;
         }
         for (rule, parent, suffix) in [
@@ -250,7 +250,7 @@ impl Validator<'_> {
     }
 
     pub(super) fn declarations(&self, out: &mut Vec<Issue>) {
-        if self.plan.profile() != crate::Spec::December {
+        if self.plan.profile() != crate::Spec::November {
             return;
         }
         let ev = &self.plan.spec()["events"];

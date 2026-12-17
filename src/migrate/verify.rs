@@ -1,6 +1,6 @@
 //! Preflight every proposed YAML file and validate the resulting in-memory plan.
 //! Reads use the proposed contents even when a file has another symlink name.
-//! No key rewriting, webhooks or overlap comparisons run. December also
+//! No key rewriting, webhooks or overlap comparisons run. November also
 //! validates the local key generator and tracker settings.
 use super::{
     edit,
@@ -176,7 +176,7 @@ pub(super) fn write_checked(
             }
         });
         if let Err(e) = result {
-            // September can resume under its old header. December rejects
+            // September can resume under its old header. November rejects
             // mixed headers, so also restore settings if the last write fails.
             let prior = &changes[..i];
             let message = if root.is_none() && prior.iter().any(|c| c.settings) {

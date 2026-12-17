@@ -46,7 +46,7 @@ pub fn scan(dir: &Path, plan_root: &Path) -> Result<Vec<(String, PathBuf)>, Stri
     scan_except(dir, plan_root, &Exclusions::default())
 }
 
-/// In the December profile a subtree belongs to its closest declared root.
+/// In the November profile a subtree belongs to its closest declared root.
 /// The selected CLI file can live inside either tree.
 #[derive(Default)]
 pub(super) struct Exclusions {

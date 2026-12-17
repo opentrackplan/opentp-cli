@@ -369,7 +369,7 @@ impl Base {
     pub fn new(config: &Value, target: &str, dicts: &Dictionaries) -> Self {
         let spec = &config["spec"];
         let mut base = Self {
-            portable: (crate::Spec::of(config) == crate::Spec::December)
+            portable: (crate::Spec::of(config) == crate::Spec::November)
                 .then(|| spec["checks"].clone()),
             ..Self::default()
         };

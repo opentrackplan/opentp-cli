@@ -72,8 +72,8 @@ fn reserved(plan: &Plan, path: &Path, fold: bool) -> bool {
 pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination, String> {
     contained(&plan.root, file)?;
     let dest = files::absolute(&plan.root.join(file));
-    let draft = plan.profile() == crate::Spec::December;
-    if draft && reserved(plan, &dest, fold) {
+    let november = plan.profile() == crate::Spec::November;
+    if november && reserved(plan, &dest, fold) {
         return Err(format!(
             "{file} is reserved for dictionaries or project configuration"
         ));
@@ -103,7 +103,7 @@ pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination,
         && (config::TOOL_FILES
             .iter()
             .any(|name| identity(&plan.root.join(name)).is_ok_and(|id| id == prefix))
-            || (draft
+            || (november
                 && plan
                     .settings_path
                     .as_deref()
@@ -114,7 +114,7 @@ pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination,
     let rest = dest.strip_prefix(existing).unwrap();
     let actual = fs::canonicalize(existing).map_err(|e| e.to_string())?;
     let actual = if exists { actual } else { actual.join(rest) };
-    if draft {
+    if november {
         let root = fs::canonicalize(&plan.root).map_err(|e| e.to_string())?;
         if let Ok(rel) = actual.strip_prefix(root)
             && reserved(plan, &plan.root.join(rel), fold)

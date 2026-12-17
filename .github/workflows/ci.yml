@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      - name: Test release checks
+        run: node --test scripts/release-guards.test.mjs
       - name: Verify the original 996 tests
         if: matrix.node != 24
         run: node tests/compat/verify.mjs --reference-only
@@ -77,7 +79,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
-      DRAFT_SPEC_COMMIT: 51b8865501a1115e3f19574b4dc260e8eb22f4a2
+      SPEC_COMMIT: 07a07ce8f05ffd08101141076f1b46b1d5f7480f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,17 +126,22 @@ jobs:
           name=opentp
           if [[ "$RUNNER_OS" == Windows ]]; then name=opentp.exe; fi
           cp "target/$TARGET/release/$name" "$ASSET"
-          node scripts/check-release.mjs - "./$ASSET"
-      - name: Check out the reviewed December spec and historical tags
+      - name: Check out the reviewed November spec and historical tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentrackplan/opentp-spec
-          ref: ${{ env.DRAFT_SPEC_COMMIT }}
+          ref: ${{ env.SPEC_COMMIT }}
           fetch-depth: 0
           path: opentp-spec
           persist-credentials: false
+      - name: Check release metadata and the reviewed spec commit
+        run: |
+          set -euo pipefail
+          tag=-
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; fi
+          node scripts/check-release.mjs "$tag" "./$ASSET" opentp-spec "$SPEC_COMMIT"
       - name: Smoke test the binary, both schema bundles and both migration routes
-        run: node scripts/smoke-release.mjs "./$ASSET" opentp-spec/examples "$DRAFT_SPEC_COMMIT"
+        run: node scripts/smoke-release.mjs "./$ASSET" opentp-spec/examples "$SPEC_COMMIT"
       - name: Test on the matching OS
         run: |
           set -euo pipefail

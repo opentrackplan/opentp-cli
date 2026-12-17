@@ -1,12 +1,13 @@
-//! Explicit December upgrades keep source, intermediate and destination separate.
+//! Explicit November upgrades keep source, intermediate and destination separate.
 //! Only the final text reaches the writer. Unknown inputs are never re-labelled.
 use super::{
     Change, File, Finding, Findings, Mode, Outcome, Proposed, edit, rel,
     scan::{self, Scan},
+    settings::{NOVEMBER_RANGE, pin_warning},
     verify,
 };
 use crate::{
-    DRAFT_SPEC_VERSION as DEC, PREVIOUS_SPEC_VERSION as JAN, SPEC_VERSION as SEP,
+    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV,
     config::plan::Plan,
     model::{Event, entries},
     parser::{
@@ -41,7 +42,7 @@ pub struct Review {
 pub(super) fn blocked(mode: Mode, from: &'static str, errors: Vec<Finding>) -> Outcome {
     let mut out = Outcome::failed(mode, errors);
     out.summary.from = from;
-    out.summary.to = DEC;
+    out.summary.to = NOV;
     out.summary.ready = Some(false);
     let mut review = Review::for_version(from);
     review.blockers.clone_from(&out.errors);
@@ -84,11 +85,14 @@ impl<'a> Inputs<'a> {
         let version = match self.config.version() {
             JAN => JAN,
             SEP => SEP,
-            _ => DEC,
+            _ => NOV,
         };
         out.summary.from = version;
-        out.summary.to = DEC;
+        out.summary.to = NOV;
         out.summary.ready = Some(false);
+        if let Some(warning) = self.cli.and_then(pin_warning) {
+            out.warnings.push(warning);
+        }
         let mut review = Review::for_version(version);
         for (path, reason) in &scan.excluded {
             review.inventory.push(Input {
@@ -153,7 +157,7 @@ impl<'a> Inputs<'a> {
                     .blockers
                     .push(file.error("", "Expected an event or dictionary document."));
             }
-            if version != DEC
+            if version != NOV
                 && file
                     .doc
                     .root
@@ -187,11 +191,11 @@ impl<'a> Inputs<'a> {
                 if line.contains("$schema=")
                     && line.contains("opentp.dev/schemas/")
                     && !line.contains("/schemas/cli/")
-                    && !line.contains("/schemas/2026-12/")
+                    && !line.contains("/schemas/2026-11/")
                 {
                     out.warnings.push(file.error(
                         "",
-                        "Schema modeline retained. Pin the editor to the December schema after publication.",
+                        "Schema modeline retained. Review the URL and pin the editor to /schemas/2026-11/.",
                     ));
                 }
             }
@@ -231,7 +235,7 @@ impl<'a> Inputs<'a> {
             already.insert(change.path);
         }
         for item in out.changed.iter_mut().chain(&mut out.created) {
-            item.changes.push(format!("opentp: {SEP} -> {DEC}"));
+            item.changes.push(format!("opentp: {SEP} -> {NOV}"));
         }
         for file in self.files() {
             if already.contains(file.abs.as_path()) {
@@ -250,7 +254,7 @@ impl<'a> Inputs<'a> {
                 file: file.rel.clone(),
                 kind,
                 outside_roots: false,
-                changes: vec![format!("opentp: {SEP} -> {DEC}")],
+                changes: vec![format!("opentp: {SEP} -> {NOV}")],
             });
             changes.push(Proposed {
                 settings,
@@ -288,7 +292,7 @@ impl<'a> Inputs<'a> {
         accept: bool,
         write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
     ) -> Outcome {
-        let complete = self.config.version() == DEC;
+        let complete = self.config.version() == NOV;
         let source = if complete {
             None
         } else {
@@ -380,20 +384,24 @@ pub(super) fn finalize(mut out: Outcome) -> Outcome {
         out.exit_code = 1;
         out.nothing_to_migrate = false;
     }
-    out.summary.next_steps =
-        if let Some(message) = out.review.as_ref().and_then(|r| r.recovery.as_ref()) {
-            vec![message.clone()]
-        } else if out.exit_code == 1 && out.summary.ready == Some(false) {
-            vec!["Resolve blockers on a disposable copy, then repeat the preview.".into()]
-        } else if out.nothing_to_migrate {
-            vec![]
-        } else {
-            vec![
-                "Validate the resulting plan with the draft reader. Keep the published CLI and \
-             application pins on September until the paired release."
-                    .into(),
-            ]
-        };
+    out.summary.next_steps = if let Some(message) =
+        out.review.as_ref().and_then(|r| r.recovery.as_ref())
+    {
+        vec![message.clone()]
+    } else if out.exit_code == 1 && out.summary.ready == Some(false) {
+        vec!["Resolve blockers on a disposable copy, then repeat the preview.".into()]
+    } else if out.nothing_to_migrate {
+        vec![]
+    } else {
+        vec![
+            format!(
+                "Run \"opentp validate\" and \"opentp migrate --to {NOV} --check\" on the upgraded plan."
+            ),
+            format!(
+                "Use compatible CLI pins in the plan and its applications (for example \"{NOVEMBER_RANGE}\"). Review OPENTP_VERSION, CI images and editor schema URLs in the same change."
+            ),
+        ]
+    };
     out
 }
 
@@ -420,11 +428,11 @@ fn header(file: &str, source: &str) -> Result<String, Finding> {
     }
     let text = apply(
         source,
-        &[Edit::new(node.range.clone(), edit::quoted_like(node, DEC))],
+        &[Edit::new(node.range.clone(), edit::quoted_like(node, NOV))],
     )
     .map_err(|e| fail(&e))?;
     let mut expected = doc.value;
-    expected["opentp"] = DEC.into();
+    expected["opentp"] = NOV.into();
     if parser::parse(&text).map_err(|e| fail(&e))?.value != expected {
         return Err(fail(
             "Updating the header would change another value. Use an independent scalar header.",
@@ -454,7 +462,7 @@ impl Review {
             review.steps.push(json!({"from":JAN,"to":SEP}));
         }
         if matches!(version, JAN | SEP) {
-            review.steps.push(json!({"from":SEP,"to":DEC}));
+            review.steps.push(json!({"from":SEP,"to":NOV}));
         }
         review
     }

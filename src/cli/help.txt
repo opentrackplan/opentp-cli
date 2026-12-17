@@ -1,6 +1,6 @@
 
 OpenTrackPlan CLI v{version} (spec {spec})
-Development build with draft 2026-12 support
+Also reads: 2026-09
 
 Usage: opentp [validate | fix | generate [<name>] | mcp | migrate | import <file> | help | version] [options]
 
@@ -11,8 +11,8 @@ Commands:
   generate <name>        Check file structure and export the plan with a generator
   generate               Run the generate.run entries of opentp.cli.yaml
   mcp                    Serve the tracking plan to AI agents over MCP (stdio, read-only tools)
-  migrate                Upgrade a 2026-01 tracking plan to 2026-09 (rewrites only what changes;
-                         plan repositories only)
+  migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest
+                         format (plan repositories only)
   import <file>          Validate a YAML batch (documents separated by ---) before writing any
                          event files. Each document needs a distinct path, even with --force.
                          Plan repositories only.
@@ -63,7 +63,7 @@ Options (import):
 Options (migrate):
   --check                          Write nothing; exit 1 when a file would change
   --dry-run                        Write nothing; show what would change
-  --to 2026-12                     Upgrade a 2026-01 or 2026-09 plan to the draft after preflight
+  --to 2026-11                     Upgrade a 2026-01 or 2026-09 plan after checking all proposed changes
   --accept-required-values         Accept making all reported optional constants required
   --json                           Print the result as one JSON document on stdout
 

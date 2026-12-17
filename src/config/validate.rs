@@ -83,7 +83,7 @@ fn targets(spec: &Value, out: &mut Vec<Issue>, profile: crate::Spec) {
     }
     for (group, members) in entries(targets).filter(|(k, _)| *k != "all") {
         let at = format!("spec.events.payload.targets.{group}");
-        if profile == crate::Spec::December && ids.contains(group) {
+        if profile == crate::Spec::November && ids.contains(group) {
             out.push(
                 Issue::new(
                     &at,
@@ -155,12 +155,12 @@ pub fn validate_config(config: &Value, walk: &Walk) -> Vec<Issue> {
             .into_iter()
             .map(|msg| {
                 Issue::new("spec.paths.events.template", msg)
-                    .draft_rule(crate::Spec::of(config), "template")
+                    .november_rule(crate::Spec::of(config), "template")
             }),
     );
     check_regex(&ev["key"]["pattern"], "spec.events.key.pattern", &mut out);
     taxonomy(&ev["taxonomy"], &mut out);
-    if crate::Spec::of(config) == crate::Spec::December {
+    if crate::Spec::of(config) == crate::Spec::November {
         templates(spec, &mut out);
     }
     targets(spec, &mut out, crate::Spec::of(config));

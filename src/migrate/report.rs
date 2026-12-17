@@ -1,4 +1,4 @@
-use crate::{PREVIOUS_SPEC_VERSION, SPEC_VERSION};
+use crate::{JANUARY_VERSION, SEPTEMBER_VERSION};
 use indexmap::IndexMap;
 use serde::Serialize;
 
@@ -157,8 +157,8 @@ impl Outcome {
     pub(super) fn empty(mode: Mode) -> Self {
         Self {
             summary: Summary {
-                from: PREVIOUS_SPEC_VERSION,
-                to: SPEC_VERSION,
+                from: JANUARY_VERSION,
+                to: SEPTEMBER_VERSION,
                 mode,
                 ..Default::default()
             },

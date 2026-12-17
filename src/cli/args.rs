@@ -25,7 +25,7 @@ pub struct Options {
     pub check: bool,
     pub dry_run: bool,
     pub accept_required_values: bool,
-    pub to_december: bool,
+    pub to_november: bool,
     pub force: bool,
     pub import_file: Option<PathBuf>,
     pub generator: Option<String>,
@@ -244,14 +244,14 @@ impl Options {
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
                 "accept-required-values" => o.accept_required_values = true,
-                "to" if v != crate::DRAFT_SPEC_VERSION => {
+                "to" if v != crate::SPEC_VERSION => {
                     return Err(format!(
-                        "Unsupported migration target '{v}'. Use --to {} to try the draft, or omit --to for the normal migration.",
-                        crate::DRAFT_SPEC_VERSION
+                        "Unsupported migration target '{v}'. Use --to {} or omit --to for the 2026-01 to 2026-09 migration.",
+                        crate::SPEC_VERSION
                     ));
                 }
-                "to" if o.to_december => return Err("Specify --to only once".into()),
-                "to" => o.to_december = true,
+                "to" if o.to_november => return Err("Specify --to only once".into()),
+                "to" => o.to_november = true,
                 "force" => o.force = true,
                 "output" => o.output = Some(v),
                 "file" => o.file = Some(v),

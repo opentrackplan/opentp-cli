@@ -45,14 +45,15 @@ Use a full clone, Node 24, npm and tar for the compatibility checks. CI also run
 
 ```sh
 node tests/compat/verify.mjs
+node --test scripts/release-guards.test.mjs
 node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
 ```
 
 Pass `../opentp-spec/examples` to exercise the checked-out examples. For the full CI
-rehearsal, use a full clone of the spec at `DRAFT_SPEC_COMMIT` from the workflow
+rehearsal, use a full clone of the spec at `SPEC_COMMIT` from the workflow
 and pass that SHA after the examples directory. The smoke script checks both
-schema bundles, the shared cases, the draft examples and six upgrades from
+schema bundles, the shared cases, all four November examples and six upgrades from
 the January and September tags. All writes stay in temporary copies.
 
 The [reference verifier](tests/compat/README.md) extracts Git commit
@@ -69,26 +70,28 @@ appropriate. Keep original IDs, titles and test data intact. New cases belong in
 or named standalone drivers and `tests/compat/regressions.json`. Exercise all mutating
 commands on copies. Check status, both streams and the file tree after success and failure.
 
-## December working draft
+## Supported plan versions
 
-Keep the published September reader and the December profile separate.
-Use `cargo test --locked --test spec_2026_12` for the shared structural cases,
+Keep the published September reader and the November profile separate.
+Use `cargo test --locked --test spec_2026_11` for the shared structural cases,
 portable behavior, projections, example hits and migration routes. Run the
-following checks from this repository against the sibling draft before a release.
+following checks from this repository against the reviewed specification before a release.
 
 ```sh
-diff -r -x .DS_Store ../opentp-spec/schemas schemas/spec-2026-12
-cmp ../opentp-spec/conformance/cases.json tests/data/spec-2026-12.json
+diff -r -x .DS_Store ../opentp-spec/schemas schemas/spec-2026-11
+cmp ../opentp-spec/conformance/cases.json tests/data/spec-2026-11.json
 for example in simple full extensions path-only
 do
   target/release/opentp validate --root "../opentp-spec/examples/$example" || exit 1
 done
 ```
 
-Published 0.12.1 has no draft support. Keep the extra `--version` line,
-the separate bundle and the explicit `migrate --to 2026-12` route during
-review. Never point CI, editor modelines or production routes at an
-unpublished tag. A public release requires another version and approval.
+Keep `2026-09` readable. Plain `migrate` upgrades January to September.
+The `--to 2026-11` route requires 0.12.2 or newer. Preserve existing CLI
+ranges and warn about readers that predate November. Keep the two reader
+profiles and both migration paths covered by tests. A branch may rehearse
+the exact reviewed spec commit before an annotated tag exists. Release
+jobs require the annotated tag to point to that same commit.
 
 ## Entry points and contracts
 
@@ -104,7 +107,7 @@ unpublished tag. A public release requires another version and approval.
   A plain `<<` merge key is invalid. File replacements must preflight errors and concurrent
   edits. Check permissions, hard links and symlinks, including Windows behavior.
 - `src/validation/schema.rs` implements the schema vocabulary used by the bundled spec.
-  Keep all five files in `schemas/spec/` identical to the supported spec tag.
+  Keep `schemas/spec/` identical to the September tag and `schemas/spec-2026-11/` identical to the reviewed November schemas.
   `schemas/opentp.cli.schema.json` is the source for CLI configuration. Keep it aligned
   with `src/validation/schema/settings.rs`, `tests/settings.rs` and `docs/config.md`.
 - `src/resolver/` merges catalog, common, target and event fields. A catalog lists allowed
@@ -144,7 +147,7 @@ unpublished tag. A public release requires another version and approval.
 ## Releases and docs
 
 - `Cargo.toml` owns the version and `Cargo.lock` pins dependencies. `src/lib.rs` contains the
-  current and previous spec versions. For a spec bump, update schemas, tag and commit in CI,
+  January migration input, September reader and current November reader versions. For a spec bump, update schemas, tag and commit in CI,
   examples, fixtures, issue templates, migration logic, help and docs together.
 - Follow [the release checklist](CONTRIBUTING.md#releasing-maintainers). A breaking change
   in `0.x` advances the minor. Update migration ranges, fixtures and dated release notes.

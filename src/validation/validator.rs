@@ -65,7 +65,7 @@ impl<'a> Validator<'a> {
                 &r.path,
                 format!("Unknown dictionary '{}'", display(&r.dict)),
             )
-            .draft_rule(self.plan.profile(), "dictionaryMissing"),
+            .november_rule(self.plan.profile(), "dictionaryMissing"),
         )
     }
     pub fn configuration(&self) -> Vec<Issue> {
@@ -160,7 +160,7 @@ impl<'a> Validator<'a> {
         }
     }
     pub fn event(&self, e: &Event) -> Vec<Issue> {
-        let december = self.plan.profile() == crate::Spec::December;
+        let november = self.plan.profile() == crate::Spec::November;
         let ig = Ignores::new(e);
         let mut out = e.walk.issues.clone();
         for r in &e.walk.checks {
@@ -170,7 +170,7 @@ impl<'a> Validator<'a> {
                     invalid_id(&r.id),
                 ))
             } else {
-                let portable = december && self.checks.kind(&r.id) == crate::checks::Kind::Portable;
+                let portable = november && self.checks.kind(&r.id) == crate::checks::Kind::Portable;
                 if (portable || !ig.ignored(&r.path, r.field.as_deref()))
                     && let Some(issue) = self.checks.classify(r, self.unknown)
                 {
@@ -183,13 +183,13 @@ impl<'a> Validator<'a> {
             }
         }
         for r in &e.walk.dicts {
-            if (december || !ig.ignored(&r.path, r.field.as_deref()))
+            if (november || !ig.ignored(&r.path, r.field.as_deref()))
                 && let Some(issue) = self.dictionary(r)
             {
                 out.push(issue)
             }
         }
-        if december || !ig.paths.contains("opentp") {
+        if november || !ig.paths.contains("opentp") {
             if !e.doc["opentp"].is_string() {
                 out.push(Issue::new("opentp", "Missing required field: opentp"))
             } else if e.version() != text(&self.plan.config["opentp"]) {
@@ -211,7 +211,7 @@ impl<'a> Validator<'a> {
         let known = out.len();
         for problem in &e.structure {
             let path = &problem.path;
-            if !december
+            if !november
                 && (matches!(path.as_str(), "opentp" | "event.key") || !ig.show_structure(path))
             {
                 continue;
@@ -220,7 +220,7 @@ impl<'a> Validator<'a> {
                 .iter()
                 .filter(|p| p.is_error())
                 .map(|p| &p.path)
-                .chain(paths.iter().filter(|_| !december))
+                .chain(paths.iter().filter(|_| !november))
                 .any(|p| within(path, p) || within(p, path))
             {
                 out.push(problem.clone())
@@ -237,7 +237,7 @@ impl<'a> Validator<'a> {
         } else {
             self.configuration_for(events)
         };
-        if self.plan.profile() == crate::Spec::December {
+        if self.plan.profile() == crate::Spec::November {
             let replaced: std::collections::HashSet<_> = events.iter().map(|e| &e.path).collect();
             let all = self
                 .plan

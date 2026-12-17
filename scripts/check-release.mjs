@@ -3,10 +3,16 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { checkBanner, checkNotes, checkSpecTag } from "./release-guards.mjs";
 
 const read = (file) => readFileSync(file, "utf8");
 const json = (file) => JSON.parse(read(file));
-const [, , tag, binary] = process.argv;
+const [, , tag, binary, repo, commit] = process.argv;
+const release = Boolean(tag && tag !== "-");
+if (process.env.GITHUB_REF?.startsWith("refs/tags/")) {
+  assert.equal(tag, process.env.GITHUB_REF.slice("refs/tags/".length));
+  if (binary) assert.ok(repo, "A release build requires the specification checkout");
+}
 const cargo = JSON.parse(
   execFileSync("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"]),
 );
@@ -21,10 +27,14 @@ for (const [installer, pin] of [
     assert.ok(read(file).includes(pin), `${file} must show the current installer pin: ${pin}`);
   }
 }
-const spec = json("schemas/spec/version.schema.json").const;
-const draft = json("schemas/spec-2026-12/version.schema.json").const;
-assert.equal(draft, "2026-12");
-assert.match(spec, /^\d{4}-\d{2}$/);
+const previous = json("schemas/spec/version.schema.json").const;
+const spec = json("schemas/spec-2026-11/version.schema.json").const;
+assert.equal(previous, "2026-09");
+assert.equal(spec, "2026-11");
+const help = read("src/cli/help.txt");
+assert.ok(help.includes(`Also reads: ${previous}`));
+assert.doesNotMatch(help, /development build|working draft|draft \d{4}-\d{2}/i);
+assert.ok(read("src/lib.rs").includes(`pub const SPEC_VERSION: &str = "${spec}";`));
 assert.equal(pkg.name, "opentp");
 assert.deepEqual(
   pkg.targets.filter((t) => t.kind.includes("bin")).map((t) => t.name),
@@ -43,41 +53,41 @@ assert.deepEqual(
   files,
   ["dict", "event", "field", "opentp", "version"].map((name) => `${name}.schema.json`),
 );
-assert.deepEqual(readdirSync(`schemas/spec-${draft}`).sort(), files);
+assert.deepEqual(readdirSync(`schemas/spec-${spec}`).sort(), files);
 for (const name of files) {
   assert.equal(
-    json(`schemas/spec-${draft}/${name}`).$id,
-    `https://opentp.dev/schemas/${draft}/${name}`,
+    json(`schemas/spec-${spec}/${name}`).$id,
+    `https://opentp.dev/schemas/${spec}/${name}`,
   );
-  assert.equal(json(`schemas/spec/${name}`).$id, `https://opentp.dev/schemas/${spec}/${name}`);
+  assert.equal(json(`schemas/spec/${name}`).$id, `https://opentp.dev/schemas/${previous}/${name}`);
 }
 assert.equal(
   json("schemas/opentp.cli.schema.json").$id,
   "https://opentp.dev/schemas/cli/opentp.cli.schema.json",
 );
-if (tag && tag !== "-") {
+if (release) {
   assert.equal(tag, `v${version}`, "Use a new matching version for a new immutable tag");
-  assert.ok(
-    read("CHANGELOG.md")
-      .split(/\r?\n/)
-      .some((line) => line.startsWith(`## [${version}] - `)),
-    "Missing dated changelog entry",
-  );
+  checkNotes(read("CHANGELOG.md"), version);
 }
 if (binary) {
-  const reported = execFileSync(resolve(binary), ["--version"], { encoding: "utf8" }).replaceAll(
-    "\r\n",
-    "\n",
-  );
-  assert.equal(
-    reported,
-    "opentp v" +
-      version +
-      " (spec " +
-      spec +
-      ")\nSchemas: https://opentp.dev/schemas/" +
-      spec +
-      `\nDevelopment build with draft ${draft} support\n`,
-  );
+  const reported = execFileSync(resolve(binary), ["--version"], { encoding: "utf8" });
+  checkBanner(reported, version, spec, previous);
 }
-console.log("Verified opentp", version, "and spec", spec);
+if (repo || commit) {
+  assert.ok(repo && commit, "Pass both the specification checkout and its reviewed commit");
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  assert.equal(git("rev-parse", "HEAD").trim(), commit, "Unexpected specification checkout");
+  const refs = git(
+    "for-each-ref",
+    "--format=%(refname) %(objecttype) %(*objectname)",
+    `refs/tags/${spec}`,
+  );
+  const published = checkSpecTag(spec, commit, refs, release);
+  if (published) {
+    checkNotes(read(resolve(repo, "CHANGELOG.md")), spec);
+    console.log("Verified annotated spec tag", spec, "at", commit);
+  } else {
+    console.log("Rehearsing the reviewed spec commit before publication", commit);
+  }
+}
+console.log("Verified opentp", version, "and specs", spec, previous);

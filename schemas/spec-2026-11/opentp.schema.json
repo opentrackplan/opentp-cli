@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://opentp.dev/schemas/2026-12/opentp.schema.json",
+  "$id": "https://opentp.dev/schemas/2026-11/opentp.schema.json",
   "title": "OpenTrackPlan Configuration",
   "description": "Schema for opentp.yaml - the main configuration file of a tracking plan",
   "type": "object",

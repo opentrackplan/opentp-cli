@@ -117,11 +117,11 @@ impl Validator<'_> {
         } = site;
         let key = event.map_or("", |e| e.key.as_str());
         let dicts = &self.plan.dicts;
-        // The December contract pass already checked all portable constraints,
+        // The November contract pass already checked all portable constraints,
         // including inherited choices. Run only local handlers here.
-        let december = self.plan.profile() == crate::Spec::December;
+        let november = self.plan.profile() == crate::Spec::November;
         let local = |rules: &Value| {
-            if december && rules.is_object() {
+            if november && rules.is_object() {
                 Some(Value::Object(
                     entries(rules)
                         .filter(|(id, _)| self.checks.kind(id) != crate::checks::Kind::Portable)
@@ -139,7 +139,7 @@ impl Validator<'_> {
         if w.get("value").is_some() {
             let path = format!("{at}.value");
             let value = &f["value"];
-            if !december && event.is_some() {
+            if !november && event.is_some() {
                 push(out, &path, fields::value_problems(value, f, dicts))
             }
             self.run_checks(value, checks, name, key, &path, out);
@@ -156,7 +156,7 @@ impl Validator<'_> {
                 out,
             );
         }
-        if !december {
+        if !november {
             for (def, merged, prefix) in [(w, f, ""), (&w["items"], &f["items"], ".items")] {
                 let members = array(&def["enum"]);
                 if members.is_empty() || (prefix.is_empty() && f["type"] == "array") {
@@ -239,7 +239,7 @@ impl Validator<'_> {
                 }
             }
         }
-        if self.plan.profile() == crate::Spec::December {
+        if self.plan.profile() == crate::Spec::November {
             for issue in &mut out[start..] {
                 issue.rule = Some("metadata".into());
             }
@@ -256,7 +256,7 @@ impl Validator<'_> {
             let base = &p.bases[target];
             for (k, v) in t.versions.iter() {
                 let prefix =
-                    if k == UNVERSIONED && !(t.versioned && p.profile() == crate::Spec::December) {
+                    if k == UNVERSIONED && !(t.versioned && p.profile() == crate::Spec::November) {
                         format!("payload.{target}.schema")
                     } else {
                         format!("payload.{target}.{k}.schema")
@@ -274,7 +274,7 @@ impl Validator<'_> {
                         ));
                         continue;
                     }
-                    if p.profile() == crate::Spec::December {
+                    if p.profile() == crate::Spec::November {
                         let mut sources = entry
                             .base
                             .into_iter()
@@ -302,7 +302,7 @@ impl Validator<'_> {
                         };
                         let issue = Issue::new(path, &problem.message);
                         out.push(if problem.rule == "narrowing" {
-                            issue.draft_rule(p.profile(), "membership")
+                            issue.november_rule(p.profile(), "membership")
                         } else {
                             issue
                         })
@@ -335,7 +335,7 @@ impl Validator<'_> {
                     };
                     if !ignored {
                         self.check_site(site, out);
-                    } else if p.profile() == crate::Spec::December {
+                    } else if p.profile() == crate::Spec::November {
                         self.check_metadata(&site, true, out);
                     }
                 }

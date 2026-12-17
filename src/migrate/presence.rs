@@ -4,7 +4,7 @@ use super::{
     report::PresenceChange,
     scan::{File, inside},
 };
-use crate::{PREVIOUS_SPEC_VERSION, model::entries, resolver};
+use crate::{JANUARY_VERSION, model::entries, resolver};
 use indexmap::{IndexMap, IndexSet};
 use std::path::Path;
 
@@ -13,11 +13,11 @@ pub(super) fn changes(config: &File, events: &[&File], root: Option<&Path>) -> V
     let spec = &source["spec"];
     let catalog = &spec["events"]["payload"]["schema"];
     let shared = &spec["targets"]["all"]["schema"];
-    let january = config.version() == PREVIOUS_SPEC_VERSION;
+    let january = config.version() == JANUARY_VERSION;
     let mut changes = vec![];
     let dicts = Default::default();
     for file in events {
-        if !inside(root, &file.abs) || (!january && file.version() != PREVIOUS_SPEC_VERSION) {
+        if !inside(root, &file.abs) || (!january && file.version() != JANUARY_VERSION) {
             continue;
         }
         let payload = &file.data()["event"]["payload"];

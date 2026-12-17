@@ -4,7 +4,7 @@ mod generate;
 mod import;
 mod migrate;
 use crate::{
-    SPEC_VERSION, VERSION,
+    SEPTEMBER_VERSION, SPEC_VERSION, VERSION,
     diagnostics::{Log, stdout},
 };
 pub use args::{Command, Options};
@@ -53,8 +53,7 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
                 .replace("{spec}", SPEC_VERSION),
         )?,
         Command::Version => stdout(&format!(
-            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nDevelopment build with draft {} support\n",
-            crate::DRAFT_SPEC_VERSION
+            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nAlso reads: {SEPTEMBER_VERSION}\n"
         ))?,
         Command::Validate | Command::Fix => return validate(options, log),
         Command::Generate => return generate::run(options, log),
@@ -111,8 +110,8 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
     let mut plan = open(options, log)?;
     let mut blocked = Vec::new();
     if options.command == Command::Fix {
-        let december = plan.profile() == crate::Spec::December;
-        if december {
+        let november = plan.profile() == crate::Spec::November;
+        if november {
             let mut preflight = Validator::new(&plan, &[], false);
             preflight.key_checks = false;
             preflight.overlap = config::settings::Severity::Off;

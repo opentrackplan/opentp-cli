@@ -15,7 +15,7 @@ use std::path::Path;
 pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts"];
 
 pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
-    if p.profile() == crate::Spec::December {
+    if p.profile() == crate::Spec::November {
         return crate::validation::Validator::new(p, &[], false)
             .all()
             .into_iter()

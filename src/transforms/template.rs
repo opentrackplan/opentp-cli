@@ -125,7 +125,7 @@ impl Matcher {
                     variables.push(name.clone());
                     re.push_str(if filename {
                         "([^/]+?)"
-                    } else if profile == crate::Spec::December {
+                    } else if profile == crate::Spec::November {
                         "((?s:.+?))"
                     } else {
                         "(.+?)"
@@ -160,7 +160,7 @@ pub fn typed(raw: &str, ty: &str) -> Value {
 
 pub(crate) fn capture(raw: &str, ty: &str, profile: crate::Spec) -> Value {
     let s = raw.trim();
-    if profile == crate::Spec::December && matches!(ty, "integer" | "number") {
+    if profile == crate::Spec::November && matches!(ty, "integer" | "number") {
         // Decimal syntax only. A failed conversion remains a string so that
         // validation can report the actual capture and its declared type.
         return s

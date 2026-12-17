@@ -10,7 +10,10 @@ sidebar:
 
 The `opentp` command-line interface validates, fixes, exports and migrates your tracking plan, and serves it to AI agents.
 
-opentp 0.10 and later read OpenTrackPlan **2026-09** plans, and only those. A plan on `2026-01` stops every command with exit code `2` and a pointer to [`opentp migrate`](/cli/migrate), which upgrades it; a repository that has to stay on `2026-01` can keep opentp 0.9.1 (`OPENTP_VERSION=0.9.1`).
+opentp 0.12.2 reads **2026-11** and **2026-09**. Every included document
+declares the same `opentp` version as the root. To upgrade a January or
+September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
+on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
 
 ## Files
 
@@ -42,7 +45,7 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
 | [`generate`](/cli/generate) | Check file structure, then export the plan or run the `generate.run` entries of `opentp.cli.yaml` |
-| [`migrate`](/cli/migrate) | Upgrade a `2026-01` plan to `2026-09` (plan repositories only) |
+| [`migrate`](/cli/migrate) | Upgrade January to September by default. Use `--to 2026-11` for a January or September plan. |
 | [`mcp`](/cli/mcp) | Serve the plan to AI agents over MCP (stdio, read-only tools) |
 | [`import`](/cli/import) | Validate a YAML batch and write each event to a distinct path (plan repositories only) |
 
@@ -69,8 +72,8 @@ opentp generate ts --target web -o src/events.gen.ts
 # Run the generate.run entries of opentp.cli.yaml
 opentp generate
 
-# Upgrade a 2026-01 plan
-opentp migrate
+# Preview the November upgrade on a copy of a January or September plan
+opentp migrate --to 2026-11 --root ./copy --dry-run --json
 
 # Serve the plan to an AI agent (normally started by the agent)
 opentp mcp
@@ -89,7 +92,7 @@ A repository that uses a plan without holding it (an app that generates code fro
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 ```
 
@@ -110,4 +113,4 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 |------|-------------|
 | `0` | Success (also for `--help` and `--version`). Warnings do not change the exit code |
 | `1` | The tracking plan has errors: validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, a generator that fails, or an `import` file with errors (nothing is written). `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
-| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |
+| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |

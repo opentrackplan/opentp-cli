@@ -7,7 +7,7 @@ sidebar:
 
 # opentp generate
 
-For a December draft, the development build checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [December draft](/cli/migrate#december-draft) for availability.
+For `2026-11` plans, the CLI checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [November upgrade](/cli/migrate#november-upgrade).
 
 Export your plan as JSON, YAML, a template-based document or a typed TypeScript module.
 
@@ -56,7 +56,7 @@ Every generator gets the events sorted by their file path, so the output does no
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 generate:
   run:

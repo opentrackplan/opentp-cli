@@ -144,7 +144,7 @@ impl Plan {
             .map(|dir| files::join(&self.root, dir))
     }
     fn exclusions(&self, dir: &Path, other: Option<&Path>) -> files::Exclusions {
-        if self.profile() == crate::Spec::December {
+        if self.profile() == crate::Spec::November {
             files::Exclusions::new(dir, other, self.settings_path.as_deref())
         } else {
             files::Exclusions::default()
@@ -339,7 +339,7 @@ impl EventLoader<'_> {
         }
         let ev = &value["event"];
         for (node, at) in [(ev, "event"), (&ev["taxonomy"], "event.taxonomy")] {
-            if self.profile == crate::Spec::December
+            if self.profile == crate::Spec::November
                 && at == "event.taxonomy"
                 && ev.get("taxonomy").is_none()
             {
@@ -398,7 +398,7 @@ impl EventLoader<'_> {
         walk.issues = unknown;
         let structure = schema::issues_in(self.profile, File::Event, value);
         let taxonomy = self.taxonomy.extract(self.defs, vars, &ev["taxonomy"]);
-        if self.profile == crate::Spec::December {
+        if self.profile == crate::Spec::November {
             for (name, value) in entries(&ev["taxonomy"]) {
                 let at = format!("taxonomy.{name}");
                 if self.defs.get(name).is_none() {

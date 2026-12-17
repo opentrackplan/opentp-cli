@@ -55,7 +55,7 @@ impl Validator<'_> {
             let what = if fragment { "fragment" } else { "field" };
             out.push(
                 Issue::new(at, format!("Required {what} '{name}' is missing"))
-                    .draft_rule(self.plan.profile(), "requiredTaxonomy"),
+                    .november_rule(self.plan.profile(), "requiredTaxonomy"),
             );
             return false;
         }

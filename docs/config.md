@@ -15,16 +15,17 @@ The file is optional, and the plan stays meaningful without it: these settings a
 
 The tool file is optional. When present it requires the same `opentp` value
 as the plan, including when `plan:` names a pinned application dependency.
-The optional `cli` range checks the executable independently. The development
-reader recognizes `2026-09` and the `2026-12` draft. Published 0.12.1 supports
-September. See [December draft](/cli/migrate#december-draft) for a safe preview.
+The optional `cli` range checks the executable independently. CLI 0.12.2
+reads `2026-09` and `2026-11`. For November plans, keep both application and
+plan ranges at `">=0.12.2 <0.13"` or another range that excludes old readers.
+See [November upgrade](/cli/migrate#november-upgrade).
 
 ## Example
 
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
-opentp: 2026-09
-cli: ">=0.12 <0.13"
+opentp: 2026-11
+cli: ">=0.12.2 <0.13"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -91,7 +92,7 @@ The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Tho
 | Key | Meaning |
 |---|---|
 | `opentp` | Required. The OpenTrackPlan version of the plan; it must equal `opentp` in `opentp.yaml` |
-| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.12 <0.13"`) |
+| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.12.2 <0.13"`) |
 | `plan` | Only in an application repository: the plan this repository uses (see [Application repositories](#application-repositories)) |
 | `keygen` | Event key generation (see [keygen](#keygen)) |
 | `checks` | Check bindings and the severity of tool rules (see [checks](#checks)) |
@@ -107,13 +108,13 @@ Any other key stops `validate`, `fix`, `generate` and `mcp` with exit code `2` (
 `opentp` must equal the plan's version, so the file cannot drift from the plan it configures:
 
 ```
-✗ opentp.cli.yaml: opentp: '2026-01' does not match the plan's opentp '2026-09' (opentp.yaml)
+✗ opentp.cli.yaml: opentp: '2026-01' does not match the plan's opentp '2026-11' (opentp.yaml)
 ```
 
-The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.12 <0.13"`, `"^0.12.0"` or `"0.12.x"`. A version outside that range exits with code `2`.
+The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.12.2 <0.13"`, `"^0.12.2"` or `"0.12.2"`. A version outside that range exits with code `2`.
 
 ```
-✗ opentp.cli.yaml: cli: this plan needs opentp >=0.12 <0.13, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
+✗ opentp.cli.yaml: cli: this plan needs opentp >=0.12.2 <0.13, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
 ```
 
 Bump `cli` in the same commit as `OPENTP_VERSION` in CI and install scripts.
@@ -236,7 +237,7 @@ checks:
 | `unknownCheck` | A check id that is not in `spec.checks`, not a built-in check and not bound here |
 | `unmatchedEventPath` | [Skipped YAML files](/cli/validate#skipped-yaml-files) under the events root in `validate`, `fix` and MCP `validate_plan` (since 0.12.1) |
 
-The default path warning needs no settings change. CLI 0.12.0 rejects the new rule name in `opentp.cli.yaml`. Before explicitly setting `checks.severity.unmatchedEventPath`, upgrade all consumers to 0.12.1 or later. A compatible pin for this series is `cli: ">=0.12.1 <0.13"`.
+The default path warning needs no settings change. CLI 0.12.0 rejects the new rule name in `opentp.cli.yaml`. Before explicitly setting `checks.severity.unmatchedEventPath`, upgrade all consumers to 0.12.1 or later. A September plan can use `cli: ">=0.12.1 <0.13"` for this rule. November plans need `cli: ">=0.12.2 <0.13"` or a compatible range.
 
 ## tracker
 
@@ -257,7 +258,7 @@ and `opentp mcp` shows it in `describe_plan`. The `json` and `yaml` exports do n
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 tracker:
   type: snowplow
@@ -549,7 +550,7 @@ mcp:
 
 ## Upgrading the CLI
 
-Plans already using `opentp: 2026-09` keep that version. If you have a `cli` pin for 0.11, update it to `cli: ">=0.12 <0.13"` together with your CI version. A plan on `2026-01` needs [migration](/cli/migrate).
+Plans already using `opentp: 2026-09` can keep that version. If you have a `cli` pin for 0.11, update it to `cli: ">=0.12.2 <0.13"` together with your CI version. A plan on `2026-01` needs [migration](/cli/migrate).
 
 Version 0.12 removes JavaScript plugins. The built-in `pattern` check, `keep` and `trim` transforms, webhooks and `ts` generator remain available. If you used custom JavaScript, replace its behavior before removing the settings.
 
@@ -583,7 +584,7 @@ An application repository uses a tracking plan that lives in another repository:
 
 ```yaml
 # opentp.cli.yaml of an application repository
-opentp: 2026-09
+opentp: 2026-11
 plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 
 tracker:
@@ -665,7 +666,7 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Pin a plan ref that is on 2026-09 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.12.2 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
 - **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. If the plan cannot be found or fetched when the server starts, it exits with code `2`.
 

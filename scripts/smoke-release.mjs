@@ -17,7 +17,7 @@ import { join, resolve } from "node:path";
 
 const binary = resolve(process.argv[2]);
 const examples = process.argv[3];
-const draftCommit = process.argv[4];
+const specCommit = process.argv[4];
 const tmp = mkdtempSync(join(tmpdir(), "opentp smoke "));
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
 
@@ -56,11 +56,11 @@ function specHistory() {
   const repo = resolve(examples, "..");
   const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
   const rev = (ref) => git("rev-parse", `${ref}^{commit}`).toString().trim();
-  assert.equal(rev("HEAD"), draftCommit);
-  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-12")));
+  assert.equal(rev("HEAD"), specCommit);
+  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-11")));
   assert.ok(
     readFileSync(join(repo, "conformance/cases.json")).equals(
-      readFileSync("tests/data/spec-2026-12.json"),
+      readFileSync("tests/data/spec-2026-11.json"),
     ),
     "The bundled conformance cases differ from the pinned specification",
   );
@@ -100,7 +100,7 @@ function specHistory() {
 function upgradeExample(root, tag, name) {
   const migrate = (status, ...flags) =>
     JSON.parse(run(status, ["migrate", "--json", ...flags], root).stdout);
-  const target = ["--to", "2026-12"];
+  const target = ["--to", "2026-11"];
   const before = snapshot(root);
   const staged = join(tmp, `staged-${tag}-${name}`);
   cpSync(root, staged, { recursive: true });
@@ -133,14 +133,35 @@ function upgradeExample(root, tag, name) {
   assert.deepEqual(applied.inventory, preview.inventory);
   report(root, count, warnings);
   const exported = JSON.parse(run(0, ["generate", "json"], root).stdout);
-  assert.deepEqual(exported, { ...baseline, opentp: "2026-12" });
+  assert.deepEqual(exported, { ...baseline, opentp: "2026-11" });
   const after = snapshot(root);
   if (tag === "2026-01") {
-    run(0, ["migrate", ...target], staged);
-    assert.deepEqual(after, snapshot(staged));
+    const second = JSON.parse(run(0, ["migrate", "--json", ...target], staged).stdout);
+    const stagedFiles = snapshot(staged);
+    const created = name === "extensions";
+    assert.equal(applied.created.length, Number(created));
+    assert.equal(
+      applied.warnings.some((w) => w.path === "cli"),
+      false,
+    );
+    assert.equal(
+      second.warnings.some((w) => w.path === "cli"),
+      created,
+    );
+    if (created) {
+      // The September writer supplied an older lower bound. Only the direct
+      // migration creates settings with the minimum November reader.
+      const key = Object.keys(stagedFiles).find((path) => path.endsWith("opentp.cli.yaml"));
+      const previous = 'cli: ">=0.12 <0.13"';
+      const current = 'cli: ">=0.12.2 <0.13"';
+      assert.ok(stagedFiles[key].includes(previous));
+      assert.ok(after[key].includes(current));
+      stagedFiles[key] = stagedFiles[key].replace(previous, current);
+    }
+    assert.deepEqual(after, stagedFiles);
   } else {
     for (const [path, data] of Object.entries(before)) {
-      assert.equal(after[path], data.replace("opentp: 2026-09", "opentp: 2026-12"));
+      assert.equal(after[path], data.replace("opentp: 2026-09", "opentp: 2026-11"));
     }
   }
   const repeat = migrate(0, ...target, "--check");
@@ -259,7 +280,7 @@ try {
   run(0, ["validate", "--root", "plan"], tmp);
   assert.ok(!existsSync(join(tmp, "preload-ran")));
 
-  if (draftCommit) specHistory();
+  if (specCommit) specHistory();
   if (examples) {
     report(join(examples, "simple"), 1);
     report(join(examples, "full"), 5);

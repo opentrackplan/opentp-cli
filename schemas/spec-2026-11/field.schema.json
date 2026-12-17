@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://opentp.dev/schemas/2026-12/field.schema.json",
+  "$id": "https://opentp.dev/schemas/2026-11/field.schema.json",
   "title": "OpenTrackPlan Field",
   "description": "Payload field definition. This schema is used for common fields (spec.targets.<id>.schema); catalog fields use #/definitions/catalogField and event fields #/definitions/eventField. Use 'value' for a fixed value and 'enum' or 'dict' to restrict allowed values. 'type' may be omitted where it is inherited from the catalog or spec.targets.",
   "type": "object",

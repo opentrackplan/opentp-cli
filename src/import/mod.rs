@@ -193,7 +193,7 @@ pub fn propose(
                 continue;
             }
         };
-        if plan.profile() == crate::Spec::December
+        if plan.profile() == crate::Spec::November
             && plan
                 .taxonomy
                 .template
@@ -266,7 +266,7 @@ pub fn propose(
         });
     }
     let mut issues = plan.dict_errors.clone();
-    if plan.profile() == crate::Spec::December && !drafts.is_empty() {
+    if plan.profile() == crate::Spec::November && !drafts.is_empty() {
         let replaced: std::collections::HashSet<_> =
             drafts.iter().map(|e| e.path.as_str()).collect();
         issues.extend(

@@ -92,7 +92,7 @@ fn resume_between_groups() {
         assert!(
             fs::read_to_string(root.join("opentp.yaml"))
                 .unwrap()
-                .contains(PREV)
+                .contains(JAN)
         );
         let out = migrate_reviewed(root, None, Mode::Write, true);
         assert_eq!(out.exit_code, 0, "{:?}", out.errors);
@@ -206,7 +206,7 @@ fn read_only_files_fail_before_replacements() {
     assert_eq!(snapshot(root), prior);
 }
 #[test]
-fn december_rolls_back_settings_and_events_after_late_failure() {
+fn november_rolls_back_settings_and_events_after_late_failure() {
     for existing in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -224,7 +224,7 @@ fn december_rolls_back_settings_and_events_after_late_failure() {
         let e = read(&event);
         let s = existing.then(|| read(&settings));
         let c = read(&config);
-        let next = "opentp: 2026-12\n";
+        let next = "opentp: 2026-11\n";
         let edits = [
             Proposed::edit(&e, next.into()),
             Proposed {

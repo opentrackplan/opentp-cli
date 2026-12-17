@@ -7,7 +7,7 @@ sidebar:
 
 # opentp mcp
 
-The development build uses the same root-selected format and effective fields as validation and export. A December draft submitted for validation needs its own matching header. Old keys can identify an event only when its alias has one owner. See [December draft](/cli/migrate#december-draft) for availability.
+MCP uses the same root-selected format and effective fields as validation and export. An event draft submitted for validation needs its own matching header. Old keys can identify an event only when its alias has one owner. See [November upgrade](/cli/migrate#november-upgrade).
 
 Serves your tracking plan to AI agents (Claude Code, Codex, Cursor, VS Code, Claude Desktop and other [MCP](https://modelcontextprotocol.io) clients) over stdio. The agent starts `opentp mcp` itself and can then search events, read their effective payload, and check a new or changed event against the plan.
 
@@ -117,7 +117,7 @@ A typical session to add an event: `describe_plan` → `search_events` (does it 
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 mcp:
   tools: [describe, search]
 ```
@@ -174,7 +174,7 @@ The skeleton lists every field that has a policy on the targets the event covers
       "policy": "fixed"
     }
   ],
-  "skeleton": "opentp: 2026-09\nevent:\n  key: auth::logout_click\n  taxonomy:\n    action: User clicks the logout button\n  payload:\n    schema:\n      event_name:\n        value: <...>\n",
+  "skeleton": "opentp: 2026-11\nevent:\n  key: auth::logout_click\n  taxonomy:\n    action: User clicks the logout button\n  payload:\n    schema:\n      event_name:\n        value: <...>\n",
   "skeletonErrors": [],
   "next": "Fill in the payload (and any missing taxonomy), write the file, then call validate_event_draft or validate_plan."
 }

@@ -1,21 +1,23 @@
 //! OpenTrackPlan CLI and library entry points.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const SPEC_VERSION: &str = "2026-09";
-pub const PREVIOUS_SPEC_VERSION: &str = "2026-01";
-pub const DRAFT_SPEC_VERSION: &str = "2026-12";
+// The first migration still targets September. Only the explicit upgrade
+// should use the current specification as its destination.
+pub const JANUARY_VERSION: &str = "2026-01";
+pub const SEPTEMBER_VERSION: &str = "2026-09";
+pub const SPEC_VERSION: &str = "2026-11";
 
 /// Only the plan root selects a profile. A child document must match it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Spec {
     #[default]
     September,
-    December,
+    November,
 }
 
 impl Spec {
     pub fn of(config: &serde_json::Value) -> Self {
-        if config["opentp"] == DRAFT_SPEC_VERSION {
-            Self::December
+        if config["opentp"] == SPEC_VERSION {
+            Self::November
         } else {
             Self::September
         }
@@ -23,8 +25,8 @@ impl Spec {
 
     pub fn version(self) -> &'static str {
         match self {
-            Self::September => SPEC_VERSION,
-            Self::December => DRAFT_SPEC_VERSION,
+            Self::September => SEPTEMBER_VERSION,
+            Self::November => SPEC_VERSION,
         }
     }
 }

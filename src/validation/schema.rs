@@ -98,11 +98,11 @@ impl Bundle {
             (Spec::September, File::Dict) => read!("spec/dict"),
             (Spec::September, File::Field) => read!("spec/field"),
             (Spec::September, File::Version) => read!("spec/version"),
-            (Spec::December, File::Plan) => read!("spec-2026-12/opentp"),
-            (Spec::December, File::Event) => read!("spec-2026-12/event"),
-            (Spec::December, File::Dict) => read!("spec-2026-12/dict"),
-            (Spec::December, File::Field) => read!("spec-2026-12/field"),
-            (Spec::December, File::Version) => read!("spec-2026-12/version"),
+            (Spec::November, File::Plan) => read!("spec-2026-11/opentp"),
+            (Spec::November, File::Event) => read!("spec-2026-11/event"),
+            (Spec::November, File::Dict) => read!("spec-2026-11/dict"),
+            (Spec::November, File::Field) => read!("spec-2026-11/field"),
+            (Spec::November, File::Version) => read!("spec-2026-11/version"),
             (_, File::Settings) => read!("opentp.cli"),
         }
     }

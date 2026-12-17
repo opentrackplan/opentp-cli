@@ -63,10 +63,10 @@ opentp validate --fail-on overlap,unknownCheck
 
 stdout holds only the JSON document, also with `--verbose`; logs stay on stderr. `--fail-on` turns warnings of those rules into errors, so the job fails on them.
 
-## December draft
+## November validation
 
-A development build selects the rules from `opentp.yaml`. It never falls back
-to September after finding a December error. Every included document needs
+CLI 0.12.2 selects the rules from `opentp.yaml`. It never falls back
+to September after finding a November error. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
 
@@ -79,15 +79,15 @@ a semantic `rule` such as `finiteSet` or `dictionaryType`. Such a rule cannot
 be downgraded in tool settings. A numeric token the CLI cannot round-trip
 produces a precision diagnostic.
 
-The rest of this page describes the published September profile. See the
-[December migration preview](/cli/migrate#december-draft) for the differences
+The following checks also apply to September unless noted. See the
+[November upgrade](/cli/migrate#november-upgrade) for the differences
 between checking the source and checking a proposed upgrade.
 
 ## What validate checks
 
-The CLI checks `opentp.yaml`, events and dictionaries against the bundled `2026-09` JSON Schemas without fetching them from the network. It keeps YAML types intact. For example, `required: "true"` produces `Expected boolean, got string`. Write `required: true` instead. A structural error on a shared field is reported once at the path written in the file, even if several targets use that field.
+The CLI checks `opentp.yaml`, events and dictionaries against the matching bundled `2026-09` or `2026-11` JSON Schemas without fetching them from the network. It keeps YAML types intact. For example, `required: "true"` produces `Expected boolean, got string`. Write `required: true` instead. A structural error on a shared field is reported once at the path written in the file, even if several targets use that field.
 
-The CLI uses JavaScript number precision for validation and generation. For example, `9007199254740993` rounds to `9007199254740992`. For identifiers that must retain every digit, declare the field as `type: string` and quote the value in YAML.
+The September profile retains JavaScript number precision for validation and generation. For example, `9007199254740993` rounds to `9007199254740992` on September. The November reader rejects this loss of precision. For identifiers that must retain every digit, declare the field as `type: string` and quote the value in YAML.
 
 1. **Loading.** Every event file that matches `spec.paths.events.template` must be valid YAML (YAML 1.2, no duplicate keys) with an `event` mapping and an `event.taxonomy` mapping; every dictionary file must load. YAML merge keys are not supported (YAML 1.2 has none): a plain `<<` key anywhere in `opentp.yaml`, an event or a dictionary file is an error that no `ignore` entry silences (a quoted `"<<"` is an ordinary key) (`YAML merge keys (<<) are not supported: write the keys out or use an alias`); in `opentp.cli.yaml` it stops the command with exit code `2`. Use `$ref` between payload versions to reuse a schema. A template that ends in `.yaml` also matches `.yml` files. See [Broken files and configuration problems](#broken-files-and-configuration-problems).
 2. **`opentp.yaml`.** Templates, regexes, target ids (`spec.events.payload.targets.all` is a non-empty list of unique, non-empty ids), `spec.checks`, check ids (`^[A-Za-z][A-Za-z0-9_.-]*$` wherever `checks` is written; in an event file too, where it is an error that no `ignore` entry silences), `enum` and `dict` together on a taxonomy field, fragment or PII setting, removed `2026-01` keywords (`x-opentp`, `valueRequired`), and the base layers: the catalog (`spec.events.payload.schema`), `spec.targets.all.schema` and `spec.targets.<target>.schema` (types, policies, values, enum members and examples, conflicts between the layers, dictionaries). Each problem is reported once, against `opentp.yaml`.
@@ -209,7 +209,7 @@ Warnings never change the exit code. In text mode at most 20 overlap warnings ar
 An event file can silence some checks for itself with `ignore` entries (`reason` is optional):
 
 ```yaml
-opentp: 2026-09
+opentp: 2026-11
 event:
   key: legacy::old_click
   taxonomy:
@@ -240,7 +240,7 @@ Never ignorable: load errors, duplicate YAML keys and duplicate event keys, payl
 The CLI fails closed: anything it cannot read is an error, never a silent skip. `validate` (and `fix`) exits with code `1` when:
 
 - An event file has a YAML syntax error or duplicate keys (reported with the line and column), is empty, or has no `event` or `event.taxonomy` mapping. The file is not loaded, so it is not counted in `count=` / `eventCount=`.
-- An event or dictionary file has another `opentp` than the plan. A file still on `2026-01` gets `Run "opentp migrate" to upgrade it.` appended; in an application repository, where migrate does not run, it gets `Pin a plan ref whose files are all on 2026-09.` instead.
+- An event or dictionary file has a different `opentp` version than its plan. A January file inside a September plan gets migration guidance. For a November upgrade, restore a consistent source snapshot before retrying. In an application repository, pin a ref with matching headers throughout.
 - A dictionary file has a YAML syntax error or is not a mapping, or the same dictionary exists as both `.yaml` and `.yml` (the `.yaml` file is used).
 - The expected key cannot be generated for an event (for example, a keygen variable has no value for it). The event is still validated; the error is reported at `event.key` (an `ignore` entry for `event.key` suppresses it).
 - A payload selector covers no target listed in `spec.events.payload.targets.all`.
@@ -256,10 +256,10 @@ The CLI fails closed: anything it cannot read is an error, never a silent skip. 
 
 See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.paths.events.template`.
 
-`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
+`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.2 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output

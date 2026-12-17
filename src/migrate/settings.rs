@@ -11,16 +11,40 @@ use super::{
     webhooks::{Binding, KEYS},
 };
 use crate::{
-    SPEC_VERSION, VERSION,
+    SEPTEMBER_VERSION, VERSION,
     parser::{
         self, Kind,
         edit::{Edit, apply, eol, line_start},
     },
 };
+use node_semver::{Range, Version};
 use saphyr_parser::ScalarStyle;
 
 const MODELINE: &str =
     "# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json";
+
+// Earlier 0.12 releases only understand the September profile.
+pub(super) const NOVEMBER_RANGE: &str = ">=0.12.2 <0.13";
+
+pub(super) fn pin_warning(file: &File) -> Option<Finding> {
+    let pin = file.data()["cli"].as_str()?;
+    let range = Range::parse(pin.trim()).ok()?;
+    let first = Range::parse(NOVEMBER_RANGE)
+        .expect("valid November range")
+        .min_version()?;
+    // Incompatible pins already block the upgrade in verify::verify.
+    if !range.satisfies(&Version::parse(VERSION).ok()?) || range.min_version()? >= first {
+        return None;
+    }
+    Some(file.error(
+        "cli",
+        format!(
+            "The existing range '{pin}' allows CLI versions older than {first} that cannot read {}. \
+             The range was preserved. Review the plan and application pins, for example '{NOVEMBER_RANGE}'.",
+            crate::SPEC_VERSION
+        ),
+    ))
+}
 
 fn copied(binding: &Binding, column_to: usize, newline: &str) -> Option<String> {
     let node = &binding.pair.value;
@@ -95,6 +119,7 @@ pub fn build(
     existing: Option<&File>,
     keygen: Option<&Keygen>,
     bindings: &[Binding],
+    november: bool,
 ) -> Result<Option<(String, Notes)>, Finding> {
     let mut notes = Notes::default();
     let names = || {
@@ -113,8 +138,12 @@ pub fn build(
             return Ok(None);
         }
         let mut text = format!(
-            "{MODELINE}\nopentp: {SPEC_VERSION}\ncli: \"{}\"\n",
-            cli_range(VERSION)
+            "{MODELINE}\nopentp: {SEPTEMBER_VERSION}\ncli: \"{}\"\n",
+            if november {
+                NOVEMBER_RANGE.to_owned()
+            } else {
+                cli_range(VERSION)
+            }
         );
         if let Some(keygen) = keygen {
             text.push('\n');

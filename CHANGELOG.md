@@ -8,23 +8,35 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
-## [Unreleased]
+## [0.12.2] - 2026-12-17
 
 ### Added
 
-- Read the 2026-12 working draft alongside the published 2026-09 profile.
-  Root, included events, dictionaries, tool settings and pinned application plans
-  must agree. Each document still needs its own `opentp` header.
-- Check alias ownership, replacement chains, selectors, references, typed
-  path captures and the effective field contract. A path-only event can omit
-  its empty taxonomy. Apply the same rules in validation, imports, repairs,
-  generation and MCP. Stop on numeric precision loss.
-- Add an explicit `migrate --to 2026-12` path for January and September copies.
-  Preview the file inventory, changes in presence, exception coverage and
-  blockers before writing. Stop when merging array item definitions would
-  change the January constraints. Keep the existing default migration to September.
-- Exercise the shared December conformance cases alongside the pinned
-  September reference suite. This preview has no published schema tag yet.
+- Read OpenTrackPlan `2026-11` alongside `2026-09`. Each included event,
+  dictionary and tool file must declare the root's `opentp` version.
+  Applications must select a matching plan. Existing September plans can
+  keep their current format and validation rules.
+- In November plans, check aliases and replacements, selectors, references,
+  typed paths, dictionaries and the resolved constraints on each field.
+  Omit `event.taxonomy` when the path provides everything required.
+  Reject loss of numeric precision. Apply these checks during validation,
+  import, key repair, generation and MCP operations.
+- Upgrade a January or September plan with `opentp migrate --to 2026-11`.
+  Start on a copy with `--dry-run --json`. Review the inventory, skipped
+  checks, exceptions, presence changes and blockers before writing. A
+  January array override that would inherit new constraints blocks the
+  direct conversion. Plain `opentp migrate` still upgrades January to
+  September and leaves a September plan on September.
+
+### Upgrade notes
+
+- Use CLI 0.12.2 or newer for November. Newly created settings for this
+  route use `cli: ">=0.12.2 <0.13"`. Migration preserves existing ranges and
+  warns when they allow older readers. Incompatible ranges block conversion.
+  Update plan and application pins, CI images and `OPENTP_VERSION` together.
+- Review preserved editor URLs. The migration warns about old and moving
+  schema links. Check the result with `opentp validate` and
+  `opentp migrate --to 2026-11 --check`.
 
 ## [0.12.1] - 2026-12-17
 

@@ -60,6 +60,7 @@ Only `invalid` and `external-rule` allow diagnostics in a different order, with 
 
 ## Intentional differences to review before a release
 
+- Since 0.12.2, the CLI identifies both the November and September formats. [The November suite](../spec_2026_11.rs) covers the shared corpus, migration inventory, both upgrade routes, pin handling and rejected writes. The September corpus and plain January migration remain the compatibility baseline.
 - Since 0.12.1, plan validation reports YAML paths outside the event template as `unmatchedEventPath`. These files are still skipped before parsing. The help text and the diagnostic for an unknown `--fail-on` id include the new rule.
 - Migration ignores unmatched paths before opening files. The January compatibility fixture has 17 presence changes. The accepted-write regression explicitly opts into the original transformation. The default refusal, unchanged files and acceptance boundary are covered in [migration tests](../migration.rs).
 - A non-finite YAML number fails when the file is read. The error points to the source line and column. Quoted values remain strings. The YAML emitter preserves whitespace-only multiline strings, long escapes and Unicode without splitting surrogate pairs.

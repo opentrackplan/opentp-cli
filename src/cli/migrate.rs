@@ -174,7 +174,7 @@ fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
                 "Migration to {} needed (run opentp migrate{}) {counts}",
                 s.to,
                 if out.review.is_some() {
-                    " --to 2026-12"
+                    " --to 2026-11"
                 } else {
                     ""
                 }
@@ -206,7 +206,7 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
         o.cli_config.as_deref(),
         mode,
         o.accept_required_values,
-        o.to_december,
+        o.to_november,
     );
     if let Some(message) = &out.usage_error {
         for line in message.lines() {

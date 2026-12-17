@@ -47,7 +47,7 @@ body:
     attributes:
       label: Versions
       description: Output of `opentp --version`
-      placeholder: "opentp v0.12.0 (spec 2026-09)"
+      placeholder: "opentp v0.12.2 (spec 2026-11)"
     validations:
       required: true
 
@@ -94,6 +94,6 @@ body:
       description: The relevant parts of opentp.yaml, the event file and, if it matters, opentp.cli.yaml
       render: yaml
       placeholder: |
-        opentp: 2026-09
+        opentp: 2026-11
         info: ...
         spec: ...

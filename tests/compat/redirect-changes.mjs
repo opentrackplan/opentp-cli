@@ -21,6 +21,37 @@ export function redirectChanges(source, id) {
     )
     .replace(" (opentp mcp does not load generate.plugins)", "");
 
+  // Keep the 0.11 inputs and assertions intact on the reference run. On
+  // the native pass require both supported versions and the explicit route.
+  const guidance = 'Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11';
+  if (id.endsWith("/cli.spec.ts")) {
+    source = source.replace(
+      'reads 2026-09\\. Run "opentp migrate" to upgrade it',
+      `reads 2026-09 and 2026-11\\. ${guidance}`,
+    );
+  }
+  if (id.endsWith("/mcp/tools.spec.ts")) {
+    source = source.replace('Run "opentp migrate" to upgrade it', guidance);
+  }
+  if (id.endsWith("/cliconfig/application.spec.ts")) {
+    source = source.replace(
+      "reads 2026-09. Pin a plan ref that is on 2026-09",
+      "reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11",
+    );
+  }
+  if (id.endsWith("/migrate/command.spec.ts")) {
+    source = source.replace(
+      "migrate                Upgrade a 2026-01 tracking plan to 2026-09",
+      "migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest",
+    );
+  }
+  if (id.endsWith("/migrate/migrate.spec.ts")) {
+    source = source.replace(
+      "upgrades 2026-01 plans",
+      "Use opentp migrate for 2026-01 to 2026-09, or --to 2026-11 from 2026-01 or 2026-09.",
+    );
+  }
+
   // The reference fixture explicitly exercises the accepted conversion. The
   // default refusal, unchanged files and detailed preview have native tests.
   if (id.endsWith("/migrate/migrate.spec.ts")) {

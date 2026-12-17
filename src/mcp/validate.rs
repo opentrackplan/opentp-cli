@@ -168,7 +168,7 @@ pub fn check(s: &Snapshot, e: &Event, overlap: bool) -> DraftResult {
     let mut warnings = vec![];
     let mut plan_problems = 0;
     for issue in issues {
-        if p.profile() == crate::Spec::December
+        if p.profile() == crate::Spec::November
             && issue.event != e.path
             && matches!(
                 issue.rule.as_deref(),

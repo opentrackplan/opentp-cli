@@ -1,23 +1,29 @@
 ---
 title: migrate
-description: Upgrade a January plan to September or preview the December draft on a copy.
+description: Upgrade a January plan to September or migrate a January or September plan to November.
 sidebar:
   order: 5
 ---
 
 # opentp migrate
 
-By default, upgrade a tracking plan from OpenTrackPlan `2026-01` to `2026-09`. The development build also has an explicit [December draft](#december-draft) route. If the plan already uses `2026-09`, follow the [CLI upgrade instructions](/cli/config#upgrading-the-cli) to update tool settings.
+Use `opentp migrate --to 2026-11` for a [November upgrade](#november-upgrade)
+from `2026-01` or `2026-09`. Plain `opentp migrate` retains the January to
+September route. On `2026-11`, both commands review the plan in place without
+changing the version. To keep the September format while upgrading the CLI,
+see [Upgrading the CLI](/cli/config#upgrading-the-cli).
 
-When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.12.1, it exits with code `2`.
+When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.12.2, it exits with code `2`.
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.2 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 An event or dictionary file still on `2026-01` inside a `2026-09` plan gets a validation error that ends with `Run "opentp migrate" to upgrade it.` In an application repository (`plan:` in `opentp.cli.yaml`), which migrate refuses, the error ends with `Pin a plan ref whose files are all on 2026-09.`
 
-`opentp migrate` edits the text of your files, not a re-serialized copy: it changes only what 2026-09 requires, and every other byte stays as it was (comments, blank lines, quoting, key order, anchors). Run it once in the plan repository, review the diff, and commit the result together with the version bump of every pinned opentp.
+The command edits the source text directly. It preserves comments, blank
+lines, quoting and key order wherever possible. Review the diff in the plan
+repository and commit it together with updated CLI pins.
 
 ## Usage
 
@@ -30,35 +36,43 @@ opentp migrate [options]
 | `--root <path>`, `-r <path>` | Plan root, the directory with `opentp.yaml` (default: `$OPENTP_ROOT`, otherwise the current directory) |
 | `--check` | Write nothing and exit `1` when a file would change (for CI) |
 | `--accept-required-values` | Accept every reported optional constant becoming mandatory. This only permits writes when all other preflight checks pass. |
-| `--dry-run` | Write nothing and print what would change. The December preview returns `1` on blockers. |
-| `--to 2026-12` | Development build only. Prepare a January or September plan for the December draft. |
+| `--dry-run` | Write nothing and print what would change. The November preview returns `1` on blockers. |
+| `--to 2026-11` | Upgrade a January or September plan to November. Requires CLI 0.12.2 or newer. |
 | `--json` | Print the result as one JSON document on stdout |
 | `--cli-config <path>` | The `opentp.cli.yaml` to update (default: the one in the plan root, created there when needed) |
 | `--verbose`, `-v` | Also print what changed in each file (on stderr) |
 
 Any other option is a usage error (exit code `2`).
 
-## December draft
+## November upgrade
 
-This section applies only to a binary whose `--version` output mentions draft
-`2026-12`. Published 0.12.1 continues to read September. Keep an independent
-snapshot and use a disposable copy in the plan repository. Keep application
-settings and production pins on the released version until the paired release.
+Use CLI 0.12.2 or newer. Confirm that `opentp --version` reports `2026-11`.
+Keep an independent snapshot. Run these commands on a copy of the plan
+repository. Review the JSON output before changing any files.
 
 ```bash
-opentp migrate --root ./copy --to 2026-12 --dry-run --json
-opentp migrate --root ./copy --to 2026-12 --check --json
+opentp migrate --root ./copy --to 2026-11 --dry-run --json
+opentp migrate --root ./copy --to 2026-11 --check --json
 ```
 
 An explicit upgrade from September updates the `opentp` scalar in the root,
 each included event, every dictionary and the selected tool file. Quoting,
 comments, `info.version`, event keys, payload version names and editor
-modelines stay in place. Review old or moving modelines before switching your
-editor to published December schemas. A document needs an independent plain
+modelines stay in place. The command warns about old or moving editor URLs.
+Update these to `https://opentp.dev/schemas/2026-11/` with the appropriate
+schema filename. A document needs an independent plain
 or quoted version scalar. A missing, mixed or aliased header stops the upgrade.
 
+Check `cli` in the plan and in every application that consumes it.
+If a direct January upgrade creates `opentp.cli.yaml`, the new file uses
+`cli: ">=0.12.2 <0.13"`. Existing ranges are preserved, including one created
+by a previous migration to September. A range that allows old readers produces
+a warning. A range that excludes the running CLI blocks the upgrade. A plan
+without tool settings needs no extra file just to pin the CLI. Update
+`OPENTP_VERSION`, CI images, plan refs and application settings together.
+
 For January, the CLI constructs a September plan in memory first and verifies
-the proposed December tree before starting a single write phase. Review all
+the proposed November tree before starting a single write phase. Review all
 [changes in presence](#review-required-values), inferred field types, old
 roles, exceptions and moved checks. Unknown or external checks need a separate
 review. The converter checks routes, version resolution, fields and key
@@ -67,7 +81,7 @@ If migration encounters an ambiguous declaration such as an empty enum,
 resolve its original intent in source and repeat the preview.
 
 Check arrays whose event layer redefines `items`. January replaced the entire
-object. September and December merge its constraints. For example, an event
+object. September and November merge its constraints. For example, an event
 with `items: {type: string}` could start inheriting `minLength: 4` from a
 common field. The direct upgrade stops on that change and reports the affected
 targets and versions. Set the intended limit explicitly or adjust the common
@@ -91,9 +105,9 @@ It grants no other exception. Include it on each subsequent command while the
 source is still January if you accept those changes.
 
 ```bash
-opentp migrate --root ./copy --to 2026-12 --json
+opentp migrate --root ./copy --to 2026-11 --json
 opentp validate --root ./copy --json
-opentp migrate --root ./copy --to 2026-12 --check --json
+opentp migrate --root ./copy --to 2026-11 --check --json
 ```
 
 The final check should return `0` and list no changes. The command keeps
@@ -105,7 +119,7 @@ The writer checks the proposed inputs again, stages settings and replaces
 the root last. It attempts rollback after a write failure. A group of file
 replacements is not an atomic filesystem transaction. On interruption, preserve
 concurrent edits and any staged settings, compare the inventory digests and
-restore the original snapshot together before retrying. The December reader
+restore the original snapshot together before retrying. The November reader
 rejects mixed headers. The following sections describe the default September
 migration.
 
@@ -478,7 +492,7 @@ On a plan with nothing left to migrate, both exit `0` with `✓ Nothing to migra
 |---|---|
 | `0` | Migrated, nothing to migrate, or a dry run |
 | `1` | `--check` found files to migrate, optional constants need explicit acceptance, or the plan cannot be migrated (nothing was written; the reasons are listed, each with its file and path): a plan file cannot be parsed or loaded, the events or dictionaries root or a directory inside one cannot be read, the events root does not exist, `spec.events.payload` is missing, an existing `opentp.cli.yaml` has a different `keygen`, an alias that the migration would break or an anchor or alias on `spec.events.payload.schema` (see [Anchors and aliases](#anchors-and-aliases)), a key that cannot be edited as text (an explicit `? key`), a webhook configuration that a webhook binding does not accept (see [opentp.cli.yaml](#opentpcliyaml)), a migrated `opentp.yaml` or `opentp.cli.yaml` that cannot be loaded, or a mapping that migrate has to insert into (`spec`, `spec.events.payload`, `spec.targets`, `spec.targets.all`, `spec.targets.all.schema`, `checks` or `checks.bindings` in `opentp.cli.yaml`) written in flow style: `rewrite <path> in block style and run opentp migrate again`. An unexpected error is reported the same way (`Internal error (...)`, with the file) |
-| `2` | Usage or configuration error: `opentp.yaml` missing, `opentp.yaml` next to `opentp.yml`, a plan version other than `2026-01` or `2026-09`, `plan:` in `opentp.cli.yaml` (an application repository: run migrate in the plan repository), an existing `opentp.cli.yaml` with the wrong shape (one line per problem, as for the other commands) |
+| `2` | Usage or configuration error: `opentp.yaml` missing, `opentp.yaml` next to `opentp.yml`, a plan version outside `2026-01`, `2026-09` and `2026-11`, `plan:` in `opentp.cli.yaml` (an application repository: run migrate in the plan repository), an existing `opentp.cli.yaml` with the wrong shape (one line per problem, as for the other commands) |
 
 ## How files are written
 

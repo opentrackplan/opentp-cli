@@ -91,7 +91,7 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 
 ### Continuous Integration
 
-[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned December spec and the shared corpus. It verifies all four draft examples and rehearses both migration paths using the immutable January and September examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
 
 The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
 
@@ -101,7 +101,7 @@ New commits supersede earlier runs for the same branch or pull request. Let main
 
 1. Choose a version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml` and run `cargo check` to update `Cargo.lock`.
 2. Start a dated changelog section for that version. Update the pinned version in `README.md`, `docs/getting-started.md` and the examples in both installer scripts. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
-3. Build and verify the candidate with the checks above. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
+3. Build and verify the candidate with the checks above. Run `node --test scripts/release-guards.test.mjs`. The CI variable `SPEC_COMMIT` pins the reviewed OpenTrackPlan commit. Before a CLI release, verify the annotated specification tag points to that commit. With the full spec checkout at that revision, pass `../opentp-spec <full-spec-commit>` after the binary path to test the tag requirement locally. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
 4. Push an approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full matrix. It verifies `SHA256SUMS` and uploads the exact four binaries that passed CI. A tag with a prerelease suffix becomes a GitHub prerelease.
 5. Verify all five assets, the installer paths and the intended latest release. Coordinate the corresponding website schema redirect and documentation update from released refs. Published tags are immutable. Resolve regressions with a new patch.
 

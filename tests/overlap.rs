@@ -1,4 +1,4 @@
-use opentp::{SPEC_VERSION, model::*, parser, resolver::bases, validation::overlap::*};
+use opentp::{SEPTEMBER_VERSION, model::*, parser, resolver::bases, validation::overlap::*};
 use serde_json::{Value, json};
 
 fn input(path: &str, raw: Value) -> Event {
@@ -6,7 +6,7 @@ fn input(path: &str, raw: Value) -> Event {
         file: Default::default(),
         path: path.into(),
         key: text(&raw["key"]).into(),
-        doc: json!({"event":raw,"opentp":SPEC_VERSION}),
+        doc: json!({"event":raw,"opentp":SEPTEMBER_VERSION}),
         taxonomy: json!({}),
         resolved: Default::default(),
         walk: Default::default(),

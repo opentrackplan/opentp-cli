@@ -15,7 +15,7 @@ They are defined in [`opentp.cli.yaml`](/cli/config#keygen) as named pipelines o
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-09
+opentp: 2026-11
 
 keygen:
   template: "{area | slug}::{event | slug}"

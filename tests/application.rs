@@ -1,5 +1,5 @@
 use opentp::{
-    SPEC_VERSION, VERSION,
+    SEPTEMBER_VERSION, VERSION,
     config::{
         application::{Project, merge, project},
         files::absolute,
@@ -12,21 +12,21 @@ use std::{fs, path::Path};
 
 #[test]
 fn merge_permissions() {
-    let plan = json!({"opentp":SPEC_VERSION,"plan":"../elsewhere","keygen":{"template":"{area}::{event}"},
+    let plan = json!({"opentp":SEPTEMBER_VERSION,"plan":"../elsewhere","keygen":{"template":"{area}::{event}"},
         "checks":{"bindings":{"shared":{"rule":"pattern","params":"^plan"},"plan-only":{"rule":"min-length","params":2},"plan-hook":{"webhook":{"url":"https://plan.example.com/check"}}},"severity":{"overlap":"warning","unknownCheck":"error"}},
         "tracker":{"type":"snowplow","event":"event-uri","contexts":{"dimensions":"dimensions-uri"},"map":{"dimension_*":"contexts.dimensions","application_id":"atomic.app_id"},
         "setBy":{"app":["application_id","user_id"],"tracker":["platform"]},"targets":{"ios":{"map":{"os_version":"contexts.dimensions"}}}},
         "generate":{"run":[{"generator":"json","output":"plan.json"}]},"mcp":{"tools":["describe"]}});
-    let app = json!({"opentp":SPEC_VERSION,"plan":"../tracker","keygen":{"template":"{event}"},
+    let app = json!({"opentp":SEPTEMBER_VERSION,"plan":"../tracker","keygen":{"template":"{event}"},
         "checks":{"bindings":{"shared":{"rule":"pattern","params":"^app"}},"severity":{"overlap":"off"}},
         "tracker":{"type":"snowplow","map":{"application_id":"event.app"},"setBy":{"app":["user_id"]}}});
     assert_eq!(
         merge(&app, &plan),
-        json!({"opentp":SPEC_VERSION,"plan":"../tracker","tracker":{"type":"snowplow","event":"event-uri","contexts":{"dimensions":"dimensions-uri"},
+        json!({"opentp":SEPTEMBER_VERSION,"plan":"../tracker","tracker":{"type":"snowplow","event":"event-uri","contexts":{"dimensions":"dimensions-uri"},
         "map":{"dimension_*":"contexts.dimensions","application_id":"event.app"},"setBy":{"app":["user_id"],"tracker":["platform"]},"targets":{"ios":{"map":{"os_version":"contexts.dimensions"}}}},
         "checks":{"bindings":{"shared":{"rule":"pattern","params":"^app"},"plan-only":{"rule":"min-length","params":2}},"severity":{"overlap":"off","unknownCheck":"error"}}})
     );
-    let app = json!({"opentp":SPEC_VERSION,"plan":"../tracker","generate":{"run":[{"generator":"yaml","output":"app.yaml"}]},"mcp":{"tools":["search"]}});
+    let app = json!({"opentp":SEPTEMBER_VERSION,"plan":"../tracker","generate":{"run":[{"generator":"yaml","output":"app.yaml"}]},"mcp":{"tools":["search"]}});
     let result = merge(&app, &plan);
     assert!(result["checks"].get("plugins").is_none());
     for name in ["generate", "mcp", "plan"] {
@@ -137,7 +137,7 @@ fn reject_invalid_settings() {
     fs::copy("tests/data/tracker/opentp.yaml", app.join("opentp.yaml")).unwrap();
     fails(settings::MIXED);
     assert_eq!(
-        settings::load(&app, None, Some(SPEC_VERSION), Log::default()).unwrap_err(),
+        settings::load(&app, None, Some(SEPTEMBER_VERSION), Log::default()).unwrap_err(),
         settings::MIXED
     )
 }

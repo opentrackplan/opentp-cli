@@ -5,7 +5,7 @@ use super::{
     scan::File,
 };
 use crate::{
-    SPEC_VERSION,
+    SEPTEMBER_VERSION,
     model::entries,
     parser::{
         Kind, Node, Pair,
@@ -315,15 +315,15 @@ pub fn quoted_like(node: &Node, value: &str) -> String {
     }
 }
 pub fn header(file: &File, edits: &mut Edits, notes: &mut Notes) {
-    if file.version() != SPEC_VERSION
+    if file.version() != SEPTEMBER_VERSION
         && let Some(value) = file.root().get("opentp")
         && matches!(value.kind, Kind::Scalar(_))
     {
         edits.push(Edit::new(
             value.range.clone(),
-            quoted_like(value, SPEC_VERSION),
+            quoted_like(value, SEPTEMBER_VERSION),
         ));
-        notes.note(format!("opentp: {} -> {SPEC_VERSION}", file.version()))
+        notes.note(format!("opentp: {} -> {SEPTEMBER_VERSION}", file.version()))
     }
 }
 pub fn render_block(data: &Value, indent: usize, eol: &str) -> String {

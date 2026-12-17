@@ -25,18 +25,18 @@ irm https://opentp.dev/install.ps1 | iex
 
 The installers download the latest GitHub release into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release. Releases up to 0.7.4 have no `SHA256SUMS` and are installed with a warning; for any later release a missing `SHA256SUMS` or a checksum mismatch aborts the install. Two optional environment variables change what is installed. Set them on the shell that runs the installer, not on `curl`:
 
-- `OPENTP_VERSION` pins a release, e.g. `0.12.1` (`0.9.1` is the last release for `2026-01` plans).
+- `OPENTP_VERSION` pins a release, e.g. `0.12.2` (`0.9.1` is the last release for `2026-01` plans).
 - `OPENTP_DOWNLOAD_BASE` points at an internal mirror of the release assets (its `.../releases/download` URL). A pinned version is downloaded from `$OPENTP_DOWNLOAD_BASE/v<version>/`; the latest release is resolved only when the base ends with `/releases/download` and redirects `latest/download/<asset>` to `<tag>/<asset>` (GitHub and GitHub Enterprise), so set `OPENTP_VERSION` for any other mirror layout.
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.12.1 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.12.2 bash
 
 curl -fsSL https://opentp.dev/install | \
   OPENTP_DOWNLOAD_BASE="https://github.mycompany.com/<org>/opentp-cli/releases/download" bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.12.1"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.12.2"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -68,15 +68,19 @@ The executable includes the schemas and all checks, transforms and generators. I
 
 ## Quick Start
 
-Published CLI 0.12.1 reads OpenTrackPlan `2026-09` plans. The [December preview](/cli/migrate#december-draft) requires a development build. For `2026-01`, preview [the migration](/cli/migrate) with `opentp migrate --dry-run`. Review skipped paths and any optional values that would become required before allowing writes.
+CLI 0.12.2 reads `2026-11` and `2026-09`. Use the same `opentp` header in
+every file of your plan, including tool settings. For an existing `2026-01`
+or `2026-09` plan, [preview the November upgrade](/cli/migrate#november-upgrade)
+on a copy with `opentp migrate --to 2026-11 --dry-run --json`. Plain
+`opentp migrate` keeps the original January to September route.
 
 ### 1. Create `opentp.yaml`
 
 Create the plan file in your project root:
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-09/opentp.schema.json
-opentp: 2026-09
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/opentp.schema.json
+opentp: 2026-11
 
 info:
   title: My App Tracking Plan
@@ -141,8 +145,8 @@ Settings of the CLI live next to the plan in [`opentp.cli.yaml`](/cli/config). T
 
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
-opentp: 2026-09
-cli: ">=0.12 <0.13"
+opentp: 2026-11
+cli: ">=0.12.2 <0.13"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -168,8 +172,8 @@ mkdir -p events/auth
 
 ```yaml
 # events/auth/login_click.yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-09/event.schema.json
-opentp: 2026-09
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/event.schema.json
+opentp: 2026-11
 
 event:
   key: auth::login_click
@@ -226,15 +230,15 @@ my-tracking-plan/
 Add JSON schema references for autocompletion:
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-09/opentp.schema.json
-opentp: 2026-09
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/opentp.schema.json
+opentp: 2026-11
 ```
 
 Available schemas:
 
-- `https://opentp.dev/schemas/2026-09/opentp.schema.json`: the plan (`opentp.yaml`)
-- `https://opentp.dev/schemas/2026-09/event.schema.json`: events
-- `https://opentp.dev/schemas/2026-09/dict.schema.json`: dictionaries
+- `https://opentp.dev/schemas/2026-11/opentp.schema.json`: the plan (`opentp.yaml`)
+- `https://opentp.dev/schemas/2026-11/event.schema.json`: events
+- `https://opentp.dev/schemas/2026-11/dict.schema.json`: dictionaries
 - `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`)
 
 ## Next Steps
