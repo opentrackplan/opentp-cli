@@ -21,7 +21,7 @@ The [contributor guide](CONTRIBUTING.md) contains the module map and release che
    local-only. Edit CLI docs here and sync the site's generated copy from released refs.
 6. Run commands from the repository root. Several tests depend on repo-relative fixtures.
 7. Preserve behavior covered by fixtures, including ignores, migration output and diagnostics.
-   Record intentional changes separately from the immutable reference.
+   Document intentional changes in the relevant tests and release notes.
 8. Keep webhooks out of plans and drafts. Allow only environment variables named in the
    process's `OPENTP_WEBHOOK_ENV`. Never read an allowlist from the repository. Never execute
    code or call webhooks supplied by a pinned plan in an application repository.
@@ -41,34 +41,26 @@ cargo build --release --locked
 ./target/release/opentp validate --root tests/data/coverage-valid
 ```
 
-Use a full clone, Node 24, npm and tar for the compatibility checks. CI also runs the pinned original tests on Node 22 and 26.
+The [executable checks](tests/compat/README.md) run the current Rust binary on isolated
+copies. A shallow CLI clone is sufficient. The scripts use Node 24 built-ins and need no
+npm install. Node is only a development tool.
 
 ```sh
-node tests/compat/verify.mjs
+node tests/compat/compare.mjs ./target/release/opentp
 node --test scripts/release-guards.test.mjs
 node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
 ```
 
-Pass `../opentp-spec/examples` to exercise the checked-out examples. For the full CI
-rehearsal, use a full clone of the spec at `SPEC_COMMIT` from the workflow
-and pass that SHA after the examples directory. The smoke script checks both
-schema bundles, the shared cases, all four November examples and six upgrades from
-the January and September tags. All writes stay in temporary copies.
+Pass `../opentp-spec/examples` to exercise the checked-out examples. For the full release
+rehearsal, use a specification clone with the published tags at the reviewed `SPEC_COMMIT`
+and pass that SHA after the examples directory. The smoke script checks both schema
+bundles, the shared cases, all four November examples and six upgrades from the January
+and September tags. Historical input formats are covered by specification examples.
 
-The [reference verifier](tests/compat/README.md) extracts Git commit
-`110538a4386f09e53f54f0766cef48042d8c869f` into an isolated temporary directory and runs
-its original 996 tests. Preserve the commit in history when integrating the migration. It is
-the last TypeScript implementation with the offline schema and import collision fixes.
-The verifier then enables Cargo's `reference` feature for a differential overlap test and
-a test-only bridge. Run ordinary Cargo tests without that feature. The complete verifier
-sets up its environment and checks the ledger of original and additional tests.
-
-Never generate expected answers from a Rust candidate. Record deliberate release differences
-in `tests/compat/current.mjs`, `tests/compat/redirect-changes.mjs` and the coverage ledger as
-appropriate. Keep original IDs, titles and test data intact. New cases belong in Rust tests
-or named standalone drivers and `tests/compat/regressions.json`. Exercise all mutating
-commands on copies. Check status, both streams and the file tree after success and failure.
+Keep expected results independent of the code under test. Add new cases to Rust tests
+or the executable checks. Exercise all mutating commands on copies. Check status,
+both streams and the file tree after success and failure.
 
 ## Supported plan versions
 
@@ -138,7 +130,7 @@ jobs require the annotated tag to point to that same commit.
   Validate the migrated tree and check that another run changes nothing.
 - `src/generators/` contains `json`, `yaml`, `template` and `ts`. The `*.ts.txt` files
   are templates for standalone customer output. Test generated TypeScript with the compiler
-  and fake trackers in the verifier. Keep configured inputs and outputs within the settings
+  and the test trackers in `tests/compat/generated.mjs`. Keep configured inputs and outputs within the settings
   directory and check the whole plan before exporting a filtered subset.
 - `src/mcp/` and `src/search/` expose read-only tools. Preserve the protocol versions,
   startup tool groups, resource limits, index invalidation and clean shutdown. Test reloads

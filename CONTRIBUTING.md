@@ -40,7 +40,7 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 - Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The TLS dependency needs a native C/C++ toolchain and CMake. See the [CI matrix](.github/workflows/ci.yml) for platform setup.
 - Git is used for application plans and local repository tests. The test process must be able to bind a loopback port.
-- Use Node.js 24, npm and tar for the full compatibility suite. CI also runs the pinned original tests with Node.js 22 and 26. Native builds and ordinary Rust tests need none of these tools.
+- Cargo builds and tests the CLI from a shallow checkout. The extra command and release scripts use Node.js 24 with its standard library. The release rehearsal also uses tar and a separate specification checkout with the published tags.
 
 ### Getting Started
 
@@ -54,14 +54,15 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 
-### Compatibility checks
+### Test the built executable
 
 ```bash
-node tests/compat/verify.mjs
+node tests/compat/compare.mjs ./target/release/opentp
 node scripts/check-release.mjs - ./target/release/opentp
+node scripts/smoke-release.mjs ./target/release/opentp
 ```
 
-The [compatibility suite](tests/compat/README.md) checks out the original TypeScript source from the pinned Git object in a temporary directory, installs its locked dependencies there, then runs the original tests and compares them with Rust. Use a full clone. For quicker iterations, run `cargo test --locked --test import`. Keep saved inputs and expected answers independent of the candidate. Exercise commands that write files on disposable copies.
+The [executable checks](tests/compat/README.md) run the Rust binary on disposable copies. They need no npm install or CLI history. For focused development, run `cargo test --locked --test import`. Keep expected output independent of the code under test.
 
 ### Project structure
 
@@ -75,10 +76,10 @@ One Cargo package contains the binary and the library used by the CLI and its te
 | `src/transforms/`, `src/checks/` | Key generation, rules, patterns and webhooks |
 | `src/generators/`, `src/import/`, `src/migrate/` | Exports, safe imports and version-specific edits |
 | `src/mcp/`, `src/search/` | Stdio protocol, read-only tools, plan snapshots and search index |
-| `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures, reference evidence and executable comparisons |
+| `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures and executable checks |
 | `schemas/`, `docs/`, `install/` | Public schemas, source documentation and binary installers |
 
-`schemas/opentp.cli.schema.json` is the source for CLI settings. Keep the schema, `src/validation/schema/settings.rs`, tests and docs aligned. The five files in `schemas/spec/` must match the supported spec tag exactly.
+`schemas/opentp.cli.schema.json` is the source for CLI settings. Keep the schema, `src/validation/schema/settings.rs`, tests and docs aligned. The files in `schemas/spec/` and `schemas/spec-2026-11/` must match the September and November tags respectively.
 
 ### Code style and extensions
 
@@ -87,11 +88,11 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 - Add key generation steps to `STEPS`, `check_step` and `apply` in `src/transforms/mod.rs`. Cover parameters, text handling and template use.
 - Add checks to `NAMES` and `builtin` in `src/checks/rules.rs`. Test bindings, failure messages and interaction with portable checks.
 - Add generators to `BUILTINS` and `Context::generate` in `src/generators/mod.rs`. Update command help and review `src/mcp/generate.rs`. Test output paths, stdout, filters, invalid input and MCP output. Compile and execute generated TypeScript when its behavior changes.
-- Keep the reference commit in history. Document deliberate changes to the supported behavior and cover them in the [compatibility tests](tests/compat/README.md).
+- Document deliberate changes to supported behavior and cover them in Rust tests or [executable checks](tests/compat/README.md).
 
 ### Continuous Integration
 
-[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. The Linux job also runs the generated TypeScript modules against test trackers. Pushes to `ci/**` and manual runs exercise packaging without publishing.
 
 The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
 

@@ -194,3 +194,33 @@ fn numeric_identity_and_rendering() {
             .contains("finite number")
     );
 }
+
+#[test]
+fn string_round_trips_and_scalar_resolution() {
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("compat/yaml.json")).unwrap();
+    for row in fixtures["cases"].as_array().unwrap() {
+        let doc = json!({"outer":{"item":{"key":row[0]}}});
+        let yaml = opentp::parser::yaml::stringify(&doc);
+        assert_eq!(parse(&yaml).unwrap().value, doc, "{yaml}");
+        assert!(!yaml.contains('\u{fffd}'));
+        // Ambiguous whitespace and escape sequences only require lossless output.
+        if let Some(expected) = row[1].as_str() {
+            assert_eq!(yaml, expected);
+        }
+    }
+    for row in fixtures["typed"].as_array().unwrap() {
+        let input = format!("k: {}\n", row[0].as_str().unwrap());
+        let result = parse(&input);
+        if let Some(expected) = row.get(1) {
+            let value = result.unwrap().value;
+            if expected.is_number() {
+                assert_eq!(value["k"].as_f64(), expected.as_f64(), "{input}");
+            } else {
+                assert_eq!(value["k"], *expected, "{input}");
+            }
+        } else {
+            assert!(result.unwrap_err().contains("finite number"), "{input}");
+        }
+    }
+}

@@ -177,70 +177,69 @@ fn dense_summaries() {
     );
 }
 
-#[cfg(feature = "reference")]
 #[test]
-fn indexed_vs_reference() {
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let output = std::process::Command::new("node")
-        .current_dir(
-            std::env::var_os("OPENTP_REFERENCE_DIR")
-                .expect("Use node tests/compat/verify.mjs for the reference suite"),
-        )
-        .args([
-            "node_modules/vitest/vitest.mjs",
-            "run",
-            "--config",
-            "tests/compat/record.config.mjs",
-            "--reporter=dot",
-            "-t",
-            "^(?!.*(the CLI|severity|text mode|3,000 events|5,000 events)).*",
-        ])
-        .env("OPENTP_REFERENCE_FILE", file.path())
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{} {}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let mut cases = 0;
-    let mut large = false;
-    for line in std::fs::read_to_string(file.path()).unwrap().lines() {
-        let row: Value = serde_json::from_str(line).unwrap();
-        let config = &row["config"];
-        let d: Dictionaries = serde_json::from_value(row["dictionaries"].clone()).unwrap();
-        let b = bases(config, &d);
-        let events: Vec<_> = array(&row["events"])
-            .iter()
-            .map(|e| input(text(&e["relativePath"]), e.clone()))
-            .collect();
-        let index = OverlapIndex::new(&events, config, &b, &d);
-        if let Some(expected) = row.get("pairs") {
-            large = true;
-            let mut pairs = vec![];
-            let comparisons = index.pairs(|a, _, msg| pairs.push(json!([a, msg])));
-            assert_eq!(events.len(), 1000);
-            assert!(pairs.len() > 1000);
-            assert_eq!(pairs.len(), array(expected).len());
-            for (p, q) in pairs.iter().zip(array(expected)) {
-                assert_eq!(p, q)
-            }
-            assert!(comparisons < (row["comparisons"].as_u64().unwrap() as usize) / 4);
-        } else {
-            cases += 1;
-            let actual = json!(index.all(false));
-            assert_eq!(actual, row["expected"], "case {cases}");
-            if events.len() == 22
-                && events
-                    .iter()
-                    .any(|e| e.path == "a/hub.yaml" && e.ignore().is_empty())
-            {
-                let mut count = 0;
-                index.pairs(|p, _, _| count += usize::from(p == "a/hub.yaml"));
-                assert_eq!(count, 21);
+fn indexed_pairs_match_exhaustive_hits() {
+    // Enumerate the actual hit space independently of the predicate implementation.
+    // The low two bits mean email and link. The third means absent or null.
+    let config = config();
+    let dicts = Dictionaries::from([("auth_methods".into(), vec![json!("email"), json!("link")])]);
+    let b = bases(&config, &dicts);
+    let variants = [
+        (json!({"value":"email"}), 0b001),
+        (json!({"value":"link"}), 0b010),
+        (json!({"enum":["link"],"required":true}), 0b010),
+        (json!({"enum":["email"]}), 0b101),
+        (json!({"enum":["link"]}), 0b110),
+        (json!({"dict":"auth_methods","required":true}), 0b011),
+        (json!({}), 0b111),
+    ];
+    let mut hits = vec![];
+    let mut events = vec![];
+    for i in 0..1000 {
+        let category = i % 47;
+        let (constraint, mask) = &variants[(i / 47) % variants.len()];
+        let target = (i / 7) % 3;
+        let schema =
+            json!({"event_category":{"value":format!("c{category}")},"auth_method":constraint});
+        let variant = json!({"schema":schema});
+        let payload = match target {
+            0 => json!({"web":variant}),
+            1 => json!({"ios":variant}),
+            _ => variant,
+        };
+        let key = format!("e{i:04}");
+        events.push(input(&key, json!({"key":key,"payload":payload})));
+        hits.push((category, target + 1, *mask));
+    }
+    let mut expected = std::collections::BTreeSet::new();
+    for (i, &(category, targets, methods)) in hits.iter().enumerate() {
+        for (j, &(other, platforms, choices)) in hits.iter().enumerate().skip(i + 1) {
+            if category == other && targets & platforms != 0 && methods & choices != 0 {
+                expected.insert((i, j));
             }
         }
     }
-    assert!(large && cases >= 24, "{cases} cases, large={large}");
+    assert!(expected.len() > 1000);
+    let index = OverlapIndex::new(events.iter().rev(), &config, &b, &dicts);
+    let mut actual = std::collections::BTreeSet::new();
+    let comparisons = index.pairs(|a, b, _| {
+        let (i, j) = (
+            a[1..].parse::<usize>().unwrap(),
+            b[1..].parse::<usize>().unwrap(),
+        );
+        assert!(actual.insert((i.min(j), i.max(j))), "duplicate {a} and {b}");
+    });
+    assert_eq!(actual.symmetric_difference(&expected).next(), None);
+    assert!(
+        comparisons < events.len() * (events.len() - 1) / 8,
+        "{comparisons} comparisons"
+    );
+    assert_eq!(
+        index
+            .all(false)
+            .iter()
+            .map(|issue| weight(&issue.message))
+            .sum::<usize>(),
+        expected.len()
+    );
 }

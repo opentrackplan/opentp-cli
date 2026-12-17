@@ -29,15 +29,6 @@ codegen-units = 1
 [profile.dev]
 debug = 1
 
-[features]
-# Additional differential tests that require the pinned npm development tools.
-reference = []
-
-[[example]]
-name = "compat"
-path = "tests/compat/bridge.rs"
-required-features = ["reference"]
-
 [target."cfg(windows)".dependencies]
 same-file = "1.0.6"
 winapi-util = "0.1.11"

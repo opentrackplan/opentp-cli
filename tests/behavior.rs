@@ -1,5 +1,4 @@
-//! Table-driven checks from the historical Vitest calls. Each vector records
-//! the original test ID so regressions are attributable even in shared cases.
+//! Data-driven tests of plan loading, resolution and validation.
 use opentp::{
     config::validate::validate_config,
     diagnostics::Issue,
@@ -13,58 +12,31 @@ use serde_json::{Value, json};
 
 #[derive(Deserialize)]
 struct Vector {
-    id: String,
     op: String,
     args: Value,
     output: Value,
     #[serde(default)]
     error: bool,
 }
-// Only the documented plugin removal changes the frozen expectations. The
-// underlying inputs and legacy results are still checked by their digest.
-fn expected(row: &Vector) -> Value {
-    match row.id.as_str() {
-        "TS-0003" | "TS-0009" | "TS-0439" | "TS-0905" | "TS-0912" => {
-            let text = row.output.to_string()
-                .replace("a built-in or plugin check", "a built-in check")
-                .replace("(built-in checks, or plugins from checks.plugins or --external-rules)", "(use a built-in check or a webhook binding)")
-                .replace("(custom steps: keygen.plugins in opentp.cli.yaml, or --external-transforms)", "(available: lower, upper, trim, replace, collapse, keep, to-camel-case, to-kebab, to-snake-case, to-underscore, transliterate, truncate)");
-            serde_json::from_str(&text).unwrap()
-        }
-        "TS-0010" => {
-            assert_eq!(row.args[2]["pluginsSkipped"], true);
-            assert_eq!(row.output, json!([]));
-            json!([
-                "checks.bindings.x.rule: unknown rule 'plugin-rule' (use a built-in check or a webhook binding)"
-            ])
-        }
-        // Three JS rules in the archived case could throw. The fourth check
-        // is the built-in length check and still has to report its failure.
-        "TS-0843" if row.op == "validateWithRules" => {
-            let results = row.output.as_array().unwrap();
-            assert_eq!(results.len(), 4);
-            assert!(results[..3].iter().all(|v| v["code"] == "CHECK_FAILED"));
-            json!([results[3]])
-        }
-        _ => row.output.clone(),
-    }
-}
 
 fn replay(source: &str, mut execute: impl FnMut(&Vector) -> Result<Value, String>) {
     let mut failures = 0;
     let rows: Vec<Vector> = serde_json::from_str(source).unwrap();
     assert!(!rows.is_empty());
-    for r in rows {
+    for (index, r) in rows.into_iter().enumerate() {
         let (error, result) = match execute(&r) {
             Ok(value) => (false, value),
             Err(e) => (true, Value::String(e)),
         };
-        let wanted = expected(&r);
+        let wanted = r.output;
         if r.error != error || result != wanted {
             if failures < 12 {
                 eprintln!(
                     "{} {} expected error={} {}\n got error={error} {result}",
-                    r.id, r.op, r.error, wanted
+                    index + 1,
+                    r.op,
+                    r.error,
+                    wanted
                 )
             }
             failures += 1
@@ -108,7 +80,7 @@ fn transform_cases() {
             "getStepNames" => json!(STEPS),
             "getStepProblem" => {
                 let err = transforms::check_step(&a[0]).err();
-                // JSON represents a missing JavaScript argument as null.
+                // Omitted arguments use null in the fixture.
                 if a[0].is_null() {
                     json!(err.map(|e| e.replacen("step null", "step undefined", 1)))
                 } else {
@@ -430,7 +402,7 @@ fn plan_sources() {
             "parsePlanSource" => {
                 let mut v = json!(parse(text(&a[0]), Path::new(text(&a[1])))?);
                 if let Some(dir) = v["dir"].as_str() {
-                    // The frozen POSIX fixtures start at the drive root on
+                    // The POSIX fixtures start at the drive root on
                     // Windows. Require the current drive, then compare the
                     // entire path below that root with the original vector.
                     let portable = if cfg!(windows) && text(&r.output["dir"]).starts_with('/') {

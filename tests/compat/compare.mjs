@@ -1,4 +1,4 @@
-// Compare a trusted standalone executable with the captured CLI on isolated fixture copies.
+// Verify CLI output, exit codes and file changes on isolated copies.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -16,29 +16,21 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { applyReleaseChanges } from "./current.mjs";
+import { version } from "./current.mjs";
 
-const [binary, through = "P9", ...extra] = process.argv.slice(2);
-if (!binary || !/^P[1-9]$/.test(through) || extra.length) {
-  console.error("Usage: node compare.mjs <executable> [P1-P9]");
+const [binary, ...extra] = process.argv.slice(2);
+if (!binary || extra.length) {
+  console.error("Usage: node tests/compat/compare.mjs <executable>");
   process.exit(2);
 }
 const hash = (data) => createHash("sha256").update(data).digest("hex");
-const digest = "3bdd9b1b12add987df23bb6ce6f399ff7a906ada9d506dd54234b4111624f9cf";
-const bytes = readFileSync(new URL("./contracts.json", import.meta.url));
-if (hash(bytes) !== digest) throw Error("Contract file checksum mismatch");
-const suite = JSON.parse(bytes);
-if (
-  suite.reference !==
-  JSON.parse(readFileSync(new URL("./test-map.json", import.meta.url), "utf8")).reference
-)
-  throw Error("Wrong reference");
-applyReleaseChanges(suite);
+const suite = JSON.parse(readFileSync(new URL("./contracts.json", import.meta.url), "utf8"));
+for (const { expected } of suite.cases) {
+  expected.stdout = expected.stdout.replaceAll("<VERSION>", version);
+  expected.stderr = expected.stderr.replaceAll("<VERSION>", version);
+}
 const exe = realpathSync(binary);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
-const selected = suite.cases.filter(
-  (test) => Number(test.phase.slice(1)) <= Number(through.slice(1)),
-);
 
 function initialFiles(test) {
   const inputs = { ...suite.inputs, ...test.files };
@@ -97,16 +89,16 @@ function run(test, temp) {
     writeFileSync(path, data, { flag: "wx" });
   }
   const old = snapshot(root);
-  const args = test.driver ? [test.driver, exe, ...test.args] : test.args;
-  // On macOS, the reference can truncate long reports on Node child-process pipes.
-  // Capture regular files outside the fixture tree and check pipe behavior separately.
+  const mcp = test.id === "mcp-smoke";
+  const args = mcp ? [resolve("tests/mcp-smoke.mjs"), exe, ...test.args] : test.args;
+  // Capture regular files outside the fixture tree. Streams have separate slow-reader tests.
   const stdout = join(temp, "stdout");
   const stderr = join(temp, "stderr");
   const out = openSync(stdout, "wx");
   const err = openSync(stderr, "wx");
   let result;
   try {
-    result = spawnSync(test.driver ? process.execPath : exe, args, {
+    result = spawnSync(mcp ? process.execPath : exe, args, {
       cwd: root,
       env,
       timeout: 30000,
@@ -158,7 +150,7 @@ function run(test, temp) {
 }
 
 let failed = 0;
-for (const test of selected) {
+for (const test of suite.cases) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "opentp-compare-")));
   try {
     run(test, root);
@@ -169,5 +161,5 @@ for (const test of selected) {
     rmSync(root, { recursive: true, force: true });
   }
 }
-console.log(`${selected.length - failed}/${selected.length} contracts passed through ${through}`);
-if (failed || !selected.length) process.exitCode = 1;
+console.log(`${suite.cases.length - failed}/${suite.cases.length} CLI contracts passed`);
+if (failed || !suite.cases.length) process.exitCode = 1;

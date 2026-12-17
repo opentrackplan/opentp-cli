@@ -1,11 +1,12 @@
 // Compare the actual bytes. JSON.parse alone hides differences beyond MAX_SAFE_INTEGER.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const [candidate, reference] = process.argv.slice(2).map((arg) => resolve(arg));
+const binary = resolve(process.argv[2]);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
 const { inputs } = JSON.parse(readFileSync(new URL("./contracts.json", import.meta.url)));
 const root = mkdtempSync(join(tmpdir(), "opentp-numbers-"));
@@ -30,24 +31,31 @@ const numbers = [
   "1.7976931348623157e308",
 ];
 
-function compare(args, status = 0) {
-  function run(file) {
-    const bundle = file.endsWith(".cjs");
-    const result = spawnSync(bundle ? process.execPath : file, bundle ? [file, ...args] : args, {
-      cwd: root,
-      env,
-      encoding: "utf8",
-      timeout: 10000,
-    });
-    if (result.error) throw result.error;
-    assert.equal(result.status, status, result.stderr || result.stdout.slice(0, 800));
-    return result;
-  }
-  const expected = run(reference);
-  const actual = run(candidate);
-  assert.equal(actual.stderr, expected.stderr);
-  assert.equal(actual.stdout, expected.stdout, args.join(" "));
-  return actual.stdout;
+// Exact bytes also cover exponent formatting, signed zero and the numeric filter.
+const checksums = {
+  "0 validate --json": "80e54ded191f0442ef7e61f0719a1da4eb35279e900831eaf572acb2ae7271e1",
+  "0 generate json --target web":
+    "4f450bc2bd6083238717321f9a79fbec2bb9b1896b45392755869571c023a9b8",
+  "0 generate yaml --target web":
+    "2f0c1f9a849f727672cc66bb00410e3e87a2fbfa1ea8f717a54240526ae8c077",
+  "0 generate ts --target web": "78f93d3994d5c600568e8d76219247652c4545867d61de328707a60f7f12a9bc",
+  "0 generate json --no-pretty --taxonomy rank=9007199254740992":
+    "f7c114f0e3b482833463c1aebc7066288ff79dc2225b3c94d0719ad38924fe8b",
+  "0 generate json --no-pretty --taxonomy rank=0x20000000000001":
+    "f7c114f0e3b482833463c1aebc7066288ff79dc2225b3c94d0719ad38924fe8b",
+  "0 generate template --file numbers.tpl":
+    "448e58cdb93a8590b690c9b0e0f2229ce4e97690455ac0efc9b3ba30af529372",
+  "1 validate --json": "350815d98ad6d414465bf2258c8f996431c7eded81b65b88c62c675e526d0e1d",
+};
+
+function check(args, status = 0) {
+  const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 10000 });
+  if (result.error) throw result.error;
+  assert.equal(result.status, status, result.stderr || result.stdout.slice(0, 800));
+  assert.equal(result.stderr, "");
+  const key = [status, ...args].join(" ");
+  assert.equal(createHash("sha256").update(result.stdout).digest("hex"), checksums[key], key);
+  return result.stdout;
 }
 
 try {
@@ -79,19 +87,19 @@ ${definitions}
 ${values}
 `;
   writeFileSync(path, valid);
-  compare(["validate", "--json"]);
-  for (const format of ["json", "yaml", "ts"]) compare(["generate", format, "--target", "web"]);
+  check(["validate", "--json"]);
+  for (const format of ["json", "yaml", "ts"]) check(["generate", format, "--target", "web"]);
   for (const value of ["9007199254740992", "0x20000000000001"]) {
-    const data = compare(["generate", "json", "--no-pretty", "--taxonomy", `rank=${value}`]);
+    const data = check(["generate", "json", "--no-pretty", "--taxonomy", `rank=${value}`]);
     assert.equal(JSON.parse(data).events.length, 1);
   }
   writeFileSync(
     join(root, "numbers.tpl"),
     "{{#each events}}{{taxonomy.rank}} {{payload}}{{/each}}",
   );
-  compare(["generate", "template", "--file", "numbers.tpl"]);
+  check(["generate", "template", "--file", "numbers.tpl"]);
   writeFileSync(path, valid.replace("example: 1e-6", "example: 1e-8, value: 1e-6, minimum: 1e-5"));
-  compare(["validate", "--json"], 1);
+  check(["validate", "--json"], 1);
   console.log("Numeric boundaries verified across validation, filters and all four generators");
 } finally {
   rmSync(root, { recursive: true, force: true });

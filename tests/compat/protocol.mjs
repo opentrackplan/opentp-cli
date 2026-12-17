@@ -1,5 +1,4 @@
-// Compare complete stdio sessions, including structured and rendered results.
-// Accept a second executable (or the reference .cjs bundle) for differential tests.
+// Verify both MCP protocol revisions over stdio with the shipped executable.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,8 +7,8 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { version } from "./current.mjs";
 
-const [candidate, reference] = process.argv.slice(2);
-if (!candidate) throw Error("Usage: node tests/compat/protocol.mjs <executable> [reference]");
+const [candidate, ...extra] = process.argv.slice(2);
+if (!candidate || extra.length) throw Error("Usage: node tests/compat/protocol.mjs <executable>");
 const plan = "tests/data/coverage-valid";
 const event = "events/auth/2/false/login_button_click.yaml";
 const key = "auth::login_button_click::click::login_button::p2::internal-false";
@@ -55,9 +54,7 @@ const metadata = {
   "io.modelcontextprotocol/clientCapabilities": {},
 };
 async function session(command, modern) {
-  const bundle = command.endsWith(".cjs");
-  const args = [...(bundle ? [resolve(command)] : []), "mcp", "--root", plan];
-  const child = spawn(bundle ? process.execPath : resolve(command), args, {
+  const child = spawn(resolve(command), ["mcp", "--root", plan], {
     env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k))),
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -112,20 +109,6 @@ for (const modern of [false, true]) {
   assert.equal(implementation(replies[0]).version, version);
   for (const row of replies) {
     if (implementation(row)) assert.equal(implementation(row).version, version);
-  }
-  if (reference) {
-    const original = await session(reference, modern);
-    for (const row of original) {
-      const info = implementation(row);
-      if (info) {
-        assert.equal(info.version, "0.11.0");
-        info.version = version;
-      }
-    }
-    for (const [i, row] of replies.entries()) {
-      const [method, params] = cases[i - 1] ?? ["handshake"];
-      assert.deepEqual(row, original[i], `${protocol} ${method} ${params?.name ?? ""}`);
-    }
   }
   assert.equal(replies.length, 23);
   assert.equal(

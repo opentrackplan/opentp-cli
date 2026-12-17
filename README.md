@@ -96,7 +96,7 @@ cargo build --release --locked
 
 The executable includes the schemas and all checks, transforms and generators. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
 
-See [Contributing](CONTRIBUTING.md) and the [compatibility checks](tests/compat/README.md) to compare a build with the previous CLI.
+See [Contributing](CONTRIBUTING.md) and the [executable checks](tests/compat/README.md) to test the Rust CLI.
 
 ## Quick Start
 

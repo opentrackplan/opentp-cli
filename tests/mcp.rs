@@ -227,3 +227,139 @@ fn bounded_responses_and_transport_recovery() {
     assert_eq!(replies[3]["error"]["code"], -32602);
     assert_eq!(replies[4]["result"], json!({}));
 }
+
+#[test]
+fn discovery_and_execution_obey_the_same_tool_groups() {
+    let dir = plan();
+    let (mut store, _) = start(dir.path()).unwrap();
+    let snap = store.current().unwrap();
+    let full = Groups::all().tools();
+    assert_eq!(full.len(), 9);
+    for (group, enabled) in [
+        (
+            "describe",
+            &[
+                "describe_plan",
+                "get_event",
+                "get_dictionary",
+                "list_dictionaries",
+                "suggest_event",
+            ][..],
+        ),
+        ("search", &["search_events"][..]),
+        ("validate", &["validate_plan", "validate_event_draft"][..]),
+        ("generate", &["generate"][..]),
+    ] {
+        let groups = Groups::new([group]);
+        let tools = groups.tools();
+        assert_eq!(tools.len(), enabled.len());
+        assert_eq!(
+            groups.capabilities().get("resources").is_some(),
+            group == "describe"
+        );
+        for tool in &full {
+            let name = tool["name"].as_str().unwrap();
+            assert_eq!(tool["annotations"]["readOnlyHint"], true);
+            assert_eq!(
+                tools.iter().any(|t| t["name"] == name),
+                enabled.contains(&name)
+            );
+            if !enabled.contains(&name) {
+                assert!(
+                    snap.call(groups, name, &json!({}))
+                        .unwrap_err()
+                        .contains("not found")
+                );
+            }
+        }
+        if group != "describe" {
+            assert!(!groups.instructions().contains("get_event"));
+        }
+    }
+}
+
+#[test]
+fn search_handles_unicode_ties_limits_and_large_enums() {
+    use opentp::search::{TrigramIndex, document, normalize, trigrams, words};
+    assert_eq!(normalize("ÉCOLE"), "ecole");
+    assert_eq!(
+        words("ÉCOLE::home-page 7 11 x"),
+        ["ecole", "home", "page", "11"]
+    );
+    assert_eq!(trigrams("ab cd"), ["_ab", "ab_", "_cd", "cd_"]);
+    let doc = document(
+        "checkout::pay",
+        &json!({"label":["Résumé","mobile"],"private":null}),
+        &json!({"web":{"current":"v2","v2":{"schema":{
+            "plan":{"name":"level","title":"Plan","enum":["trial","paid"]},
+            "transaction":{"enum":["omit",1,2,3,4,5,6,7,8,9,10]},
+            "flags":{"value":[false,0,"new"]}
+        }}}}),
+    );
+    for part in [
+        "checkout::pay",
+        "Résumé",
+        "mobile",
+        "level",
+        "trial",
+        "paid",
+        "transaction",
+        "false",
+        "0",
+        "new",
+    ] {
+        assert!(doc.lines().any(|s| s == part), "{part} missing");
+    }
+    assert!(!doc.contains("omit"));
+    let index = TrigramIndex::new([doc.as_str(), "Résumé", "Résumé", "other"]);
+    for q in ["x", "---", "unrelatedword"] {
+        assert!(index.search(q, 4).is_empty(), "{q}");
+    }
+    let top = index.search("resume", 2);
+    assert_eq!(top.iter().map(|h| h.index).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(top[0].score, top[1].score);
+    assert_eq!(index.search("resume resume", 1)[0].score, top[0].score);
+    assert!(TrigramIndex::new(["", "a"]).search("go", 1).is_empty());
+}
+
+#[test]
+fn mcp_exports_resolve_selected_keys_and_never_write_files() {
+    let dir = plan();
+    let (mut store, groups) = start(dir.path()).unwrap();
+    let snap = store.current().unwrap();
+    let call = |name, args| snap.call(groups, name, &args);
+    let summary = call("describe_plan", json!({})).unwrap();
+    assert_eq!(summary["counts"]["events"], 4);
+    assert_eq!(summary["key"]["keygen"], true);
+    let mut exported = vec![];
+    for format in ["json", "yaml"] {
+        let args = json!({"generator":format,"keys":[KEY]});
+        let result = call("generate", args).unwrap();
+        assert_eq!(result["eventCount"], 1);
+        let text = result["output"].as_str().unwrap();
+        assert_eq!(result["bytes"], text.len());
+        let doc = opentp::parser::parse(text).unwrap().value;
+        assert_eq!(doc["events"][0]["key"], KEY);
+        assert_eq!(doc["events"][0]["taxonomy"]["priority_level"], 2);
+        assert_eq!(doc["events"][0]["taxonomy"]["is_internal"], false);
+        exported.push(doc);
+    }
+    assert_eq!(exported[0], exported[1]);
+    for args in [
+        json!({"generator":"json","keys":["missing"]}),
+        json!({"run":99}),
+        json!({}),
+    ] {
+        assert!(call("generate", args).is_err());
+    }
+    assert!(!dir.path().join("build").exists());
+    let source = fs::read_to_string(dir.path().join(EVENT)).unwrap();
+    let valid = call("validate_event_draft", json!({"path":EVENT,"yaml":source})).unwrap();
+    assert_eq!(valid["valid"], true);
+    assert_eq!(valid["expectedKey"], KEY);
+    for path in ["../outside.yaml", "events/wrong.yaml"] {
+        let result = call("validate_event_draft", json!({"path":path,"yaml":source}));
+        assert!(result.is_err() || result.unwrap()["valid"] == false);
+    }
+    assert_eq!(fs::read_to_string(dir.path().join(EVENT)).unwrap(), source);
+}
