@@ -18,6 +18,8 @@ struct Document<'a> {
     presence_changes: &'a [PresenceChange],
     manual: &'a [Finding],
     summary: &'a Summary,
+    #[serde(flatten)]
+    review: Option<&'a migrate::Review>,
     #[serde(skip_serializing_if = "<[Finding]>::is_empty")]
     errors: &'a [Finding],
 }
@@ -65,6 +67,17 @@ fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
             log.warn("Writing these changes requires --accept-required-values or a correction in the source plan.");
         }
     }
+    if let Some(review) = &out.review {
+        for delta in &review.semantic_changes {
+            log.warn(format!("{}: {}", place(delta), delta.message));
+        }
+        if !review.blockers.is_empty() {
+            grouped(&out.warnings, log, true, verbose);
+            grouped(&review.blockers, log, false, true);
+            log.error("Migration blocked. Resolve these findings and repeat the preview. No files were written.");
+            return Ok(());
+        }
+    }
     if !out.errors.is_empty() {
         grouped(&out.warnings, log, true, verbose);
         log.error(if out.write_error {
@@ -74,6 +87,9 @@ fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
         });
         for e in &out.errors {
             eprintln!("    {}: {}", place(e), e.message)
+        }
+        if let Some(recovery) = out.review.as_ref().and_then(|r| r.recovery.as_deref()) {
+            log.error(recovery);
         }
         return Ok(());
     }
@@ -155,8 +171,13 @@ fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
     match s.mode {
         Mode::Check => {
             log.error(format!(
-                "Migration to {} needed (run opentp migrate) {counts}",
-                s.to
+                "Migration to {} needed (run opentp migrate{}) {counts}",
+                s.to,
+                if out.review.is_some() {
+                    " --to 2026-12"
+                } else {
+                    ""
+                }
             ));
             return Ok(());
         }
@@ -180,11 +201,12 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
     } else {
         Mode::Write
     };
-    let out = migrate::migrate_reviewed(
+    let out = migrate::migrate_to(
         &o.root,
         o.cli_config.as_deref(),
         mode,
         o.accept_required_values,
+        o.to_december,
     );
     if let Some(message) = &out.usage_error {
         for line in message.lines() {
@@ -198,6 +220,7 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
             presence_changes: &out.presence_changes,
             manual: &out.manual,
             summary: &out.summary,
+            review: out.review.as_ref(),
             errors: &out.errors,
         })?;
     } else {

@@ -63,11 +63,14 @@ export function applyReleaseChanges(suite) {
       case "version":
       case "help":
         expected.stdout = expected.stdout.replace("v0.11.0", `v${version}`);
-        if (test.id === "help") {
+        if (test.id === "version") {
+          expected.stdout += "Development build with draft 2026-12 support\n";
+        } else {
           expected.stdout = expected.stdout
+            .replace("(spec 2026-09)\n", "$&Development build with draft 2026-12 support\n")
             .replace(
               "  --dry-run                        Write nothing; show what would change\n",
-              "$&  --accept-required-values         Accept making all reported optional constants required\n",
+              "$&  --to 2026-12                     Upgrade a 2026-01 or 2026-09 plan to the draft after preflight\n  --accept-required-values         Accept making all reported optional constants required\n",
             )
             .replace(
               /^ {2}--(?:allow-plugins|external-[a-z]+).*\n|^ {2}OPENTP_ALLOW_PLUGINS.*\n/gm,

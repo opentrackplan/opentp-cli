@@ -117,12 +117,29 @@ impl Validator<'_> {
         } = site;
         let key = event.map_or("", |e| e.key.as_str());
         let dicts = &self.plan.dicts;
-        let checks = &f["checks"];
-        let item_checks = &f["items"]["checks"];
+        // The December contract pass already checked all portable constraints,
+        // including inherited choices. Run only local handlers here.
+        let december = self.plan.profile() == crate::Spec::December;
+        let local = |rules: &Value| {
+            if december && rules.is_object() {
+                Some(Value::Object(
+                    entries(rules)
+                        .filter(|(id, _)| self.checks.kind(id) != crate::checks::Kind::Portable)
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
+                ))
+            } else {
+                None
+            }
+        };
+        let handlers = local(&f["checks"]);
+        let item_handlers = local(&f["items"]["checks"]);
+        let checks = handlers.as_ref().unwrap_or(&f["checks"]);
+        let item_checks = item_handlers.as_ref().unwrap_or(&f["items"]["checks"]);
         if w.get("value").is_some() {
             let path = format!("{at}.value");
             let value = &f["value"];
-            if event.is_some() {
+            if !december && event.is_some() {
                 push(out, &path, fields::value_problems(value, f, dicts))
             }
             self.run_checks(value, checks, name, key, &path, out);
@@ -132,52 +149,69 @@ impl Validator<'_> {
         } else if event.is_some() && f.get("value").is_some() && w["checks"].is_object() {
             self.run_checks(
                 &f["value"],
-                &w["checks"],
+                local(&w["checks"]).as_ref().unwrap_or(&w["checks"]),
                 name,
                 key,
                 &format!("{at}.value"),
                 out,
             );
         }
-        for (def, merged, prefix) in [(w, f, ""), (&w["items"], &f["items"], ".items")] {
-            let members = array(&def["enum"]);
-            if members.is_empty() || (prefix.is_empty() && f["type"] == "array") {
-                continue;
-            }
-            let portable = self.checks.portable_only(&merged["checks"]);
-            for (i, value) in members.iter().enumerate() {
-                let path = format!("{at}{prefix}.enum[{i}]");
-                if event.is_some() {
-                    push(out, &path, fields::value_problems(value, merged, dicts))
+        if !december {
+            for (def, merged, prefix) in [(w, f, ""), (&w["items"], &f["items"], ".items")] {
+                let members = array(&def["enum"]);
+                if members.is_empty() || (prefix.is_empty() && f["type"] == "array") {
+                    continue;
                 }
-                self.run_checks(value, &portable, name, key, &path, out)
+                let portable = self.checks.portable_only(&merged["checks"]);
+                for (i, value) in members.iter().enumerate() {
+                    let path = format!("{at}{prefix}.enum[{i}]");
+                    if event.is_some() {
+                        push(out, &path, fields::value_problems(value, merged, dicts))
+                    }
+                    self.run_checks(value, &portable, name, key, &path, out)
+                }
             }
-        }
-        if example && let Some(value) = w.get("example") {
-            let path = format!("{at}.example");
-            if event.is_some() {
-                push(out, &path, fields::examples(value, f, dicts))
-            }
-            self.run_checks(
-                value,
-                &self.checks.portable_only(checks),
-                name,
-                key,
-                &path,
-                out,
-            );
-            if value.is_array() {
+            if example && let Some(value) = w.get("example") {
+                let path = format!("{at}.example");
+                if event.is_some() {
+                    push(out, &path, fields::examples(value, f, dicts))
+                }
                 self.run_checks(
                     value,
-                    &self.checks.portable_only(item_checks),
+                    &self.checks.portable_only(checks),
                     name,
                     key,
                     &path,
                     out,
-                )
+                );
+                if value.is_array() {
+                    self.run_checks(
+                        value,
+                        &self.checks.portable_only(item_checks),
+                        name,
+                        key,
+                        &path,
+                        out,
+                    )
+                }
             }
         }
+        self.check_metadata(&site, false, out);
+    }
+
+    fn check_metadata(&self, site: &Site<'_>, portable_only: bool, out: &mut Vec<Issue>) {
+        let Site {
+            name,
+            at,
+            written: w,
+            field: f,
+            event,
+            ..
+        } = *site;
+        let key = event.map_or("", |e| e.key.as_str());
+        let dicts = &self.plan.dicts;
         let pii = &self.plan.spec()["events"]["pii"];
+        let start = out.len();
         if w["pii"].is_object() && f["pii"].is_object() && pii.is_object() {
             if event.is_some() {
                 push(
@@ -193,9 +227,10 @@ impl Validator<'_> {
                     &pii["schema"][k]
                 };
                 if let Some(value) = f["pii"].get(k) {
+                    let checks = portable_only.then(|| self.checks.portable_only(&def["checks"]));
                     self.run_checks(
                         value,
-                        &def["checks"],
+                        checks.as_ref().unwrap_or(&def["checks"]),
                         &format!("{name}.pii.{k}"),
                         key,
                         &format!("{at}.pii.{k}"),
@@ -204,7 +239,13 @@ impl Validator<'_> {
                 }
             }
         }
+        if self.plan.profile() == crate::Spec::December {
+            for issue in &mut out[start..] {
+                issue.rule = Some("metadata".into());
+            }
+        }
     }
+
     pub(super) fn payload(&self, e: &Event, ig: &Ignores<'_>, out: &mut Vec<Issue>) -> Vec<String> {
         let p = self.plan;
         let resolved = e.resolved(&p.config, &p.dicts);
@@ -214,14 +255,15 @@ impl Validator<'_> {
         for (target, t) in &resolved.targets {
             let base = &p.bases[target];
             for (k, v) in t.versions.iter() {
-                let prefix = if k == UNVERSIONED {
-                    format!("payload.{target}.schema")
-                } else {
-                    format!("payload.{target}.{k}.schema")
-                };
+                let prefix =
+                    if k == UNVERSIONED && !(t.versioned && p.profile() == crate::Spec::December) {
+                        format!("payload.{target}.schema")
+                    } else {
+                        format!("payload.{target}.{k}.schema")
+                    };
                 let start = out.len();
                 let exempt = v.meta.as_ref().is_some_and(deprecated);
-                let fields = effective(&v.schema, base, &p.dicts);
+                let fields = effective(v, base, &p.dicts);
                 for (&name, entry) in &fields {
                     let Some(w) = entry.event else { continue };
                     let at = format!("{prefix}.{name}");
@@ -231,6 +273,20 @@ impl Validator<'_> {
                             unknown_field(name, target, base.fields.keys().map(String::as_str)),
                         ));
                         continue;
+                    }
+                    if p.profile() == crate::Spec::December {
+                        let mut sources = entry
+                            .base
+                            .into_iter()
+                            .flat_map(|b| b.sites.iter().map(String::as_str))
+                            .collect::<Vec<_>>();
+                        sources.extend(v.inherited_from.as_deref());
+                        sources.push(&v.written_path);
+                        // Identical inherited declarations were already checked once
+                        // at their source. A changed field needs its own verdict.
+                        if entry.base.is_none_or(|b| b.field != *entry.field) {
+                            self.contract(&entry.field, &at, &sources, out);
+                        }
                     }
                     let ignored = ig.fields.contains(name);
                     let mut weakened = false;
@@ -244,7 +300,12 @@ impl Validator<'_> {
                         } else {
                             format!("{at}.{}", problem.keyword)
                         };
-                        out.push(Issue::new(path, &problem.message))
+                        let issue = Issue::new(path, &problem.message);
+                        out.push(if problem.rule == "narrowing" {
+                            issue.draft_rule(p.profile(), "membership")
+                        } else {
+                            issue
+                        })
                     }
                     let own = v.own_schema.get(name);
                     if let Some(own) = own {
@@ -264,18 +325,18 @@ impl Validator<'_> {
                     {
                         out.push(Issue::new(&at, always(name, reason)))
                     }
+                    let site = Site {
+                        name,
+                        at: &at,
+                        written: w,
+                        field: &entry.field,
+                        event: Some(e),
+                        example: own.is_some_and(|def| def.get("example").is_some()),
+                    };
                     if !ignored {
-                        self.check_site(
-                            Site {
-                                name,
-                                at: &at,
-                                written: w,
-                                field: &entry.field,
-                                event: Some(e),
-                                example: own.is_some_and(|def| def.get("example").is_some()),
-                            },
-                            out,
-                        );
+                        self.check_site(site, out);
+                    } else if p.profile() == crate::Spec::December {
+                        self.check_metadata(&site, true, out);
                     }
                 }
                 if !exempt {

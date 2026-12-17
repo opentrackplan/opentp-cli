@@ -39,7 +39,18 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-This CLI reads OpenTrackPlan **2026-09** (the [specification](https://github.com/opentrackplan/opentp-spec)). `2026-01` plans are upgraded with `opentp migrate`.
+Published CLI 0.12.1 reads OpenTrackPlan **2026-09** (the [specification](https://github.com/opentrackplan/opentp-spec)). `2026-01` plans are upgraded with `opentp migrate`.
+
+### Development preview
+
+The local Rust build can also read the **2026-12 working draft**. Confirm that
+`opentp --version` includes the draft line. The public installers still serve
+the September reader. Each document keeps its explicit `opentp` header.
+The root selects one profile for the whole plan.
+
+To review a migration on a disposable copy, build with `cargo build --locked --release`
+and run `target/release/opentp migrate --to 2026-12 --root ./copy --dry-run --json`.
+Read [the draft migration guide](docs/migrate.md#december-draft) before writing.
 
 ## Installation
 
@@ -211,13 +222,13 @@ opentp validate
 # ✓ All events are valid count=1
 ```
 
-The CLI bundles the `2026-09` JSON Schemas for `opentp.yaml`, events and dictionaries. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
+The CLI bundles versioned JSON Schemas for `opentp.yaml`, events and dictionaries. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
 
 `opentp validate` also checks the plan as a whole. Unreadable event or dictionary files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). If a YAML file under the events root does not match the path template, `validate` and `fix` warn and skip it. Use `--json` to see every skipped path. These warnings, unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
 
 ### Upgrading a 2026-01 plan
 
-opentp 0.10 and later read only OpenTrackPlan `2026-09`. In a plan repository on `2026-01`, run:
+Releases 0.10 through 0.12.1 read OpenTrackPlan `2026-09`. In a plan repository on `2026-01`, run:
 
 ```bash
 opentp migrate --dry-run    # see what would change
@@ -241,7 +252,7 @@ Bump every pinned opentp (`OPENTP_VERSION`, CI images, the `cli` range) to 0.12.
 | `opentp generate yaml` | Export as YAML |
 | `opentp generate ts --target <id>` | Self-contained TypeScript module of the target: one typed function per event that calls the tracker |
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
-| `opentp migrate` | Upgrade a `2026-01` plan to `2026-09` |
+| `opentp migrate` | Upgrade a `2026-01` plan to `2026-09`. The development build also accepts an explicit `--to 2026-12`. |
 | `opentp mcp` | Serve the plan to AI agents over MCP (stdio, read-only tools) |
 | `opentp import <file>` | Validate YAML documents separated by `---` and write each event to a distinct file. Two documents targeting the same path always fail the batch, even with `--force`. |
 | `opentp --help` | Show help                                           |

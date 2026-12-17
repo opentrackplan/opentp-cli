@@ -1,13 +1,13 @@
 ---
 title: migrate
-description: Upgrade a tracking plan from OpenTrackPlan 2026-01 to 2026-09.
+description: Upgrade a January plan to September or preview the December draft on a copy.
 sidebar:
   order: 5
 ---
 
 # opentp migrate
 
-Upgrade a tracking plan from OpenTrackPlan `2026-01` to `2026-09`. If the plan already uses `2026-09`, follow the [CLI upgrade instructions](/cli/config#upgrading-the-cli) to update tool settings.
+By default, upgrade a tracking plan from OpenTrackPlan `2026-01` to `2026-09`. The development build also has an explicit [December draft](#december-draft) route. If the plan already uses `2026-09`, follow the [CLI upgrade instructions](/cli/config#upgrading-the-cli) to update tool settings.
 
 When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.12.1, it exits with code `2`.
 
@@ -30,12 +30,84 @@ opentp migrate [options]
 | `--root <path>`, `-r <path>` | Plan root, the directory with `opentp.yaml` (default: `$OPENTP_ROOT`, otherwise the current directory) |
 | `--check` | Write nothing and exit `1` when a file would change (for CI) |
 | `--accept-required-values` | Accept every reported optional constant becoming mandatory. This only permits writes when all other preflight checks pass. |
-| `--dry-run` | Write nothing; print what would change (exit `0`) |
+| `--dry-run` | Write nothing and print what would change. The December preview returns `1` on blockers. |
+| `--to 2026-12` | Development build only. Prepare a January or September plan for the December draft. |
 | `--json` | Print the result as one JSON document on stdout |
 | `--cli-config <path>` | The `opentp.cli.yaml` to update (default: the one in the plan root, created there when needed) |
 | `--verbose`, `-v` | Also print what changed in each file (on stderr) |
 
 Any other option is a usage error (exit code `2`).
+
+## December draft
+
+This section applies only to a binary whose `--version` output mentions draft
+`2026-12`. Published 0.12.1 continues to read September. Keep an independent
+snapshot and use a disposable copy in the plan repository. Keep application
+settings and production pins on the released version until the paired release.
+
+```bash
+opentp migrate --root ./copy --to 2026-12 --dry-run --json
+opentp migrate --root ./copy --to 2026-12 --check --json
+```
+
+An explicit upgrade from September updates the `opentp` scalar in the root,
+each included event, every dictionary and the selected tool file. Quoting,
+comments, `info.version`, event keys, payload version names and editor
+modelines stay in place. Review old or moving modelines before switching your
+editor to published December schemas. A document needs an independent plain
+or quoted version scalar. A missing, mixed or aliased header stops the upgrade.
+
+For January, the CLI constructs a September plan in memory first and verifies
+the proposed December tree before starting a single write phase. Review all
+[changes in presence](#review-required-values), inferred field types, old
+roles, exceptions and moved checks. Unknown or external checks need a separate
+review. The converter checks routes, version resolution, fields and key
+constraints. It cannot certify every historical producer or external binding.
+If migration encounters an ambiguous declaration such as an empty enum,
+resolve its original intent in source and repeat the preview.
+
+Check arrays whose event layer redefines `items`. January replaced the entire
+object. September and December merge its constraints. For example, an event
+with `items: {type: string}` could start inheriting `minLength: 4` from a
+common field. The direct upgrade stops on that change and reports the affected
+targets and versions. Set the intended limit explicitly or adjust the common
+definition. Approving changes in presence cannot dismiss this blocker.
+
+| JSON field | How to review it |
+|---|---|
+| `steps` | Ordered conversion route. An up-to-date plan has no steps. |
+| `inventory` | Relative paths, roles or exclusion reasons and SHA-256 digests for successfully read inputs and proposals. Excluded files have no digests. |
+| `presenceChanges` | Optional constants that become required, grouped by source field and targets. This array is omitted when empty. |
+| `semanticChanges` | Differences such as stale inherited examples removed from resolved output, or a removed January role. |
+| `exceptions` | Event, path, status and affected checks. A payload exception can cover more targets than its spelling suggests. An `opentp` exception is obsolete. |
+| `skippedChecks` | Referenced webhook or unknown checks that could not be executed by the offline review. |
+| `blockers` | Input, routing, validation and compatibility issues. Resolve each before writing. |
+| `summary.ready` | Whether the preview permits a write. `summary.written` records an actual successful write. |
+
+The preview exits `0` if ready. A check exits `1` when changes are pending.
+All three modes exit `1` on a blocker. Usage and startup errors exit `2`.
+Use `--accept-required-values` only after reviewing **every** listed change.
+It grants no other exception. Include it on each subsequent command while the
+source is still January if you accept those changes.
+
+```bash
+opentp migrate --root ./copy --to 2026-12 --json
+opentp validate --root ./copy --json
+opentp migrate --root ./copy --to 2026-12 --check --json
+```
+
+The final check should return `0` and list no changes. The command keeps
+unmatched event paths and files outside the declared roots untouched. Inspect
+them separately. Use ordinary local files with distinct destinations. Resolve
+links, path conflicts and roots outside the plan before migrating.
+
+The writer checks the proposed inputs again, stages settings and replaces
+the root last. It attempts rollback after a write failure. A group of file
+replacements is not an atomic filesystem transaction. On interruption, preserve
+concurrent edits and any staged settings, compare the inventory digests and
+restore the original snapshot together before retrying. The December reader
+rejects mixed headers. The following sections describe the default September
+migration.
 
 ## A typical upgrade
 

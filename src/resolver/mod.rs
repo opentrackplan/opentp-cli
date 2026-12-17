@@ -28,11 +28,15 @@ pub struct Version {
     pub schema: Arc<Value>,
     pub own_schema: Arc<Value>,
     pub written_path: String,
+    #[serde(skip)]
+    pub inherited_from: Option<String>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
     pub target: String,
+    #[serde(skip)]
+    pub versioned: bool,
     pub current: String,
     pub aliases: IndexMap<String, String>,
     pub versions: Arc<IndexMap<String, Version>>,
@@ -46,6 +50,7 @@ pub struct Resolved {
 }
 
 struct Scope<'a> {
+    versioned: bool,
     current: &'a str,
     aliases: IndexMap<&'a str, &'a str>,
     versions: IndexMap<&'a str, &'a Value>,
@@ -53,6 +58,7 @@ struct Scope<'a> {
 impl<'a> Scope<'a> {
     fn parse(value: &'a Value, at: &str, issues: &mut Vec<Issue>) -> Self {
         let mut scope = Scope {
+            versioned: false,
             current: UNVERSIONED,
             aliases: IndexMap::new(),
             versions: IndexMap::new(),
@@ -60,6 +66,7 @@ impl<'a> Scope<'a> {
         if value["schema"].is_object() {
             scope.versions.insert(UNVERSIONED, value);
         } else if let Some(current) = value["current"].as_str() {
+            scope.versioned = true;
             scope.current = current;
             for (key, def) in entries(value) {
                 if key == "current" {
@@ -102,14 +109,21 @@ impl<'a> Scope<'a> {
 
 type Id<'a> = (&'a str, &'a str);
 struct References<'a> {
+    profile: crate::Spec,
+    portable: &'a Value,
+    implicit: bool,
+    origins: HashMap<Id<'a>, Id<'a>>,
     scopes: IndexMap<&'a str, Scope<'a>>,
     dicts: &'a Dictionaries,
     issues: Vec<Issue>,
     external: HashMap<Id<'a>, Arc<Value>>,
 }
 
-fn split<'a>(selector: &'a str, name: &'a str) -> Option<Id<'a>> {
+fn split<'a>(profile: crate::Spec, selector: &'a str, name: &'a str) -> Option<Id<'a>> {
     if let Some((s, k)) = name.split_once("::") {
+        if profile == crate::Spec::December {
+            return (!s.is_empty() && !k.is_empty() && !k.contains("::")).then_some((s, k));
+        }
         let (s, k) = (s.trim(), k.trim());
         return (!s.is_empty() && !k.is_empty()).then_some((s, k));
     }
@@ -117,6 +131,14 @@ fn split<'a>(selector: &'a str, name: &'a str) -> Option<Id<'a>> {
 }
 
 impl<'a> References<'a> {
+    fn prefix(&self, selector: &str) -> String {
+        if self.implicit && self.profile == crate::Spec::December {
+            "payload".to_string()
+        } else {
+            format!("payload.{selector}")
+        }
+    }
+
     fn external_id(&self, mut id: Id<'a>) -> Result<Id<'a>, String> {
         let mut seen = HashSet::new();
         loop {
@@ -128,13 +150,19 @@ impl<'a> References<'a> {
                 .scopes
                 .get(selector)
                 .ok_or_else(|| format!("Unknown target selector '{selector}'"))?;
+            if self.profile == crate::Spec::December && !scope.versioned {
+                return Err(format!(
+                    "Payload '{selector}' is unversioned and cannot be referenced"
+                ));
+            }
             if scope.versions.contains_key(name) {
                 return Ok(id);
             }
             let next = scope.aliases.get(name).ok_or_else(|| {
                 format!("Reference '{selector}::{name}' does not resolve to a version key")
             })?;
-            id = split(selector, next).ok_or_else(|| format!("Invalid reference '{next}'"))?;
+            id = split(self.profile, selector, next)
+                .ok_or_else(|| format!("Invalid reference '{next}'"))?;
         }
     }
 
@@ -155,7 +183,12 @@ impl<'a> References<'a> {
             let scope = &self.scopes[s];
             let def = scope.versions[k];
             let own = Arc::new(fields(&def["schema"]));
-            let at = format!("payload.{s}.{k}");
+            let prefix = self.prefix(s);
+            let at = if !scope.versioned && self.profile == crate::Spec::December {
+                prefix
+            } else {
+                format!("{prefix}.{k}")
+            };
             let path = format!("{at}.$ref");
             if !seen.insert(id) {
                 self.issues.push(Issue::new(
@@ -177,8 +210,15 @@ impl<'a> References<'a> {
                 self.issues.push(Issue::new(path, "$ref must be a string"));
                 break Arc::new(Value::Null);
             };
+            if self.profile == crate::Spec::December && !scope.versioned && !r.contains("::") {
+                self.issues.push(Issue::new(
+                    path,
+                    "An unversioned payload can only reference a named version in another payload",
+                ));
+                break Arc::new(Value::Null);
+            }
             let next = if remote || r.contains("::") {
-                let Some(parsed) = split(s, r) else {
+                let Some(parsed) = split(self.profile, s, r) else {
                     let suffix = if remote { " or '<versionOrAlias>'" } else { "" };
                     self.issues.push(Issue::new(
                         path,
@@ -197,8 +237,10 @@ impl<'a> References<'a> {
                 };
                 if !remote {
                     remote = true;
-                    seen.clear();
-                    stack.clear();
+                    if self.profile != crate::Spec::December {
+                        seen.clear();
+                        stack.clear();
+                    }
                 }
                 parsed
             } else {
@@ -209,14 +251,25 @@ impl<'a> References<'a> {
                             &path,
                             format!("Reference '{r}' does not resolve to a version key"),
                         ));
-                        self.issues
-                            .push(Issue::new(path, format!("Unknown $ref target '{r}'")));
+                        if self.profile != crate::Spec::December {
+                            self.issues
+                                .push(Issue::new(path, format!("Unknown $ref target '{r}'")));
+                        }
                         break Arc::new(Value::Null);
                     }
                 }
             };
             if id == next && !seen.is_empty() {
+                if self.profile == crate::Spec::December {
+                    self.issues.push(Issue::new(
+                        path,
+                        format!("Cycle detected in $ref at '{s}::{k}'"),
+                    ));
+                }
                 break Arc::new(Value::Null);
+            }
+            if self.profile == crate::Spec::December {
+                self.origins.insert(id, next);
             }
             id = next;
         };
@@ -224,7 +277,18 @@ impl<'a> References<'a> {
             if result.is_null() {
                 result = own
             } else {
-                result = Arc::new(ref_merge(&result, &own, &at, self.dicts, &mut self.issues));
+                let mut merged = ref_merge(&result, &own, &at, self.dicts, &mut self.issues);
+                if self.profile == crate::Spec::December {
+                    for (name, def) in entries(&own) {
+                        crate::validation::contract::prune_example(
+                            &mut merged[name],
+                            def,
+                            self.dicts,
+                            self.portable,
+                        );
+                    }
+                }
+                result = Arc::new(merged);
             }
             if remote {
                 self.external.insert(id, result.clone());
@@ -236,25 +300,33 @@ impl<'a> References<'a> {
     }
     fn target(&mut self, s: &'a str, implicit: bool) -> Option<Target> {
         let scope = &self.scopes[s];
+        let scope_path = self.prefix(s);
         let mut aliases = IndexMap::new();
         for (name, r) in &scope.aliases {
             match scope.local(r) {
                 Ok(k) => {
                     aliases.insert(name.to_string(), k.to_string());
                 }
-                Err(e) => self
-                    .issues
-                    .push(Issue::new(format!("payload.{s}.aliases.{name}"), e)),
+                Err(e) => {
+                    let path = if self.profile == crate::Spec::December {
+                        format!("{scope_path}.{name}")
+                    } else {
+                        format!("{scope_path}.aliases.{name}")
+                    };
+                    self.issues.push(Issue::new(path, e));
+                }
             }
         }
         let current = match scope.local(scope.current) {
             Ok(k) => k.to_owned(),
             Err(e) => {
                 self.issues
-                    .push(Issue::new(format!("payload.{s}.current"), e));
+                    .push(Issue::new(format!("{scope_path}.current"), e));
                 return None;
             }
         };
+        let versioned =
+            scope.versioned && (self.profile == crate::Spec::December || current != UNVERSIONED);
         let mut versions = IndexMap::new();
         let mut cache = HashMap::new();
         let prefix = if implicit {
@@ -271,11 +343,12 @@ impl<'a> References<'a> {
             } else {
                 schema.clone()
             };
-            let written_path = if k == UNVERSIONED {
-                format!("{prefix}.schema")
-            } else {
-                format!("{prefix}.{k}.schema")
-            };
+            let written_path =
+                if k == UNVERSIONED && !(versioned && self.profile == crate::Spec::December) {
+                    format!("{prefix}.schema")
+                } else {
+                    format!("{prefix}.{k}.schema")
+                };
             versions.insert(
                 k.to_owned(),
                 Version {
@@ -285,11 +358,19 @@ impl<'a> References<'a> {
                     schema,
                     own_schema,
                     written_path,
+                    inherited_from: self.origins.get(&(s, k)).map(|(selector, version)| {
+                        if self.implicit {
+                            format!("payload.{version}.schema")
+                        } else {
+                            format!("payload.{selector}.{version}.schema")
+                        }
+                    }),
                 },
             );
         }
         Some(Target {
             target: String::new(),
+            versioned,
             current,
             aliases,
             version_order: versions.keys().cloned().collect(),
@@ -298,7 +379,12 @@ impl<'a> References<'a> {
     }
 }
 pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolved {
+    let implicit = payload["schema"].is_object() || payload["current"].is_string();
     let mut refs = References {
+        implicit,
+        profile: crate::Spec::of(config),
+        portable: &config["spec"]["checks"],
+        origins: HashMap::new(),
         scopes: IndexMap::new(),
         dicts,
         issues: vec![],
@@ -306,7 +392,6 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
     };
     let groups = &config["spec"]["events"]["payload"]["targets"];
     let all = target_ids(config);
-    let implicit = payload["schema"].is_object() || payload["current"].is_string();
     let selectors: Vec<_> = if implicit {
         vec![("all", payload)]
     } else {
@@ -324,7 +409,7 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
     let mut mapping = IndexMap::new();
     let mut conflicts = vec![];
     for (s, value) in selectors {
-        let at = format!("payload.{s}");
+        let at = refs.prefix(s);
         refs.scopes
             .insert(s, Scope::parse(value, &at, &mut refs.issues));
         let targets: indexmap::IndexSet<_> = if groups[s].is_array() {
@@ -336,17 +421,18 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
             continue;
         };
         if targets.is_empty() {
-            refs.issues.push(Issue::new(at,format!("Target selector '{s}' does not cover any target listed in spec.events.payload.targets.all")))
+            refs.issues.push(Issue::new(at,format!("Target selector '{s}' does not cover any target listed in spec.events.payload.targets.all")).draft_rule(refs.profile,"emptySelection"))
         }
         for t in targets {
             if let Some(first) = mapping.get(t) {
-                conflicts.push(Issue::new(format!("payload.{t}"),format!("Target '{t}' is covered by both '{first}' and '{s}'. Each target must be covered at most once.")))
+                conflicts.push(Issue::new(format!("payload.{t}"),format!("Target '{t}' is covered by both '{first}' and '{s}'. Each target must be covered at most once.")).draft_rule(refs.profile,"coverage"))
             } else {
                 mapping.insert(t, s);
             }
         }
     }
     refs.issues.extend(conflicts);
+    let routing_issues = refs.issues.len();
     let mut cache = HashMap::new();
     let mut result = Resolved::default();
     for t in all {
@@ -362,6 +448,11 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
         }
     }
     let mut seen = HashSet::new();
+    if refs.profile == crate::Spec::December {
+        for issue in &mut refs.issues[routing_issues..] {
+            issue.rule = Some("reference".into());
+        }
+    }
     result.issues = refs
         .issues
         .into_iter()
@@ -396,7 +487,8 @@ impl Effective<'_> {
     }
 }
 pub type Fields<'a> = IndexMap<&'a str, Effective<'a>>;
-pub fn effective<'a>(schema: &'a Value, base: &'a Base, dicts: &Dictionaries) -> Fields<'a> {
+pub fn effective<'a>(version: &'a Version, base: &'a Base, dicts: &Dictionaries) -> Fields<'a> {
+    let schema = &version.schema;
     let mut fields = IndexMap::new();
     for (name, b) in &base.fields {
         if b.common {
@@ -415,7 +507,15 @@ pub fn effective<'a>(schema: &'a Value, base: &'a Base, dicts: &Dictionaries) ->
         let b = base.fields.get(name);
         let (field, problems) = match b {
             Some(b) => {
-                let merged = layer_merge(Some(&b.field), v, true, dicts);
+                let mut merged = layer_merge(Some(&b.field), v, true, dicts);
+                if let Some(checks) = &base.portable {
+                    crate::validation::contract::prune_example(
+                        &mut merged.field,
+                        &version.own_schema[name],
+                        dicts,
+                        checks,
+                    );
+                }
                 (Cow::Owned(merged.field), merged.problems)
             }
             None => (Cow::Borrowed(v), vec![]),
@@ -446,7 +546,7 @@ impl Resolved {
             let mut versions = json!({});
             let mut layers = json!({});
             for (k, v) in target.versions.iter() {
-                let fields = effective(&v.schema, &bases[t], dicts);
+                let fields = effective(v, &bases[t], dicts);
                 versions[k] = json!({});
                 layers[k] = json!({});
                 for (key, entry) in fields {

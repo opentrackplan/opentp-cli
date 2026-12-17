@@ -49,9 +49,11 @@ node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
 ```
 
-If a sibling `opentp-spec` checkout matches the supported tag, pass `../opentp-spec/examples`
-as the final argument to the smoke script. CI checks the exact tag commit and compares the
-bundled files before running those examples.
+Pass `../opentp-spec/examples` to exercise the checked-out examples. For the full CI
+rehearsal, use a full clone of the spec at `DRAFT_SPEC_COMMIT` from the workflow
+and pass that SHA after the examples directory. The smoke script checks both
+schema bundles, the shared cases, the draft examples and six upgrades from
+the January and September tags. All writes stay in temporary copies.
 
 The [reference verifier](tests/compat/README.md) extracts Git commit
 `110538a4386f09e53f54f0766cef48042d8c869f` into an isolated temporary directory and runs
@@ -66,6 +68,27 @@ in `tests/compat/current.mjs`, `tests/compat/redirect-changes.mjs` and the cover
 appropriate. Keep original IDs, titles and test data intact. New cases belong in Rust tests
 or named standalone drivers and `tests/compat/regressions.json`. Exercise all mutating
 commands on copies. Check status, both streams and the file tree after success and failure.
+
+## December working draft
+
+Keep the published September reader and the December profile separate.
+Use `cargo test --locked --test spec_2026_12` for the shared structural cases,
+portable behavior, projections, example hits and migration routes. Run the
+following checks from this repository against the sibling draft before a release.
+
+```sh
+diff -r -x .DS_Store ../opentp-spec/schemas schemas/spec-2026-12
+cmp ../opentp-spec/conformance/cases.json tests/data/spec-2026-12.json
+for example in simple full extensions path-only
+do
+  target/release/opentp validate --root "../opentp-spec/examples/$example" || exit 1
+done
+```
+
+Published 0.12.1 has no draft support. Keep the extra `--version` line,
+the separate bundle and the explicit `migrate --to 2026-12` route during
+review. Never point CI, editor modelines or production routes at an
+unpublished tag. A public release requires another version and approval.
 
 ## Entry points and contracts
 
@@ -104,7 +127,7 @@ commands on copies. Check status, both streams and the file tree after success a
   A destination collision is invalid even with `--force` or `--dry-run`. Recheck destination
   identity immediately before writing. Run `cargo test --locked --test import` for both
   APIs and the end-to-end import, fix and validate workflow.
-- `src/migrate/` upgrades `2026-01` plans one step to `2026-09`. It separates scanning,
+- `src/migrate/` defaults to upgrading `2026-01` plans to `2026-09`. It separates scanning,
   analysis, edits, verification and writes. Preserve aliases, comments and line endings,
   verify the proposed plan, stage new settings first and test recovery from partial writes.
   Exclude unmatched event paths before parsing or inferring the catalog. Review every

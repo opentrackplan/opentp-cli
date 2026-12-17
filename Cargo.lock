@@ -570,6 +570,7 @@ dependencies = [
  "tempfile",
  "unicode-normalization",
  "ureq",
+ "winapi-util",
 ]
 
 [[package]]

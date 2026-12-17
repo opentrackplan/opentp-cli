@@ -149,7 +149,7 @@ pub fn predicates(
     for (name, target) in &event.resolved(config, dicts).targets {
         let mut versions = vec![];
         for (index, (key, v)) in target.versions.iter().enumerate() {
-            let fields = effective(&v.schema, &bases[name], dicts);
+            let fields = effective(v, &bases[name], dicts);
             let exempt = v.meta.as_ref().is_some_and(deprecated);
             let predicate = Predicate::new(
                 fields.iter().map(|(&k, e)| (k, e.field.as_ref())),
@@ -186,14 +186,16 @@ impl Participant {
             return None;
         }
         let mut ignored: HashSet<_> = ignores.keys.into_iter().collect();
-        if let Some(k) = raw["lifecycle"]["replacedBy"].as_str() {
-            ignored.insert(k.into());
+        if crate::Spec::of(config) == crate::Spec::September {
+            if let Some(k) = raw["lifecycle"]["replacedBy"].as_str() {
+                ignored.insert(k.into());
+            }
+            ignored.extend(
+                array(&raw["aliases"])
+                    .iter()
+                    .filter_map(|a| a["key"].as_str().map(str::to_owned)),
+            );
         }
-        ignored.extend(
-            array(&raw["aliases"])
-                .iter()
-                .filter_map(|a| a["key"].as_str().map(str::to_owned)),
-        );
         let mut by_target = predicates(event, config, bases, dicts);
         let targets = bases
             .keys()

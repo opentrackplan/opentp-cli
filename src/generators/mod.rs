@@ -6,7 +6,7 @@ use crate::{
     config::{files, plan::Plan, tracker, validate::validate_config},
     diagnostics::Issue,
     model::{Event, js_order, text},
-    resolver::{UNVERSIONED, effective, layers::target_ids},
+    resolver::{effective, layers::target_ids},
     validation::{fields::deprecated, ignore::schema_errors},
 };
 use serde::Serialize;
@@ -15,6 +15,13 @@ use std::path::Path;
 pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts"];
 
 pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
+    if p.profile() == crate::Spec::December {
+        return crate::validation::Validator::new(p, &[], false)
+            .all()
+            .into_iter()
+            .filter(Issue::is_error)
+            .collect();
+    }
     validate_config(&p.config, &p.walk)
         .into_iter()
         .map(|e| e.at("opentp.yaml"))
@@ -56,7 +63,7 @@ pub fn payload(plan: &Plan, event: &Event) -> Value {
         };
         let mut versions = json!({});
         for (key, v) in t.versions.iter() {
-            let fields = effective(&v.schema, &plan.bases[id], &plan.dicts)
+            let fields = effective(v, &plan.bases[id], &plan.dicts)
                 .into_iter()
                 .map(|(name, item)| (name.to_owned(), item.field.into_owned()))
                 .collect();
@@ -76,7 +83,7 @@ pub fn payload(plan: &Plan, event: &Event) -> Value {
         if let Some(fields) = versions[current].get("fields") {
             item["fields"] = fields.clone()
         }
-        if t.current != UNVERSIONED {
+        if t.versioned {
             item["current"] = json!(current);
             item["aliases"] = json!(t.aliases);
             item["versions"] = versions;

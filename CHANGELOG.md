@@ -10,6 +10,22 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+### Added
+
+- Read the 2026-12 working draft alongside the published 2026-09 profile.
+  Root, included events, dictionaries, tool settings and pinned application plans
+  must agree. Each document still needs its own `opentp` header.
+- Check alias ownership, replacement chains, selectors, references, typed
+  path captures and the effective field contract. A path-only event can omit
+  its empty taxonomy. Apply the same rules in validation, imports, repairs,
+  generation and MCP. Stop on numeric precision loss.
+- Add an explicit `migrate --to 2026-12` path for January and September copies.
+  Preview the file inventory, changes in presence, exception coverage and
+  blockers before writing. Stop when merging array item definitions would
+  change the January constraints. Keep the existing default migration to September.
+- Exercise the shared December conformance cases alongside the pinned
+  September reference suite. This preview has no published schema tag yet.
+
 ## [0.12.1] - 2026-12-17
 
 ### Fixed

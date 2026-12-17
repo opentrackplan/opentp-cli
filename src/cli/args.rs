@@ -25,6 +25,7 @@ pub struct Options {
     pub check: bool,
     pub dry_run: bool,
     pub accept_required_values: bool,
+    pub to_december: bool,
     pub force: bool,
     pub import_file: Option<PathBuf>,
     pub generator: Option<String>,
@@ -50,6 +51,7 @@ const NAMED: &[&str] = &[
     "no-pretty",
 ];
 const STRINGS: &[&str] = &[
+    "to",
     "root",
     "cli-config",
     "fail-on",
@@ -217,7 +219,7 @@ impl Options {
                 "root" | "cli-config" | "verbose" => true,
                 "fix" => matches!(command, Command::Validate | Command::Fix),
                 "json" => !matches!(command, Command::Generate | Command::Mcp),
-                "check" | "accept-required-values" => command == Command::Migrate,
+                "check" | "accept-required-values" | "to" => command == Command::Migrate,
                 "dry-run" => matches!(command, Command::Migrate | Command::Import),
                 "force" => command == Command::Import,
                 "fail-on" => matches!(command, Command::Validate | Command::Fix | Command::Mcp),
@@ -242,6 +244,14 @@ impl Options {
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
                 "accept-required-values" => o.accept_required_values = true,
+                "to" if v != crate::DRAFT_SPEC_VERSION => {
+                    return Err(format!(
+                        "Unsupported migration target '{v}'. Use --to {} to try the draft, or omit --to for the normal migration.",
+                        crate::DRAFT_SPEC_VERSION
+                    ));
+                }
+                "to" if o.to_december => return Err("Specify --to only once".into()),
+                "to" => o.to_december = true,
                 "force" => o.force = true,
                 "output" => o.output = Some(v),
                 "file" => o.file = Some(v),

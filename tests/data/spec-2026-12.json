@@ -1,0 +1,1393 @@
+{
+  "specVersion": "2026-12",
+  "cases": [
+    {
+      "id": "baseline",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["web"], "taxonomy": {"area": "auth", "name": "login"}}
+    },
+    {
+      "id": "twoTargets",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "login"}}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["web"]}
+    },
+    {
+      "id": "shadow",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"], "web": ["ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "login"}}}}}}
+      },
+      "structural": [],
+      "result": "nameCollision",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "targets", "all", 0]}, {"file": "opentp.yaml", "segments": ["spec", "events", "payload", "targets", "web"]}]
+    },
+    {
+      "id": "reservedAll",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["all", "ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"all": {"schema": {"code": {"value": "login"}}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "reservedSchema",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["schema", "web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"schema": {"code": {"value": "login"}}}}}}
+      },
+      "structural": ["opentp.yaml", "events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "schemaAmbiguous",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["schema", "web"]}, "schema": {"schema": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"schema": {}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "reservedCurrent",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["current", "web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": {"schema": {"code": {"value": "hi"}}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["current"]}
+    },
+    {
+      "id": "emptyUnusedGroup",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"], "mobile": []}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "doubleColon",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "next", "1::2": {"schema": {"code": {"value": "login"}}}, "next": {"$ref": "1::2", "schema": {}}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "namedVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"1": {"schema": {"code": {"value": "login"}}}, "current": "next", "next": {"$ref": "1", "schema": {}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"current": "next", "versions": ["1", "next"]}
+    },
+    {
+      "id": "unversionedRef",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"current": "v1", "v1": {"schema": {"code": {"value": "login"}}}}, "ios": {"schema": {}, "$ref": "web::v1"}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"values": {"ios": {"code": "login"}}}
+    },
+    {
+      "id": "implicitRefAll",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "v2", "v1": {"schema": {"code": {"value": "login"}}}, "v2": {"$ref": "all::v1", "schema": {}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"current": "v2", "versions": ["v1", "v2"], "values": {"web": {"code": "login"}}}
+    },
+    {
+      "id": "versionSentinel",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "__unversioned__", "previous": {"schema": {"code": {"value": "old"}}}, "__unversioned__": {"schema": {"code": {"value": "new"}}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"current": "__unversioned__", "versions": ["__unversioned__", "previous"], "values": {"web": {"code": "new"}}}
+    },
+    {
+      "id": "sameAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}, "aliases": [{"key": "legacy"}]}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "two"}}}, "aliases": [{"key": "legacy"}]}}
+      },
+      "structural": [],
+      "result": "historyAlias",
+      "sources": [{"file": "events/a/one.yaml", "segments": ["event", "aliases", 0, "key"]}, {"file": "events/a/two.yaml", "segments": ["event", "aliases", 0, "key"]}]
+    },
+    {
+      "id": "sameAliasRenamed",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "two"}}}, "aliases": [{"key": "legacy"}]}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}, "aliases": [{"key": "legacy"}]}}
+      },
+      "structural": [],
+      "result": "historyAlias",
+      "sources": [{"file": "events/a/one.yaml", "segments": ["event", "aliases", 0, "key"]}, {"file": "events/a/two.yaml", "segments": ["event", "aliases", 0, "key"]}]
+    },
+    {
+      "id": "duplicateHit",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"overlap": true}
+    },
+    {
+      "id": "aliasShadow",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "aliases": [{"key": "two"}]}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}}}
+      },
+      "structural": [],
+      "result": "historyAlias",
+      "sources": [{"file": "events/a/one.yaml", "segments": ["event", "aliases", 0, "key"]}, {"file": "events/a/two.yaml", "segments": ["event", "key"]}]
+    },
+    {
+      "id": "missingReplacement",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "oops"}}}
+      },
+      "structural": [],
+      "result": "replacement",
+      "sources": [{"file": "events/auth/login.yaml", "segments": ["event", "lifecycle", "replacedBy"]}]
+    },
+    {
+      "id": "validReplacement",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "two"}}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "cycle",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "two"}}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "one"}}}
+      },
+      "structural": [],
+      "result": "replacement",
+      "sources": [{"file": "events/a/one.yaml", "segments": ["event", "lifecycle", "replacedBy"]}, {"file": "events/a/two.yaml", "segments": ["event", "lifecycle", "replacedBy"]}]
+    },
+    {
+      "id": "dictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "dict/codes.yaml", "segments": ["dict", "type"]}]
+    },
+    {
+      "id": "compatibleDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "brokenDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": ["abc"]}}
+      },
+      "structural": ["dict/codes.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "enum",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": [1, 2], "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "enumRefined",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": ["a", "b"], "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"minLength": 2}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "fixedRefined",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "value": "A"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"minLength": 2}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "exampleRefined",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "example": "abc"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maxLength": 2}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"omittedExample": "code"}
+    },
+    {
+      "id": "bounds",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "minLength": 5}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"required": true, "maxLength": 3}}}}}
+      },
+      "structural": [],
+      "result": "interval",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "weaken",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "minLength": 5}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "abc", "minLength": 1}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "dictVsLength",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "maxLength": 2, "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "string", "values": ["abc"]}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "dict/codes.yaml", "segments": ["dict", "values", 0]}]
+    },
+    {
+      "id": "arrayDict",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "integer", "dict": "codes"}}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "string", "values": ["abc"]}}
+      },
+      "structural": [],
+      "result": "dictionaryType",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code", "items"]}, {"file": "dict/codes.yaml", "segments": ["dict", "type"]}]
+    },
+    {
+      "id": "numberBoundary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer"}}}}}},
+        "events/auth/login.yaml": "{\"opentp\": \"2026-12\", \"event\": {\"key\": \"login\", \"taxonomy\": {}, \"payload\": {\"schema\": {\"code\": {\"value\": 9007199254740993}}}}}\n"
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"exactInteger": "9007199254740993"}
+    },
+    {
+      "id": "quotedId",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "9007199254740993"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"values": {"web": {"code": "9007199254740993"}}}
+    },
+    {
+      "id": "pii",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "pii": {"kind": "id", "masker": "star"}, "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "emptyNames",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"": {"value": "x"}}}}}
+      },
+      "structural": ["opentp.yaml", "events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "templatePathVsFile",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": "shop", "nmae": "hello"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "captureConflict",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "paths", "events", "template"]}, {"file": "events/auth/login.yaml", "segments": ["event", "taxonomy", "area"]}, {"file": "events/auth/login.yaml", "segments": ["event", "taxonomy", "nmae"]}]
+    },
+    {
+      "id": "templateOnlyLiteral",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "auth/login.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "template"
+    },
+    {
+      "id": "typoPlaceholder",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{nmae}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "template"
+    },
+    {
+      "id": "fragmentCollision",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "label": {"type": "string", "title": "Composite", "template": "{area}-{kind}", "fragments": {"area": {"type": "string", "title": "Area"}, "kind": {"type": "string", "title": "Kind"}}}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"label": "other-path"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "fragmentCollision",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "taxonomy", "area"]}, {"file": "opentp.yaml", "segments": ["spec", "events", "taxonomy", "label", "fragments", "area"]}]
+    },
+    {
+      "id": "fragmentReordered",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"label": {"type": "string", "title": "Composite", "template": "{area}-{kind}", "fragments": {"area": {"type": "string", "title": "Area"}, "kind": {"type": "string", "title": "Kind"}}}, "area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"label": "other-path"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "fragmentCollision",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "taxonomy", "area"]}, {"file": "opentp.yaml", "segments": ["spec", "events", "taxonomy", "label", "fragments", "area"]}]
+    },
+    {
+      "id": "duplicateExt",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "web", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}}},
+        "events/auth/login.yml": {"opentp": "2026-12", "event": {"key": "mobile", "taxonomy": {}, "payload": {"schema": {"code": {"value": "two"}}}}}
+      },
+      "structural": [],
+      "result": "eventPath",
+      "sources": [{"file": "events/auth/login.yaml", "segments": []}, {"file": "events/auth/login.yml", "segments": []}]
+    },
+    {
+      "id": "caseSize",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.YAML": {"opentp": "2026-12", "event": {"key": "web", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"skipped": ["events/auth/login.YAML"]}
+    },
+    {
+      "id": "taxonomyShape",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area", "dict": "codes"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "noIgnore",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string", "enum": ["x"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "wrong-web"}}}, "ios": {"schema": {"code": {"value": "wrong-ios"}}}}}}
+      },
+      "structural": [],
+      "result": "membership"
+    },
+    {
+      "id": "ignoreTarget",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string", "enum": ["x"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "wrong-web"}}}, "ios": {"schema": {"code": {"value": "wrong-ios"}}}}, "ignore": [{"path": "payload.web.schema.code.value"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "ignoreVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-01", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "ignore": [{"path": "opentp"}]}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "ignoredKey",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "", "taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}, "ignore": [{"path": "event.key"}]}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "missingKey",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"taxonomy": {}, "payload": {"schema": {"code": {"value": "one"}}}, "ignore": [{"path": "event.key"}]}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "fakeDeprecated",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "policy": "fixed"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"meta": {"deprecated": {}}, "schema": {}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "ignoredPolicy",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "policy": "fixed"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {}}, "ignore": [{"path": "payload.code"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "missingTaxonomy",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["web"], "taxonomy": {"area": "auth", "name": "login"}}
+    },
+    {
+      "id": "taxonomyNull",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": null, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "bodyRequired",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "action": {"type": "string", "title": "Action", "required": true}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "requiredTaxonomy"
+    },
+    {
+      "id": "wrongDictionaryVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-01", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": ["dict/codes.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "blankKey",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "  ", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "opaqueKey",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "2026::login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "blankAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "aliases": [{"key": " "}]}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "selfAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "aliases": [{"key": "login"}]}}
+      },
+      "structural": [],
+      "result": "historyAlias"
+    },
+    {
+      "id": "repeatAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "aliases": [{"key": "old"}, {"key": "old"}]}}
+      },
+      "structural": [],
+      "result": "historyAlias"
+    },
+    {
+      "id": "uniqueAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "aliases": [{"key": "old::auth"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "selfReplacement",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "lifecycle": {"replacedBy": "login"}}}
+      },
+      "structural": [],
+      "result": "replacement"
+    },
+    {
+      "id": "aliasReplacement",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "old"}}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "aliases": [{"key": "old"}]}}
+      },
+      "structural": [],
+      "result": "replacement"
+    },
+    {
+      "id": "chain",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a/one.yaml": {"opentp": "2026-12", "event": {"key": "one", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"status": "deprecated", "replacedBy": "two"}}},
+        "events/a/two.yaml": {"opentp": "2026-12", "event": {"key": "two", "taxonomy": {}, "payload": {"schema": {"code": {"value": "same"}}}, "lifecycle": {"replacedBy": "login"}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "duplicateTarget",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "blankTarget",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["  "]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "blankField",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}, " ": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "colonTarget",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web:"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "colonGroup",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"], "mobile::client": []}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "emptyUsedGroup",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"], "mobile": []}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"mobile": {"schema": {"code": {"value": "a"}}}}}}
+      },
+      "structural": [],
+      "result": "emptySelection"
+    },
+    {
+      "id": "duplicateCoverage",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "a"}}}, "all": {"schema": {"code": {"value": "b"}}}}}}
+      },
+      "structural": [],
+      "result": "coverage"
+    },
+    {
+      "id": "unusedPlatform",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}, "targets": {"ios": {"schema": {"arrival": {"type": "integer", "value": 1}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "login"}}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "destinationDefaults",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}, "targets": {"web": {"schema": {"source": {"type": "string", "value": "web"}}}, "ios": {"schema": {"device": {"type": "string", "value": "ios"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"current": "v1", "v1": {"schema": {"code": {"value": "login"}}}}, "ios": {"schema": {}, "$ref": "web::v1"}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"values": {"web": {"source": "web", "code": "login"}, "ios": {"code": "login", "device": "ios"}}}
+    },
+    {
+      "id": "qualifiedAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}, "targets": {"web": {"schema": {"source": {"type": "string", "value": "web"}}}, "ios": {"schema": {"device": {"type": "string", "value": "ios"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"current": "v1", "v1": {"schema": {"code": {"value": "login"}}}, "stable": "v1"}, "ios": {"schema": {}, "$ref": "web::stable"}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"values": {"web": {"source": "web", "code": "login"}, "ios": {"code": "login", "device": "ios"}}}
+    },
+    {
+      "id": "sentinelNotVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"schema": {"code": {"value": "a"}}}, "ios": {"$ref": "web::__unversioned__", "schema": {}}}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "refCycle",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web", "ios"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"web": {"current": "a", "a": {"$ref": "ios::b", "schema": {}}}, "ios": {"current": "b", "b": {"$ref": "web::a", "schema": {}}}}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "aliasCycle",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": "b", "b": "a"}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "unusedAlias",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": "missing", "b": {"schema": {"code": {"value": "b"}}}}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "aliasChain",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": {"schema": {"code": {"value": "a"}}}, "b": "stable", "stable": "a"}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"current": "a", "versions": ["a"]}
+    },
+    {
+      "id": "selfRef",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "b": {"$ref": "b", "schema": {}}}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "badReference",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": {"schema": {"code": {"value": "a"}}}, "b": {"$ref": "all::a::b", "schema": {}}}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "blankVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", " ": {"schema": {"code": {"value": "a"}}}, "b": {"schema": {"code": {"value": "b"}}}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "refInheritedExample",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": {"schema": {"code": {"example": "first"}}}, "b": {"$ref": "a", "schema": {"code": {"maxLength": 2}}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"omittedExample": "code"}
+    },
+    {
+      "id": "refOwnExample",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"current": "b", "a": {"schema": {"code": {"maxLength": 2}}}, "b": {"$ref": "a", "schema": {"code": {"example": "first"}}}}}}
+      },
+      "structural": [],
+      "result": "example",
+      "sources": [{"file": "events/auth/login.yaml", "segments": ["event", "payload", "a", "schema", "code", "maxLength"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "b", "schema", "code", "example"]}]
+    },
+    {
+      "id": "repeatedPlaceholder",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{area}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "template"
+    },
+    {
+      "id": "adjacentPlaceholder",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "template"
+    },
+    {
+      "id": "dollarAndUnicode",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{ $form }/{écran}.yml"}}, "events": {"taxonomy": {"$form": {"type": "string", "title": "Area"}, "écran": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"$form": "auth", "écran": "login"}}
+    },
+    {
+      "id": "leftmostCapture",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}-{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/a-b-c.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": "a", "name": "b-c"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": "a", "name": "b-c"}}
+    },
+    {
+      "id": "equalInteger",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "integer", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/001/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": 1}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": 1, "name": "login"}}
+    },
+    {
+      "id": "rawString",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/001/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": "001"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": "001", "name": "login"}}
+    },
+    {
+      "id": "wrongString",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/001/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": "1"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "captureConflict"
+    },
+    {
+      "id": "equalBoolean",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "boolean", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/TRUE/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": true}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": true, "name": "login"}}
+    },
+    {
+      "id": "wrongBoolean",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "boolean", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/off/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": false}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "captureType"
+    },
+    {
+      "id": "equalNumber",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "number", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/1e2/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": 100}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": 100, "name": "login"}}
+    },
+    {
+      "id": "hexCapture",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "integer", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/0x10/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"area": 16}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "captureType"
+    },
+    {
+      "id": "ignoredUnknownTaxonomy",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"nam": "auth"}, "payload": {"schema": {"code": {"value": "login"}}}, "ignore": [{"path": "taxonomy.nam", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "unknownTaxonomy"
+    },
+    {
+      "id": "missingFragment",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "label": {"type": "string", "title": "Label", "template": "{verb}-{noun}", "fragments": {"verb": {"type": "string", "title": "Verb"}}}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "template"
+    },
+    {
+      "id": "fragmentShared",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "one": {"type": "string", "title": "Label", "template": "{verb}", "fragments": {"verb": {"type": "string", "title": "Verb"}}}, "two": {"type": "string", "title": "Label", "template": "{verb}", "fragments": {"verb": {"type": "string", "title": "Verb"}}}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "fragmentCollision"
+    },
+    {
+      "id": "fragmentValid",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "label": {"type": "string", "title": "Label", "template": "{verb}-{noun}", "fragments": {"verb": {"type": "string", "title": "verb"}, "noun": {"type": "string", "title": "noun"}}}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {"label": "show-name"}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"taxonomy": {"area": "auth", "name": "login", "label": "show-name", "verb": "show", "noun": "name"}}
+    },
+    {
+      "id": "ignoredDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}, "ignore": [{"path": "payload.code", "reason": "Reviewed test exception"}]}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "unknownDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"dict": "unknown"}}}, "ignore": [{"path": "payload.code", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "dictionaryMissing"
+    },
+    {
+      "id": "unusedDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "unusedPii",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}, "pii": {"kind": {"dict": "codes"}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "typedPii",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}, "pii": {"schema": {"ticket": {"type": "string", "dict": "codes"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "fragmentDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}, "label": {"type": "string", "title": "Label", "template": "{verb}", "fragments": {"verb": {"type": "string", "title": "Verb", "dict": "codes"}}}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "itemWidening",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "number", "dict": "codes"}}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "narrowDictionary",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "number", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "dictionaryType"
+    },
+    {
+      "id": "dictNarrowed",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"enum": [2], "minimum": 2}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "dictInheritedMinimum",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"minimum": 2}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "oneBadChoice",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": ["a", "bb"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"minLength": 2}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "legalSubset",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": ["a", "bb"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"minLength": 2, "enum": ["bb"]}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "exclusiveEquality",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "exclusiveMinimum": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maximum": 2}}}}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "noInteger",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "exclusiveMinimum": 1}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"exclusiveMaximum": 2}}}}}
+      },
+      "structural": [],
+      "result": "interval",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "inclusivePoint",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "minimum": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maximum": 2}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "integerFraction",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "minimum": -0.8}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maximum": -0.1}}}}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "arrayCount",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "string"}, "minItems": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maxItems": 1}}}}}
+      },
+      "structural": [],
+      "result": "interval",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "itemBounds",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "integer", "minimum": 2, "maximum": 1}}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "arrayUnique",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "string"}, "value": ["a", "a"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"uniqueItems": true}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "arrayMember",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "string"}, "value": ["a", "b"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"items": {"type": "string", "minLength": 2}}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "arrayEnum",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "string", "enum": ["a", "bc"], "minLength": 2}}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "explicitExample",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "maxLength": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"example": "abc"}}}}}
+      },
+      "structural": [],
+      "result": "example"
+    },
+    {
+      "id": "ignoredContradiction",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": ["xy"], "maxLength": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "abc"}}}, "ignore": [{"path": "payload.code", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "ignoredDottedField",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"dot.field": {"type": "string", "enum": ["one"]}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"dot.field": {"value": "two"}}}, "ignore": [{"path": "payload::dot.field", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "ignoredMembership",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "enum": ["xy"], "maxLength": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "ab"}}}, "ignore": [{"path": "payload.code", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "portableValue",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "value": "a"}}}}, "checks": {"tight": {"minLength": 2}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": true}}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "portableBounds",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "maximum": 4}}}}, "checks": {"tight": {"minimum": 5}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": true}}}}}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "portableOff",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "checks": {"tight": true}}}}}, "checks": {"tight": {"minimum": 5}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maximum": 4, "checks": {"tight": false}}}}}}
+      },
+      "structural": [],
+      "result": "valid"
+    },
+    {
+      "id": "portableArray",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "array", "items": {"type": "string"}, "value": ["a"]}}}}, "checks": {"tight": {"minLength": 2}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": true}}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "portableExample",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "example": "x"}}}}, "checks": {"tight": {"minLength": 2}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": true}}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"omittedExample": "code"}
+    },
+    {
+      "id": "formatConstant",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "value": "not-an-email"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"format": "email"}}}}}
+      },
+      "structural": [],
+      "result": "finiteSet",
+      "sources": [{"file": "opentp.yaml", "segments": ["spec", "events", "payload", "schema", "code"]}, {"file": "events/auth/login.yaml", "segments": ["event", "payload", "schema", "code"]}]
+    },
+    {
+      "id": "unusedImpossible",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "integer", "minimum": 3, "maximum": 2}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {}}}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "ignoredEmptyBounds",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "minLength": 9}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"maxLength": 5}}}, "ignore": [{"path": "payload.code", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": [],
+      "result": "interval"
+    },
+    {
+      "id": "recognizedHits",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"event_name": {"type": "string"}, "method": {"type": "string"}, "user_id": {"type": "string", "minLength": 1}, "session_id": {"type": "string", "minLength": 1}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "auth::login", "taxonomy": {}, "payload": {"current": "v2", "v1": {"meta": {"deprecated": {"reason": "Older clients"}}, "schema": {"event_name": {"value": "login"}, "method": {"enum": ["email", "google"]}, "user_id": {"required": true}}}, "v2": {"$ref": "v1", "schema": {"session_id": {"required": true}}}}}},
+        "events/auth/partner.yaml": {"opentp": "2026-12", "event": {"key": "auth::partner", "taxonomy": {}, "payload": {"schema": {"event_name": {"value": "login"}, "method": {"value": "partner"}, "user_id": {"required": true}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"overlap": false, "hits": [{"name": "complete", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": "email", "session_id": "s"}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": [["auth::login", "v1"], ["auth::login", "v2"]]}, {"name": "legacy", "target": "web", "hit": {"event_name": "login", "user_id": "u"}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": [["auth::login", "v1"]]}, {"name": "missingUser", "target": "web", "hit": {"event_name": "login"}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": []}, {"name": "nullUser", "target": "web", "hit": {"event_name": "login", "user_id": null}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": []}, {"name": "wrongType", "target": "web", "hit": {"event_name": "login", "user_id": 7}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": []}, {"name": "emptyUser", "target": "web", "hit": {"event_name": "login", "user_id": ""}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": []}, {"name": "nullMethod", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": null}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": [["auth::login", "v1"]]}, {"name": "emptyMethod", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": ""}, "recognized": [], "valid": []}, {"name": "unknownMethod", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": "sms"}, "recognized": [], "valid": []}, {"name": "partner", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": "partner"}, "recognized": [["auth::partner", null]], "valid": [["auth::partner", null]]}, {"name": "extra", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": "email", "session_id": "s", "debug": "y"}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"]], "valid": [["auth::login", "v1"], ["auth::login", "v2"]]}, {"name": "uncoveredTarget", "target": "ios", "hit": {"event_name": "login", "user_id": "u", "method": "email", "session_id": "s"}, "recognized": [], "valid": []}]}
+    },
+    {
+      "id": "widenedHits",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"event_name": {"type": "string"}, "method": {"type": "string"}, "user_id": {"type": "string", "minLength": 1}, "session_id": {"type": "string", "minLength": 1}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "auth::login", "taxonomy": {}, "payload": {"current": "v2", "v1": {"meta": {"deprecated": {"reason": "Older clients"}}, "schema": {"event_name": {"value": "login"}, "method": {"enum": ["email", "google", "partner"]}, "user_id": {"required": true}}}, "v2": {"$ref": "v1", "schema": {"session_id": {"required": true}}}}}},
+        "events/auth/partner.yaml": {"opentp": "2026-12", "event": {"key": "auth::partner", "taxonomy": {}, "payload": {"schema": {"event_name": {"value": "login"}, "method": {"value": "partner"}, "user_id": {"required": true}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"overlap": true, "hits": [{"name": "afterWidening", "target": "web", "hit": {"event_name": "login", "user_id": "u", "method": "partner"}, "recognized": [["auth::login", "v1"], ["auth::login", "v2"], ["auth::partner", null]], "valid": [["auth::login", "v1"], ["auth::partner", null]]}]}
+    },
+    {
+      "id": "missingRootVersion",
+      "files": {
+        "opentp.yaml": {"info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["opentp.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "missingEventVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}, "ignore": [{"path": "opentp", "reason": "Reviewed test exception"}]}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "missingDictionaryVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "dict/codes.yaml": {"dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": ["dict/codes.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "staleEventVersion",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-09", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": ["events/auth/login.yaml"],
+      "result": "structure"
+    },
+    {
+      "id": "nestedDictionaries",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/events/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}},
+        "events/dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["web"]}
+    },
+    {
+      "id": "nestedEvents",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/dict/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "/dict"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "number", "dict": "codes", "required": true}}}}}},
+        "dict/codes.yaml": {"opentp": "2026-12", "dict": {"type": "integer", "values": [1, 2]}},
+        "dict/events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {}}}}}
+      },
+      "structural": [],
+      "result": "valid",
+      "expect": {"targets": ["web"]}
+    },
+    {
+      "id": "identicalRoots",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}, "dictionaries": {"root": "events/."}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}}}}
+      },
+      "structural": [],
+      "result": "nameCollision"
+    },
+    {
+      "id": "ignoredPortableArgument",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "value": "a"}}}}, "checks": {"tight": {"minLength": 2}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": {"disabled": true}}}}}, "ignore": [{"path": "payload.code"}]}}
+      },
+      "structural": [],
+      "result": "portableParameters"
+    },
+    {
+      "id": "ignoredPortableValue",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string", "value": "a"}}}}, "checks": {"tight": {"minLength": 2}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"checks": {"tight": true}}}}, "ignore": [{"path": "payload.code"}]}}
+      },
+      "structural": [],
+      "result": "finiteSet"
+    },
+    {
+      "id": "unversionedLocalRef",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login"}}, "$ref": "v"}}}
+      },
+      "structural": [],
+      "result": "reference"
+    },
+    {
+      "id": "metadataPortable",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}, "pii": {"schema": {"ticket": {"title": "Ticket", "type": "string", "checks": {"ticket": true}}}}}, "checks": {"ticket": {"pattern": "^ORG-[0-9]+$"}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login", "pii": {"ticket": "OTHER-9"}}}}, "ignore": [{"path": "payload.code"}]}}
+      },
+      "structural": [],
+      "result": "metadata"
+    },
+    {
+      "id": "metadataPortableValid",
+      "files": {
+        "opentp.yaml": {"opentp": "2026-12", "info": {"title": "Review", "version": "1"}, "spec": {"paths": {"events": {"root": "/events", "template": "{area}/{name}.yaml"}}, "events": {"taxonomy": {"area": {"type": "string", "title": "Area"}, "name": {"type": "string", "title": "Name"}}, "payload": {"targets": {"all": ["web"]}, "schema": {"code": {"type": "string"}}}, "pii": {"schema": {"ticket": {"title": "Ticket", "type": "string", "checks": {"ticket": true}}}}}, "checks": {"ticket": {"pattern": "^ORG-[0-9]+$"}}}},
+        "events/auth/login.yaml": {"opentp": "2026-12", "event": {"key": "login", "taxonomy": {}, "payload": {"schema": {"code": {"value": "login", "pii": {"ticket": "ORG-10"}}}}, "ignore": [{"path": "payload.code"}]}}
+      },
+      "structural": [],
+      "result": "valid"
+    }
+  ]
+}

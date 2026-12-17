@@ -1,13 +1,14 @@
 //! Preflight every proposed YAML file and validate the resulting in-memory plan.
 //! Reads use the proposed contents even when a file has another symlink name.
-//! No key rewriting, webhooks, tracker checks or overlap comparisons run.
+//! No key rewriting, webhooks or overlap comparisons run. December also
+//! validates the local key generator and tracker settings.
 use super::{
     edit,
     report::{Finding, Findings, MERGE_KEY},
     scan::{File, rel},
 };
 use crate::{
-    SPEC_VERSION, VERSION,
+    VERSION,
     config::{
         self, files,
         plan::Plan,
@@ -65,10 +66,36 @@ pub fn write(changes: &[Proposed]) -> Result<(), Finding> {
     write_with(changes, |_| Ok(()))
 }
 
-fn rollback<'a>(prior: &'a [Proposed]) -> Vec<&'a str> {
+fn rollback<'a>(prior: &'a [Proposed], root: Option<&Path>) -> Vec<&'a str> {
     let mut failed = vec![];
-    for change in prior.iter().rev() {
-        let Some(old) = change.original else { continue };
+    // Keep the new settings as a recovery source if a concurrent edit
+    // prevents restoring an event containing its former binding.
+    for change in prior
+        .iter()
+        .rev()
+        .filter(|c| !c.settings)
+        .chain(prior.iter().filter(|c| c.settings))
+    {
+        if change.settings && !failed.is_empty() {
+            failed.push(change.rel);
+            continue;
+        }
+        if root.is_some_and(|r| {
+            super::scan::linked(r, change.path) || super::scan::multiple_links(change.path)
+        }) {
+            failed.push(change.rel);
+            continue;
+        }
+        let Some(old) = change.original else {
+            // Only a new settings file can be created. Preserve any concurrent edit.
+            if !change.settings
+                || fs::read(change.path).ok().as_deref() != Some(change.text.as_bytes())
+                || fs::remove_file(change.path).is_err()
+            {
+                failed.push(change.rel);
+            }
+            continue;
+        };
         if fs::canonicalize(change.path).ok().as_ref() != Some(&old.real)
             || parser::write::checked(
                 change.path,
@@ -84,10 +111,28 @@ fn rollback<'a>(prior: &'a [Proposed]) -> Vec<&'a str> {
 }
 pub(super) fn write_with(
     changes: &[Proposed],
+    before_write: impl FnMut(usize) -> std::io::Result<()>,
+) -> Result<(), Finding> {
+    write_checked(changes, None, before_write)
+}
+
+pub(super) fn write_checked(
+    changes: &[Proposed],
+    root: Option<&Path>,
     mut before_write: impl FnMut(usize) -> std::io::Result<()>,
 ) -> Result<(), Finding> {
-    for item in changes {
+    let check_destination = |item: &Proposed| {
+        if root.is_some_and(|r| {
+            super::scan::linked(r, item.path) || super::scan::multiple_links(item.path)
+        }) {
+            return Err(std::io::Error::other(
+                "unsafe or shared migration destination",
+            ));
+        }
         item.check()
+    };
+    for item in changes {
+        check_destination(item)
             .map_err(|e| Finding::new(item.rel, "", format!("Cannot migrate this file ({e})")))?;
     }
     // A changed settings file can be the sole remaining copy of a webhook.
@@ -114,24 +159,30 @@ pub(super) fn write_with(
         .transpose()?;
     for (i, item) in changes.iter().enumerate() {
         let result = before_write(i).and_then(|_| {
+            if root.is_some() {
+                check_destination(item)?;
+            }
             if item.settings {
                 settings
                     .as_mut()
                     .expect("one staged settings file")
-                    .commit()
+                    .commit()?;
+                // Recovery now uses the installed file, not a consumed staging path.
+                settings = None;
+                Ok(())
             } else {
                 let before = item.original.map(|file| file.source.as_bytes());
                 parser::write::checked(item.path, before, item.text.as_bytes())
             }
         });
         if let Err(e) = result {
-            // After settings have landed, the old plan header is sufficient to
-            // resume. Before that point, restore the original event sources.
+            // September can resume under its old header. December rejects
+            // mixed headers, so also restore settings if the last write fails.
             let prior = &changes[..i];
-            let message = if prior.iter().any(|c| c.settings) {
+            let message = if root.is_none() && prior.iter().any(|c| c.settings) {
                 "the migrated files and settings are in place, run opentp migrate again".into()
             } else {
-                let failed = rollback(prior);
+                let failed = rollback(prior, root);
                 if failed.is_empty() {
                     "no migration changes were kept".into()
                 } else {
@@ -176,7 +227,7 @@ pub fn verify(
     cli_abs: &Path,
     changes: &[Proposed],
     findings: &mut Findings,
-) -> Result<(), Vec<Finding>> {
+) -> Result<Plan, Vec<Finding>> {
     let mut invalid = vec![];
     let mut proposed = HashMap::with_capacity(changes.len());
     let mut real = HashMap::with_capacity(changes.len());
@@ -222,17 +273,19 @@ pub fn verify(
             return Err(lines(&e).map(|p|Finding::new(&cli_rel,"",format!("The migrated file is not valid ({p}): fix what migrate copies into it and run opentp migrate again"))).collect());
         }
         options = settings.value;
-        if let Err(e) = settings::check(&options, Some(SPEC_VERSION), VERSION, false) {
+        if let Err(e) = settings::check(&options, doc.value["opentp"].as_str(), VERSION, false) {
             findings
                 .manual
                 .extend(lines(&e).map(|p| Finding::new(&cli_rel, "", p)));
         }
-        if let Some(map) = options.as_object_mut() {
+        if crate::Spec::of(&doc.value) == crate::Spec::September
+            && let Some(map) = options.as_object_mut()
+        {
             map.remove("tracker");
             map.remove("keygen");
         }
     }
-    let mut plan = Plan::from_documents(root, doc, options, None, None);
+    let mut plan = Plan::from_documents(root, doc, options, Some(cli_abs.to_owned()), None);
     let quiet = Log::new("fatal", false).expect("known level");
     plan.load_with(quiet, &mut |path| {
         let key = if proposed.contains_key(path) {
@@ -293,5 +346,5 @@ pub fn verify(
                 .push(Finding::new(&file, &issue.path, issue.message))
         }
     }
-    Ok(())
+    Ok(plan)
 }

@@ -68,7 +68,7 @@ The executable includes the schemas and all checks, transforms and generators. I
 
 ## Quick Start
 
-opentp 0.10 and later read OpenTrackPlan `2026-09` plans. For `2026-01`, preview [the migration](/cli/migrate) with `opentp migrate --dry-run`. Review skipped paths and any optional values that would become required before allowing writes.
+Published CLI 0.12.1 reads OpenTrackPlan `2026-09` plans. The [December preview](/cli/migrate#december-draft) requires a development build. For `2026-01`, preview [the migration](/cli/migrate) with `opentp migrate --dry-run`. Review skipped paths and any optional values that would become required before allowing writes.
 
 ### 1. Create `opentp.yaml`
 

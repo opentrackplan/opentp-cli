@@ -132,3 +132,36 @@ pub fn literal(value: &Value) -> String {
         _ => value.to_string(),
     }
 }
+/// Compare the original decimal with what the CLI would write, without
+/// converting the original through binary64 a second time. Remove insignificant
+/// zeroes so e.g. 01.00, 1 and 10e-1 have the same identity.
+pub(crate) fn round_trips(raw: &str, n: f64) -> bool {
+    fn decimal_parts(s: &str) -> Option<(String, i64)> {
+        let s = s.trim_start_matches(['-', '+']);
+        let (mantissa, exponent) = if let Some((m, e)) = s.split_once(['E', 'e']) {
+            (m, e.parse::<i64>().ok()?)
+        } else {
+            (s, 0)
+        };
+        let places = mantissa.split_once('.').map_or(0, |(_, frac)| frac.len());
+        let digits = mantissa.replace('.', "");
+        let digits = digits.trim_start_matches('0');
+        if digits.is_empty() {
+            return Some((String::new(), 0));
+        }
+        let significant = digits.trim_end_matches('0');
+        Some((
+            significant.to_owned(),
+            exponent
+                .checked_sub(places as i64)?
+                .checked_add((digits.len() - significant.len()) as i64)?,
+        ))
+    }
+    if raw.starts_with("0x") || raw.starts_with("0o") {
+        return n.abs() < 9_007_199_254_740_992.;
+    }
+    if raw.len() <= 15 && !raw.contains(['.', 'e', 'E']) {
+        return true;
+    }
+    decimal_parts(raw).is_some_and(|a| Some(a) == decimal_parts(&decimal(n)))
+}

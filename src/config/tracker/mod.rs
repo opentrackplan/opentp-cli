@@ -670,7 +670,9 @@ pub fn path_errors(p: &Plan, event: &Event, binding: &Value) -> Vec<Issue> {
             for (_, name, msg) in path_conflicts(fields, rule, &event.key, |s| {
                 base.fields.get(s).is_some_and(|b| b.common)
             }) {
-                let prefix = if k == UNVERSIONED {
+                let prefix = if k == UNVERSIONED
+                    && !(target.versioned && p.profile() == crate::Spec::December)
+                {
                     format!("payload.{t}.schema")
                 } else {
                     format!("payload.{t}.{k}.schema")

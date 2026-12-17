@@ -23,6 +23,7 @@ use std::collections::HashMap;
 pub struct Validator<'a> {
     pub plan: &'a Plan,
     pub checks: Checks<'a>,
+    pub(super) contracts: super::contract::Cache,
     pub key_checks: bool,
     pub unknown: Severity,
     pub overlap: Severity,
@@ -40,6 +41,7 @@ impl<'a> Validator<'a> {
         Self {
             plan,
             checks,
+            contracts: Default::default(),
             tracker: tracker::resolve(
                 &plan.settings["tracker"],
                 &plan.config,
@@ -58,10 +60,13 @@ impl<'a> Validator<'a> {
         {
             return None;
         }
-        Some(Issue::new(
-            &r.path,
-            format!("Unknown dictionary '{}'", display(&r.dict)),
-        ))
+        Some(
+            Issue::new(
+                &r.path,
+                format!("Unknown dictionary '{}'", display(&r.dict)),
+            )
+            .draft_rule(self.plan.profile(), "dictionaryMissing"),
+        )
     }
     pub fn configuration(&self) -> Vec<Issue> {
         self.configuration_for(&[])
@@ -100,6 +105,7 @@ impl<'a> Validator<'a> {
                 .map(|e| Issue::new(e.path, e.message)),
         );
         self.check_base(&mut plan_issues);
+        self.declarations(&mut plan_issues);
         plan_issues.extend(self.checks.shadow_warnings());
         plan_issues.extend(
             p.walk
@@ -154,6 +160,7 @@ impl<'a> Validator<'a> {
         }
     }
     pub fn event(&self, e: &Event) -> Vec<Issue> {
+        let december = self.plan.profile() == crate::Spec::December;
         let ig = Ignores::new(e);
         let mut out = e.walk.issues.clone();
         for r in &e.walk.checks {
@@ -162,26 +169,37 @@ impl<'a> Validator<'a> {
                     format!("{}.{}", r.path, r.id),
                     invalid_id(&r.id),
                 ))
-            } else if !ig.ignored(&r.path, r.field.as_deref())
-                && let Some(issue) = self.checks.classify(r, self.unknown)
-            {
-                out.push(issue)
+            } else {
+                let portable = december && self.checks.kind(&r.id) == crate::checks::Kind::Portable;
+                if (portable || !ig.ignored(&r.path, r.field.as_deref()))
+                    && let Some(issue) = self.checks.classify(r, self.unknown)
+                {
+                    out.push(if portable {
+                        issue.with_rule("portableParameters")
+                    } else {
+                        issue
+                    })
+                }
             }
         }
         for r in &e.walk.dicts {
-            if !ig.ignored(&r.path, r.field.as_deref())
+            if (december || !ig.ignored(&r.path, r.field.as_deref()))
                 && let Some(issue) = self.dictionary(r)
             {
                 out.push(issue)
             }
         }
-        if !ig.paths.contains("opentp") {
+        if december || !ig.paths.contains("opentp") {
             if !e.doc["opentp"].is_string() {
                 out.push(Issue::new("opentp", "Missing required field: opentp"))
             } else if e.version() != text(&self.plan.config["opentp"]) {
                 out.push(Issue::new(
                     "opentp",
-                    file_version(e.version(), self.plan.pinned.is_some()),
+                    file_version(
+                        e.version(),
+                        self.plan.pinned.is_some(),
+                        self.plan.profile().version(),
+                    ),
                 ))
             }
         }
@@ -193,14 +211,16 @@ impl<'a> Validator<'a> {
         let known = out.len();
         for problem in &e.structure {
             let path = &problem.path;
-            if matches!(path.as_str(), "opentp" | "event.key") || !ig.show_structure(path) {
+            if !december
+                && (matches!(path.as_str(), "opentp" | "event.key") || !ig.show_structure(path))
+            {
                 continue;
             }
             if !out[..known]
                 .iter()
                 .filter(|p| p.is_error())
                 .map(|p| &p.path)
-                .chain(&paths)
+                .chain(paths.iter().filter(|_| !december))
                 .any(|p| within(path, p) || within(p, path))
             {
                 out.push(problem.clone())
@@ -217,18 +237,29 @@ impl<'a> Validator<'a> {
         } else {
             self.configuration_for(events)
         };
-        let mut keys = HashMap::new();
-        for e in events.iter().filter(|e| !e.key.trim().is_empty()) {
-            if let Some(prev) = keys.get(&e.key) {
-                out.push(
-                    Issue::new(
-                        "event.key",
-                        format!("Duplicate event key '{}' (already used in '{prev}')", e.key),
+        if self.plan.profile() == crate::Spec::December {
+            let replaced: std::collections::HashSet<_> = events.iter().map(|e| &e.path).collect();
+            let all = self
+                .plan
+                .events
+                .iter()
+                .filter(|e| !replaced.contains(&e.path))
+                .chain(events);
+            out.extend(super::history::issues(all, false));
+        } else {
+            let mut keys = HashMap::new();
+            for e in events.iter().filter(|e| !e.key.trim().is_empty()) {
+                if let Some(prev) = keys.get(&e.key) {
+                    out.push(
+                        Issue::new(
+                            "event.key",
+                            format!("Duplicate event key '{}' (already used in '{prev}')", e.key),
+                        )
+                        .at(&e.path),
                     )
-                    .at(&e.path),
-                )
-            } else {
-                keys.insert(&e.key, &e.path);
+                } else {
+                    keys.insert(&e.key, &e.path);
+                }
             }
         }
         for e in events {

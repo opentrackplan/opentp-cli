@@ -115,6 +115,7 @@ struct Reader<'a> {
     merges: Vec<String>,
     anchors: HashMap<usize, (Value, usize)>,
     expanded: usize,
+    precision_error: Option<String>,
     open_flow: Vec<char>,
 }
 impl<'a> Reader<'a> {
@@ -136,6 +137,7 @@ impl<'a> Reader<'a> {
             merges: vec![],
             anchors: HashMap::new(),
             expanded: 0,
+            precision_error: None,
             open_flow: vec![],
         }
     }
@@ -198,6 +200,11 @@ impl<'a> Reader<'a> {
                 _ => return Err("Invalid YAML: expected a document".into()),
             }
         }
+        if value["opentp"] == crate::DRAFT_SPEC_VERSION
+            && let Some(message) = self.precision_error
+        {
+            return Err(message);
+        }
         Ok(Document {
             value,
             root,
@@ -235,7 +242,18 @@ impl<'a> Reader<'a> {
                         span.start.col() + 1
                     ));
                 } else {
-                    scalar(&raw)
+                    let value = scalar(&raw);
+                    if let Some(n) = value.as_f64()
+                        && self.precision_error.is_none()
+                        && !numbers::round_trips(&raw, n)
+                    {
+                        self.precision_error = Some(format!(
+                            "Numeric precision loss at {} (line {}): this CLI cannot round-trip {raw}. Preserve the original value or use a quoted string for an opaque identifier.",
+                            self.path,
+                            span.start.line()
+                        ));
+                    }
+                    value
                 };
                 if self.keep {
                     range.start = skip_prefix(self.src, &range);

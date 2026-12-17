@@ -69,7 +69,13 @@ impl<'a> Target<'a> {
             let at = format!("{}.{name}", d.at);
             let value = &d.data[name];
             let remove = match name.as_str() {
-                "enum" if value.as_array().is_some_and(Vec::is_empty) => Some("removed enum: []"),
+                "enum" if value.as_array().is_some_and(Vec::is_empty) => {
+                    self.findings.blockers.push(self.file.error(
+                        &at,
+                        "Review the empty January enum. Specify the legal choices or remove it explicitly if the field is unrestricted.",
+                    ));
+                    Some("removed enum: []")
+                }
                 "valueRequired" if d.fixed && value == true => {
                     self.edits.push(Edit::new(pair_range(p), "policy: fixed"));
                     self.notes.count("valueRequired: true -> policy: fixed");
@@ -175,6 +181,10 @@ impl<'a> Target<'a> {
             return Ok(());
         }
         if ext.pair("role").is_some() {
+            self.findings.review.push(self.file.error(
+                &format!("{at}.role"),
+                "The old x-opentp.role will be removed. Check any external consumers of this role.",
+            ));
             self.notes.count("removed x-opentp.role")
         }
         if checks.is_none() && unknown.is_empty() {

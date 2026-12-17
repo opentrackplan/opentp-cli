@@ -11,6 +11,14 @@ sidebar:
 
 The file is optional, and the plan stays meaningful without it: these settings add checks or produce artifacts, but they never change which hits belong to an event or which values are valid.
 
+## Version selection
+
+The tool file is optional. When present it requires the same `opentp` value
+as the plan, including when `plan:` names a pinned application dependency.
+The optional `cli` range checks the executable independently. The development
+reader recognizes `2026-09` and the `2026-12` draft. Published 0.12.1 supports
+September. See [December draft](/cli/migrate#december-draft) for a safe preview.
+
 ## Example
 
 ```yaml

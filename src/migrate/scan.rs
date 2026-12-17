@@ -75,6 +75,7 @@ pub struct Scan {
     pub docs: Vec<File>,
     pub errors: Vec<Finding>,
     pub warnings: Vec<Finding>,
+    pub excluded: Vec<(String, &'static str)>,
 }
 struct Candidate {
     abs: PathBuf,
@@ -99,6 +100,7 @@ pub fn scan(
     settings: &Path,
     events: Option<&Path>,
     dictionaries: Option<&Path>,
+    strict: bool,
 ) -> Scan {
     static OLD_HEADER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?m)^\u{FEFF}?opentp:[ \t]*["']?2026-01["']?[ \t]*(?:#.*)?\r?$"#).unwrap()
@@ -113,6 +115,22 @@ pub fn scan(
             "Cannot identify event files. Use a valid template with at least one {field} placeholder.",
         ));
         return result;
+    }
+    if strict {
+        if events.is_some() && events == dictionaries {
+            result.errors.push(config.error(
+                "spec.paths.dictionaries.root",
+                "Event and dictionary roots must be distinct",
+            ));
+        }
+        for dir in [events, dictionaries].into_iter().flatten() {
+            if !dir.starts_with(root) || linked(root, dir) {
+                result.errors.push(config.error("spec.paths",format!("Root '{}' must be inside the plan and use ordinary directories. Work on a local copy.",rel(root,dir))));
+            }
+        }
+        if !result.errors.is_empty() {
+            return result;
+        }
     }
     let dirs = [events, dictionaries]
         .into_iter()
@@ -175,6 +193,21 @@ pub fn scan(
                     }
                 };
                 let link = ty.is_symlink();
+                if strict && link {
+                    let file = rel(root, &path);
+                    let aliases_input = fs::canonicalize(&path).is_ok_and(|p| {
+                        p == config.real
+                            || settings_real.as_ref() == Some(&p)
+                            || roots.iter().any(|r| p.starts_with(r) || r.starts_with(&p))
+                    });
+                    if aliases_input || in_plan && (path.is_dir() || yaml(&path)) {
+                        result.errors.push(Finding::new(&file,"","A symbolic link can hide or redirect a plan file. Migrate a copy with ordinary files and directories."));
+                    }
+                    if yaml(&path) || path.is_dir() {
+                        result.excluded.push((file, "link"));
+                    }
+                    continue;
+                }
                 let resolved = if link {
                     let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
                     if roots.contains(&real) {
@@ -195,7 +228,7 @@ pub fn scan(
                     }
                     real
                 } else if ty.is_dir() {
-                    if !skip(&name.to_string_lossy()) {
+                    if (strict && in_plan) || !skip(&name.to_string_lossy()) {
                         stack.push((path, real.join(&name)))
                     }
                     continue;
@@ -204,6 +237,10 @@ pub fn scan(
                 } else {
                     continue;
                 };
+                if strict && !in_plan {
+                    result.excluded.push((rel(root, &path), "outsideRoots"));
+                    continue;
+                }
                 candidates.entry(resolved).or_default().push(Candidate {
                     rel: rel(root, &path),
                     abs: path,
@@ -221,7 +258,7 @@ pub fn scan(
         list.retain(|candidate| {
             if let (Some(dir), Some(matcher)) = (events, &matcher)
                 && inside(events, &candidate.abs)
-                && !inside(dictionaries, &candidate.abs)
+                && (!inside(dictionaries, &candidate.abs) || strict && inside(dictionaries, dir))
                 && matcher.extract(&rel(dir, &candidate.abs)).is_none()
             {
                 protected.push(candidate.rel.clone());
@@ -235,6 +272,16 @@ pub fn scan(
                 result.errors.push(Finding::new(&protected[0], "", "A skipped event path shares its destination with a migration input. Separate the files before migrating."));
             }
             skipped.extend(protected);
+            continue;
+        }
+        if strict && list.len() > 1 {
+            for entry in list {
+                result.errors.push(Finding::new(
+                    &entry.rel,
+                    "",
+                    "Multiple inputs share a migration destination",
+                ));
+            }
             continue;
         }
         list.sort_by(|a, b| {
@@ -252,11 +299,22 @@ pub fn scan(
     }
     skipped.sort();
     for file in skipped {
+        if strict {
+            result.excluded.push((file.clone(), "unmatchedEventPath"));
+        }
         findings.warn(&file, "", format!("Path does not match spec.paths.events.template {template:?}: skipped before parsing and migration"));
     }
     result.errors.sort_by(|a, b| a.file.cmp(&b.file));
     kept.sort_by(|a, b| a.rel.encode_utf16().cmp(b.rel.encode_utf16()));
     for candidate in kept {
+        if strict && (linked(root, &candidate.abs) || multiple_links(&candidate.abs)) {
+            result.errors.push(Finding::new(
+                &candidate.rel,
+                "",
+                "A linked file cannot be migrated safely. Use an independent copy.",
+            ));
+            continue;
+        }
         let text = match fs::read_to_string(&candidate.abs) {
             Ok(s) => s,
             Err(e) => {
@@ -268,7 +326,7 @@ pub fn scan(
         };
         let mandatory = candidate.in_plan || OLD_HEADER.is_match(&text);
         match File::parse(candidate.abs, candidate.rel, text) {
-            Ok(file) if file.data()["opentp"].is_string() => result.docs.push(file),
+            Ok(file) if strict || file.data()["opentp"].is_string() => result.docs.push(file),
             Ok(_) => (),
             Err(problem) if mandatory => result.errors.push(problem),
             Err(problem) => findings.warn(
@@ -303,4 +361,26 @@ pub fn scan(
     }
     result.warnings = findings.warnings;
     result
+}
+pub(super) fn linked(root: &Path, path: &Path) -> bool {
+    !path.starts_with(root)
+        || path
+            .ancestors()
+            .take_while(|p| *p != root)
+            .any(|p| p.symlink_metadata().is_ok_and(|m| m.is_symlink()))
+}
+
+pub(super) fn multiple_links(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(path).is_ok_and(|m| m.nlink() > 1)
+    }
+    #[cfg(windows)]
+    {
+        match fs::File::open(path).and_then(winapi_util::file::information) {
+            Ok(info) => info.number_of_links() > 1,
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        }
+    }
 }

@@ -53,7 +53,8 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
                 .replace("{spec}", SPEC_VERSION),
         )?,
         Command::Version => stdout(&format!(
-            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\n"
+            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nDevelopment build with draft {} support\n",
+            crate::DRAFT_SPEC_VERSION
         ))?,
         Command::Validate | Command::Fix => return validate(options, log),
         Command::Generate => return generate::run(options, log),
@@ -108,11 +109,32 @@ struct ValidationReport<'a> {
 }
 fn validate(options: &Options, log: Log) -> Result<u8, String> {
     let mut plan = open(options, log)?;
+    let mut blocked = Vec::new();
     if options.command == Command::Fix {
-        fix::run(&mut plan, log)
+        let december = plan.profile() == crate::Spec::December;
+        if december {
+            let mut preflight = Validator::new(&plan, &[], false);
+            preflight.key_checks = false;
+            preflight.overlap = config::settings::Severity::Off;
+            let invalid = preflight.all().iter().any(Issue::is_error);
+            if !invalid {
+                blocked = crate::validation::history::issues(plan.events.iter(), true);
+            }
+            if !invalid && blocked.is_empty() {
+                fix::run(&mut plan, log);
+                plan.load_events(log)?;
+            } else {
+                log.error(
+                    "Event keys were not fixed. Resolve plan and event history errors first.",
+                );
+            }
+        } else {
+            fix::run(&mut plan, log);
+        }
     }
     log.debug("Starting validation");
-    let results = Validator::new(&plan, &options.fail_on, true).all();
+    let mut results = Validator::new(&plan, &options.fail_on, true).all();
+    results.extend(blocked);
     let (errors, warnings): (Vec<_>, Vec<_>) = results.iter().partition(|e| e.is_error());
     let events = plan.events.len();
     let success = errors.is_empty();

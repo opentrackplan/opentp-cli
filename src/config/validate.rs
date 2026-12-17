@@ -56,7 +56,7 @@ fn taxonomy(fields: &Value, out: &mut Vec<Issue>) {
         }
     }
 }
-fn targets(spec: &Value, out: &mut Vec<Issue>) {
+fn targets(spec: &Value, out: &mut Vec<Issue>, profile: crate::Spec) {
     let targets = &spec["events"]["payload"]["targets"];
     let all = array(&targets["all"]);
     let mut ids = HashSet::new();
@@ -83,6 +83,17 @@ fn targets(spec: &Value, out: &mut Vec<Issue>) {
     }
     for (group, members) in entries(targets).filter(|(k, _)| *k != "all") {
         let at = format!("spec.events.payload.targets.{group}");
+        if profile == crate::Spec::December && ids.contains(group) {
+            out.push(
+                Issue::new(
+                    &at,
+                    format!(
+                        "Selector '{group}' is also a target ID in spec.events.payload.targets.all"
+                    ),
+                )
+                .with_rule("nameCollision"),
+            );
+        }
         if !members.is_array() {
             out.push(Issue::new(at, "Target group must be a list of target ids"));
             continue;
@@ -142,11 +153,17 @@ pub fn validate_config(config: &Value, walk: &Walk) -> Vec<Issue> {
     out.extend(
         template::problems(&spec["paths"]["events"]["template"])
             .into_iter()
-            .map(|msg| Issue::new("spec.paths.events.template", msg)),
+            .map(|msg| {
+                Issue::new("spec.paths.events.template", msg)
+                    .draft_rule(crate::Spec::of(config), "template")
+            }),
     );
     check_regex(&ev["key"]["pattern"], "spec.events.key.pattern", &mut out);
     taxonomy(&ev["taxonomy"], &mut out);
-    targets(spec, &mut out);
+    if crate::Spec::of(config) == crate::Spec::December {
+        templates(spec, &mut out);
+    }
+    targets(spec, &mut out, crate::Spec::of(config));
     checks(&spec["checks"], &mut out);
     let pii = &ev["pii"];
     for k in ["kind", "masker"] {
@@ -161,6 +178,123 @@ pub fn validate_config(config: &Value, walk: &Walk) -> Vec<Issue> {
             .filter(|p| !p.dictionary)
             .map(|p| Issue::new(p.path, p.message)),
     );
-    supplement(&mut out, schema::issues(File::Plan, config));
+    supplement(
+        &mut out,
+        schema::issues_in(crate::Spec::of(config), File::Plan, config),
+    );
     out
+}
+/// A composite contributes its fragments to the same flattened lookup used by
+/// key generation, imports and search. Check all names before reading a file.
+fn templates(spec: &Value, out: &mut Vec<Issue>) {
+    let paths = &spec["paths"];
+    if let (Some(events), Some(dicts)) = (
+        paths["events"]["root"].as_str(),
+        paths["dictionaries"]["root"].as_str(),
+    ) {
+        let base = std::path::Path::new(".");
+        if super::files::join(base, events) == super::files::join(base, dicts) {
+            out.push(
+                Issue::new(
+                    "spec.paths.dictionaries.root",
+                    "Event and dictionary roots must be distinct",
+                )
+                .with_rule("nameCollision"),
+            );
+        }
+    }
+    let fields = &spec["events"]["taxonomy"];
+    let mut owners: std::collections::BTreeMap<_, Vec<String>> = Default::default();
+    for (name, def) in entries(fields) {
+        let at = format!("spec.events.taxonomy.{name}");
+        owners.entry(name).or_default().push(at.clone());
+        for (frag, _) in entries(&def["fragments"]) {
+            owners
+                .entry(frag)
+                .or_default()
+                .push(format!("{at}.fragments.{frag}"));
+        }
+        if def.get("template").is_some() {
+            placeholders(
+                &def["template"],
+                &def["fragments"],
+                &format!("{at}.template"),
+                false,
+                out,
+            );
+        }
+    }
+    for (name, mut paths) in owners.into_iter().filter(|(_, paths)| paths.len() > 1) {
+        paths.sort();
+        out.push(
+            Issue::new(
+                &paths[1],
+                format!(
+                    "Taxonomy name '{name}' has multiple owners: {}",
+                    paths.join(", ")
+                ),
+            )
+            .with_rule("fragmentCollision"),
+        );
+    }
+    placeholders(
+        &spec["paths"]["events"]["template"],
+        fields,
+        "spec.paths.events.template",
+        true,
+        out,
+    );
+}
+
+fn placeholders(value: &Value, defs: &Value, at: &str, filename: bool, out: &mut Vec<Issue>) {
+    use template::Part;
+    let Some(s) = value.as_str() else { return };
+    let Ok(parts) = template::parts(s) else {
+        return;
+    };
+    let mut error = |message: String| out.push(Issue::new(at, message).with_rule("template"));
+    if filename
+        && (!s.ends_with(".yaml") && !s.ends_with(".yml")
+            || s.starts_with('/')
+            || s.split('/').any(|p| matches!(p, "" | "." | ".."))
+            || s.contains('\\'))
+    {
+        error(
+            "Use a relative path with '/' separators and a lowercase .yaml or .yml suffix".into(),
+        );
+    }
+    if s.split('{')
+        .skip(1)
+        .any(|p| p.split('}').next().is_some_and(|s| s.contains('|')))
+    {
+        error("A placeholder must contain only its name".into());
+    }
+    let mut previous = false;
+    let mut any = false;
+    for part in parts {
+        match part {
+            Part::Variable(name, _) => {
+                if previous {
+                    error("Adjacent placeholders need a literal separator".into());
+                }
+                if defs.get(&name).is_none() {
+                    error(format!(
+                        "Undeclared {} placeholder '{{{name}}}'",
+                        if filename { "taxonomy" } else { "fragment" }
+                    ));
+                }
+                previous = true;
+                any = true;
+            }
+            Part::Literal(lit) => {
+                if lit.contains('}') {
+                    error("Unmatched '}' in template".into());
+                }
+                previous = false;
+            }
+        }
+    }
+    if !any {
+        error("A template needs at least one declared placeholder".into());
+    }
 }

@@ -1,10 +1,12 @@
-//! Single-step migration from the preceding OpenTrackPlan revision.
+//! Source-preserving migrations. December requires explicit selection on older plans.
 mod analysis;
 mod config;
 mod definitions;
 mod edit;
 mod presence;
 mod report;
+mod review;
+pub use review::Review;
 mod scan;
 mod settings;
 mod webhooks;
@@ -24,7 +26,7 @@ pub fn cli_range(version: &str) -> String {
 }
 mod verify;
 use crate::{
-    PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC,
+    DRAFT_SPEC_VERSION as DEC, PREVIOUS_SPEC_VERSION as PREV, SPEC_VERSION as SPEC,
     config::{TOOL_FILES, files, settings as cli},
 };
 pub use report::{Change, Finding, PresenceChange, Summary};
@@ -55,13 +57,30 @@ pub fn migrate_reviewed(
     mode: Mode,
     accept_required_values: bool,
 ) -> Outcome {
-    migrate_with(
+    migrate_to(root, cli_config, mode, accept_required_values, false)
+}
+
+pub fn migrate_to(
+    root: &Path,
+    cli_config: Option<&Path>,
+    mode: Mode,
+    accept_required_values: bool,
+    to_december: bool,
+) -> Outcome {
+    execute(
         root,
         cli_config,
         mode,
         accept_required_values,
+        to_december,
         definitions::event,
-        verify::write,
+        |changes| {
+            if to_december {
+                verify::write_checked(changes, Some(&files::absolute(root)), |_| Ok(()))
+            } else {
+                verify::write(changes)
+            }
+        },
     )
 }
 
@@ -72,11 +91,32 @@ type EditFile = fn(
     &webhooks::Webhooks,
     &mut Findings,
 ) -> Result<(String, report::Notes), Finding>;
+#[cfg(test)]
 fn migrate_with(
     root: &Path,
     cli_config: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
+    edit_file: EditFile,
+    write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
+) -> Outcome {
+    execute(
+        root,
+        cli_config,
+        mode,
+        accept_required_values,
+        false,
+        edit_file,
+        write,
+    )
+}
+
+fn execute(
+    root: &Path,
+    cli_config: Option<&Path>,
+    mode: Mode,
+    accept_required_values: bool,
+    to_december: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Outcome {
@@ -86,11 +126,13 @@ fn migrate_with(
         cli_config,
         mode,
         accept_required_values,
+        to_december,
         edit_file,
         write,
     ) {
         Ok(result) => result,
         Err(Failure::Usage(msg)) => Outcome::usage(mode, msg),
+        Err(Failure::Errors(errors)) if to_december => review::blocked(mode, "unknown", errors),
         Err(Failure::Errors(errors)) => Outcome::failed(mode, errors),
     }
 }
@@ -148,7 +190,7 @@ fn read_config(root: &Path, errors: &mut Vec<Finding>) -> Result<Option<File>, F
         "" => Err(Failure::Usage(format!(
             "{name}: missing required field: opentp"
         ))),
-        PREV | SPEC => Ok(Some(file)),
+        PREV | SPEC | DEC => Ok(Some(file)),
         v => Err(Failure::Usage(format!(
             "This plan uses OpenTrackPlan {v}; opentp migrate upgrades {PREV} plans to {SPEC}"
         ))),
@@ -215,6 +257,7 @@ fn run(
     explicit: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
+    to_december: bool,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Result<Outcome, Failure> {
@@ -224,8 +267,27 @@ fn run(
         .map_err(Failure::Usage)?
         .unwrap_or_else(|| root.join(cli::LABEL));
     let cli_rel = rel(root, &cli_path);
-    let cli = read_settings(&cli_path, &cli_rel, &mut errors)?;
-    let config = read_config(root, &mut errors)?;
+    // The header determines whether to reject linked settings before reading
+    // them. Give an application's plan: binding priority over a missing root.
+    let config = read_config(root, &mut errors);
+    let december = to_december || matches!(&config, Ok(Some(f)) if f.version() == DEC);
+    let cli = if december && (scan::linked(root, &cli_path) || scan::multiple_links(&cli_path)) {
+        errors.push(Finding::new(
+            &cli_rel,
+            "",
+            "The selected settings must be an ordinary file inside the plan.",
+        ));
+        None
+    } else {
+        read_settings(&cli_path, &cli_rel, &mut errors)?
+    };
+    let config = config?;
+    let from = match config.as_ref().map(File::version) {
+        Some(PREV) => PREV,
+        Some(SPEC) => SPEC,
+        Some(DEC) => DEC,
+        _ => "unknown",
+    };
     let directory = |name: &str| -> Option<PathBuf> {
         Some(files::join(
             root,
@@ -245,17 +307,36 @@ fn run(
             format!("Events directory not found: {}", dir.display()),
         ));
     }
+    if december && !errors.is_empty() {
+        return Ok(review::blocked(mode, from, errors));
+    }
     let Some(config) = config.filter(|_| errors.is_empty()) else {
         return Err(Failure::Errors(errors));
     };
-    let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir);
-    if !scan.errors.is_empty() {
+    let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir, december);
+    let inputs = review::Inputs {
+        root,
+        config: &config,
+        cli: cli.as_ref(),
+        cli_path: &cli_path,
+        docs: &scan.docs,
+    };
+    if december {
+        inputs.inspect(&scan, &mut result);
+        if !result.review.as_ref().unwrap().blockers.is_empty() {
+            result.warnings = scan.warnings;
+            return Ok(review::finalize(result));
+        }
+    } else if !scan.errors.is_empty() {
         return Err(Failure::Errors(scan.errors));
     }
     let mut findings = Findings {
         warnings: scan.warnings,
         ..Default::default()
     };
+    if december && config.version() != PREV {
+        return Ok(inputs.finish(result, vec![], findings, accept_required_values, write));
+    }
     let mut hooks = webhooks::Webhooks::new(cli.as_ref());
     let previous = config.version() == PREV;
     if !previous {
@@ -269,21 +350,24 @@ fn run(
     }
     let unbound = hooks.references(cli.as_ref());
     result.presence_changes = presence::changes(&config, &events, events_dir);
-    let mut inputs = pending.clone();
+    let mut legacy_inputs = pending.clone();
     if previous {
-        inputs.push(&config)
+        legacy_inputs.push(&config)
     }
-    let mut sorted = inputs.clone();
+    let mut sorted = legacy_inputs.clone();
     sorted.sort_by(|a, b| a.rel.cmp(&b.rel));
     for file in sorted {
         hooks.collect(file)
     }
     hooks.warn(&mut findings);
+    if december {
+        findings.blockers.extend_from_slice(&hooks.dropped);
+    }
     let problems = hooks.problems();
     if !problems.is_empty() {
         return Err(Failure::Errors(problems));
     }
-    for file in inputs {
+    for file in legacy_inputs {
         for place in &file.doc.merges {
             let path = match file.kind {
                 "other" => analysis::moved(place),
@@ -346,6 +430,17 @@ fn run(
             .changed
             .push(Change::new(&config.rel, "config", false, c.notes));
         changes.push(Proposed::edit(&config, c.text));
+    }
+    if december {
+        for id in unbound {
+            findings.manual(
+                &cli_rel,
+                &format!("checks.bindings.{id}"),
+                "No webhook binding. Restore the original binding before upgrading.",
+            );
+        }
+        result.summary.webhook_bindings = hooks.added.into_iter().map(|b| b.id).collect();
+        return Ok(inputs.finish(result, changes, findings, accept_required_values, write));
     }
     verify::verify(
         root,

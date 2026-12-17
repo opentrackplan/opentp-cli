@@ -20,15 +20,17 @@ pub const TOOL_FILES: [&str; 4] = [
     "opentp.cli.yaml",
     "opentp.cli.yml",
 ];
-pub fn file_version(version: &str, pinned: bool) -> String {
+pub fn file_version(version: &str, pinned: bool, expected: &str) -> String {
     let hint = if version != PREV {
         ""
-    } else if pinned {
+    } else if pinned && expected == SPEC {
         " Pin a plan ref whose files are all on 2026-09."
+    } else if pinned {
+        " Pin a plan ref whose files are all on the same version."
     } else {
         " Run \"opentp migrate\" to upgrade it."
     };
-    format!("Unsupported OpenTrackPlan schema version '{version}'. Expected '{SPEC}'.{hint}")
+    format!("Unsupported OpenTrackPlan schema version '{version}'. Expected '{expected}'.{hint}")
 }
 pub fn find(root: &Path) -> Option<PathBuf> {
     TOOL_FILES[..2]
@@ -87,7 +89,7 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
                 )
             });
         }
-        SPEC => (),
+        SPEC | crate::DRAFT_SPEC_VERSION => (),
         v if !valid_version(v) => {
             return Err(format!(
                 "Invalid spec version '{v}'. Expected format YYYY-MM (e.g., {SPEC})"

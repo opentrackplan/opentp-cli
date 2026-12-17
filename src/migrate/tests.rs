@@ -205,3 +205,71 @@ fn read_only_files_fail_before_replacements() {
     assert!(result.errors[0].message.contains("read-only"));
     assert_eq!(snapshot(root), prior);
 }
+#[test]
+fn december_rolls_back_settings_and_events_after_late_failure() {
+    for existing in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let event = root.join("event.yaml");
+        let settings = root.join("opentp.cli.yaml");
+        let config = root.join("opentp.yaml");
+        for file in [&event, &config] {
+            fs::write(file, "opentp: 2026-09\n").unwrap();
+        }
+        if existing {
+            fs::write(&settings, "opentp: 2026-09\n# keep me\n").unwrap();
+        }
+        let before = snapshot(root);
+        let read = |file: &Path| File::read(file.into(), rel(root, file)).unwrap();
+        let e = read(&event);
+        let s = existing.then(|| read(&settings));
+        let c = read(&config);
+        let next = "opentp: 2026-12\n";
+        let edits = [
+            Proposed::edit(&e, next.into()),
+            Proposed {
+                path: &settings,
+                rel: "opentp.cli.yaml",
+                original: s.as_ref(),
+                text: next.into(),
+                settings: true,
+            },
+            Proposed::edit(&c, next.into()),
+        ];
+        for position in 0..edits.len() {
+            let failure = verify::write_checked(&edits, Some(root), |i| {
+                if i == position {
+                    Err(std::io::Error::other("simulated failure"))
+                } else {
+                    Ok(())
+                }
+            })
+            .unwrap_err();
+            assert!(
+                failure.message.contains("no migration changes were kept"),
+                "{failure:?}"
+            );
+            assert_eq!(snapshot(root), before);
+        }
+        let failure = verify::write_checked(&edits, Some(root), |i| {
+            if i == 2 {
+                fs::write(&event, "# edited concurrently\n")?;
+                return Err(std::io::Error::other("simulated failure"));
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(failure.message.contains("could not restore"), "{failure:?}");
+        assert!(failure.message.contains("opentp.cli.yaml"), "{failure:?}");
+        assert!(
+            !failure.message.contains("already committed"),
+            "{failure:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(&event).unwrap(),
+            "# edited concurrently\n"
+        );
+        assert_eq!(fs::read_to_string(&settings).unwrap(), next);
+        assert_eq!(fs::read(&config).unwrap(), before["opentp.yaml"]);
+    }
+}

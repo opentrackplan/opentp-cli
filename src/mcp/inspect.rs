@@ -128,12 +128,22 @@ pub fn search(s: &Snapshot, args: &Value) -> Value {
         .collect::<Vec<_>>();
     json!({"query":query,"eventCount":p.events.len(),"results":results})
 }
-fn shown(v: &str) -> Option<&str> {
-    (v != UNVERSIONED).then_some(v)
+fn shown(t: &resolver::Target, v: &str) -> Option<String> {
+    t.versioned.then(|| v.to_owned())
 }
 pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
     let p = &s.plan;
     let key = text(&args["key"]);
+    if p.profile() == crate::Spec::December
+        && s.problems
+            .iter()
+            .any(|issue| issue.rule.as_deref() == Some("historyAlias"))
+    {
+        return Err(
+            "Ambiguous event keys or aliases. Run validate_plan and resolve ownership first."
+                .into(),
+        );
+    }
     let (e, alias) = s
         .find(key)
         .ok_or_else(|| format!("No event with key '{key}'. Use search_events to find the key."))?;
@@ -145,7 +155,7 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
             version.unwrap_or_default()
         )
     };
-    if version == Some(UNVERSIONED) {
+    if version == Some(UNVERSIONED) && p.profile() != crate::Spec::December {
         return Err(no_version());
     }
     let resolved = e.resolved(&p.config, &p.dicts);
@@ -171,6 +181,10 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         if filter.is_some_and(|k| k != id) {
             continue;
         }
+        if version.is_some() && !t.versioned && p.profile() == crate::Spec::December {
+            without.push(id);
+            continue;
+        }
         let mut wanted = version.unwrap_or(&t.current);
         if !t.versions.contains_key(wanted)
             && let Some(alias) = t.aliases.get(wanted)
@@ -183,7 +197,7 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         };
         let mut fields = json!({});
         let mut layers = json!({});
-        for (name, field) in resolver::effective(&v.schema, &p.bases[id], &p.dicts) {
+        for (name, field) in resolver::effective(v, &p.bases[id], &p.dicts) {
             layers[name] = json!(field.layers());
             fields[name] = field.field.into_owned();
         }
@@ -195,9 +209,9 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         );
         js_order(&mut keys);
         let versions = entries(&keys)
-            .filter_map(|(k, _)| shown(k))
+            .filter_map(|(k, _)| shown(t, k))
             .collect::<Vec<_>>();
-        let mut data = json!({"targets":[],"version":shown(wanted),"current":shown(&t.current),"versions":versions,"aliases":t.aliases,"schema":fields,"layers":layers});
+        let mut data = json!({"targets":[],"version":shown(t,wanted),"current":shown(t,&t.current),"versions":versions,"aliases":t.aliases,"schema":fields,"layers":layers});
         js_order(&mut data);
         let group = groups
             .entry(crate::model::numbers::literal(&data))

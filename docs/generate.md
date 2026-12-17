@@ -7,6 +7,8 @@ sidebar:
 
 # opentp generate
 
+For a December draft, the development build checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [December draft](/cli/migrate#december-draft) for availability.
+
 Export your plan as JSON, YAML, a template-based document or a typed TypeScript module.
 
 ## Usage

@@ -100,6 +100,9 @@ pub struct Matcher {
 }
 impl Matcher {
     pub fn new(pattern: &str, filename: bool) -> Result<Self, String> {
+        Self::compile(pattern, filename, crate::Spec::September)
+    }
+    fn compile(pattern: &str, filename: bool, profile: crate::Spec) -> Result<Self, String> {
         let parts = parts(pattern)?;
         let mut re = String::from("^");
         let mut variables = vec![];
@@ -120,7 +123,13 @@ impl Matcher {
                 }
                 Part::Variable(name, _) => {
                     variables.push(name.clone());
-                    re.push_str(if filename { "([^/]+?)" } else { "(.+?)" });
+                    re.push_str(if filename {
+                        "([^/]+?)"
+                    } else if profile == crate::Spec::December {
+                        "((?s:.+?))"
+                    } else {
+                        "(.+?)"
+                    });
                 }
             }
         }
@@ -146,7 +155,25 @@ impl Matcher {
 }
 
 pub fn typed(raw: &str, ty: &str) -> Value {
+    capture(raw, ty, crate::Spec::September)
+}
+
+pub(crate) fn capture(raw: &str, ty: &str, profile: crate::Spec) -> Value {
     let s = raw.trim();
+    if profile == crate::Spec::December && matches!(ty, "integer" | "number") {
+        // Decimal syntax only. A failed conversion remains a string so that
+        // validation can report the actual capture and its declared type.
+        return s
+            .parse::<f64>()
+            .ok()
+            .filter(|n| {
+                n.is_finite()
+                    && crate::model::numbers::round_trips(s, *n)
+                    && (ty == "number" || n.fract() == 0.)
+            })
+            .map(crate::model::numbers::number)
+            .unwrap_or_else(|| Value::from(raw));
+    }
     match ty {
         "string" => (),
         "integer" | "number" => {
@@ -165,17 +192,19 @@ pub fn typed(raw: &str, ty: &str) -> Value {
 
 #[derive(Default, Clone, Debug)]
 pub struct Taxonomy {
+    profile: crate::Spec,
     pub template: Option<Matcher>,
     pub(crate) fragments: Vec<(String, Matcher)>,
     pub key: Option<Vec<Part>>,
 }
 impl Taxonomy {
     pub fn new(config: &Value, keygen: &Value) -> Self {
+        let profile = crate::Spec::of(config);
         let spec = &config["spec"];
         let pattern = &spec["paths"]["events"]["template"];
         let compile = |p: &Value, file| {
             if problems(p).is_empty() {
-                Matcher::new(text(p), file).ok()
+                Matcher::compile(text(p), file, profile).ok()
             } else {
                 None
             }
@@ -189,6 +218,7 @@ impl Taxonomy {
             })
             .collect();
         Self {
+            profile,
             template: compile(pattern, true),
             fragments,
             key: keygen["template"].as_str().and_then(|s| parts(s).ok()),
@@ -199,7 +229,7 @@ impl Taxonomy {
         for (name, def) in entries(defs).filter(|(_, v)| v.is_object()) {
             let Some(v) = vars[name]
                 .as_str()
-                .map(|s| typed(s, text(&def["type"])))
+                .map(|s| capture(s, text(&def["type"]), self.profile))
                 .or_else(|| input.get(name).cloned())
             else {
                 continue;
@@ -212,7 +242,10 @@ impl Taxonomy {
                 for (k, raw) in entries(&fields) {
                     let fragment = &def["fragments"][k];
                     if fragment.is_object() {
-                        values.insert(k.clone(), typed(text(raw), text(&fragment["type"])));
+                        values.insert(
+                            k.clone(),
+                            capture(text(raw), text(&fragment["type"]), self.profile),
+                        );
                     }
                 }
             }

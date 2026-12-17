@@ -7,6 +7,8 @@ sidebar:
 
 # opentp mcp
 
+The development build uses the same root-selected format and effective fields as validation and export. A December draft submitted for validation needs its own matching header. Old keys can identify an event only when its alias has one owner. See [December draft](/cli/migrate#december-draft) for availability.
+
 Serves your tracking plan to AI agents (Claude Code, Codex, Cursor, VS Code, Claude Desktop and other [MCP](https://modelcontextprotocol.io) clients) over stdio. The agent starts `opentp mcp` itself and can then search events, read their effective payload, and check a new or changed event against the plan.
 
 Every tool is **read-only**: `opentp mcp` never writes a file. An agent that adds or changes an event writes the YAML file itself, guided by `suggest_event` and checked by `validate_event_draft` or `validate_plan`.

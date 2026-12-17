@@ -5,6 +5,11 @@ use serde_json::{Map, Value};
 pub type Object = Map<String, Value>;
 pub type Dictionaries = indexmap::IndexMap<String, Vec<Value>>;
 
+/// ECMAScript WhiteSpace and LineTerminator, as used in draft-07 patterns.
+pub fn js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
 pub fn entries(v: &Value) -> impl Iterator<Item = (&String, &Value)> {
     v.as_object().into_iter().flatten()
 }

@@ -193,6 +193,17 @@ pub fn propose(
                 continue;
             }
         };
+        if plan.profile() == crate::Spec::December
+            && plan
+                .taxonomy
+                .template
+                .as_ref()
+                .and_then(|matcher| matcher.extract(&path))
+                .is_none_or(|extracted| fields.iter().any(|name| extracted[name] != values[name]))
+        {
+            out.errors.push(problem("event.taxonomy",format!("The path '{path}' changes the inferred taxonomy when read back. Choose unambiguous values or separators.")));
+            continue;
+        }
         let file = draft::project_file(plan, &path);
         let dest = match destination::locate(plan, &file, fold) {
             Ok(d) => d,
@@ -255,6 +266,27 @@ pub fn propose(
         });
     }
     let mut issues = plan.dict_errors.clone();
+    if plan.profile() == crate::Spec::December && !drafts.is_empty() {
+        let replaced: std::collections::HashSet<_> =
+            drafts.iter().map(|e| e.path.as_str()).collect();
+        issues.extend(
+            plan.event_errors
+                .iter()
+                .filter(|e| !replaced.contains(e.event.as_str()))
+                .cloned(),
+        );
+        let validation = crate::validation::Validator::new(plan, fail_on, false);
+        for event in &plan.events {
+            if !replaced.contains(event.path.as_str()) {
+                issues.extend(
+                    validation
+                        .event(event)
+                        .into_iter()
+                        .filter(crate::diagnostics::Issue::is_error),
+                );
+            }
+        }
+    }
     if !drafts.is_empty() {
         issues.extend(draft::validate(plan, &drafts, fail_on, None).0)
     }

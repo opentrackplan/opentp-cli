@@ -168,7 +168,15 @@ pub fn check(s: &Snapshot, e: &Event, overlap: bool) -> DraftResult {
     let mut warnings = vec![];
     let mut plan_problems = 0;
     for issue in issues {
-        if issue.event != e.path {
+        if p.profile() == crate::Spec::December
+            && issue.event != e.path
+            && matches!(
+                issue.rule.as_deref(),
+                Some("historyAlias" | "eventPath" | "replacement")
+            )
+        {
+            errors.push(entry(&issue, true));
+        } else if issue.event != e.path {
             plan_problems += usize::from(issue.is_error())
         } else if issue.is_error() {
             errors.push(entry(&issue, false))

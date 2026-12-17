@@ -2,7 +2,7 @@ use super::{Validator, constraints::portable, ignore::Ignores, schema::matches_t
 use crate::{
     diagnostics::Issue,
     model::{Event, array, display, entries, kind, text},
-    transforms::template::typed,
+    transforms::template::capture,
 };
 use serde_json::Value;
 
@@ -29,7 +29,7 @@ impl Validator<'_> {
             for (frag, rule) in entries(&def["fragments"]) {
                 let value = values[frag]
                     .as_str()
-                    .map(|raw| typed(raw, text(&rule["type"])));
+                    .map(|raw| capture(raw, text(&rule["type"]), self.plan.profile()));
                 self.taxonomy_field(e, ig, frag, rule, value.as_ref(), true, out);
             }
         }
@@ -53,10 +53,10 @@ impl Validator<'_> {
             value.is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty()));
         if def["required"] == true && empty {
             let what = if fragment { "fragment" } else { "field" };
-            out.push(Issue::new(
-                at,
-                format!("Required {what} '{name}' is missing"),
-            ));
+            out.push(
+                Issue::new(at, format!("Required {what} '{name}' is missing"))
+                    .draft_rule(self.plan.profile(), "requiredTaxonomy"),
+            );
             return false;
         }
         let Some(value) = value else { return false };

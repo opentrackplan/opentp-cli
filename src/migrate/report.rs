@@ -46,6 +46,8 @@ impl Finding {
 pub(super) struct Findings {
     pub warnings: Vec<Finding>,
     pub manual: Vec<Finding>,
+    pub review: Vec<Finding>,
+    pub blockers: Vec<Finding>,
 }
 impl Findings {
     pub fn warn(&mut self, file: &str, path: &str, msg: impl Into<String>) {
@@ -119,6 +121,8 @@ pub struct Summary {
     pub to: &'static str,
     pub mode: Mode,
     pub written: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
     pub changed: usize,
     pub created: usize,
     pub warnings: usize,
@@ -146,6 +150,8 @@ pub struct Outcome {
     pub manual: Vec<Finding>,
     pub summary: Summary,
     pub nothing_to_migrate: bool,
+    #[serde(flatten)]
+    pub review: Option<super::review::Review>,
 }
 impl Outcome {
     pub(super) fn empty(mode: Mode) -> Self {

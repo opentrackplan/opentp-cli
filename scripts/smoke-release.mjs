@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 
 const binary = resolve(process.argv[2]);
 const examples = process.argv[3];
+const draftCommit = process.argv[4];
 const tmp = mkdtempSync(join(tmpdir(), "opentp smoke "));
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^OPENTP_/i.test(k)));
 
@@ -48,6 +49,95 @@ function report(root, expectedEvents, warnings = 0) {
   assert.equal(data.warnings.length, warnings);
   return data.warnings;
 }
+
+// Read the release inputs from immutable Git objects, never from a moving
+// branch. Run both upgrade routes on disposable copies with the built binary.
+function specHistory() {
+  const repo = resolve(examples, "..");
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
+  const rev = (ref) => git("rev-parse", `${ref}^{commit}`).toString().trim();
+  assert.equal(rev("HEAD"), draftCommit);
+  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-12")));
+  assert.ok(
+    readFileSync(join(repo, "conformance/cases.json")).equals(
+      readFileSync("tests/data/spec-2026-12.json"),
+    ),
+    "The bundled conformance cases differ from the pinned specification",
+  );
+  report(join(examples, "path-only"), 1);
+  const tags = {
+    "2026-01": "27b1a4c6eeb32c8bc8ba07ed6fb0d95d13b5a740",
+    "2026-09": "202598b86e87cf3a67d21ae71d46aab3a84fb9d4",
+  };
+  for (const [tag, commit] of Object.entries(tags)) {
+    assert.equal(rev(`refs/tags/${tag}`), commit);
+    const root = join(tmp, tag);
+    mkdirSync(root);
+    execFileSync("tar", ["-xf", "-", "-C", root], {
+      input: git("archive", "--format=tar", commit, "schemas", "examples"),
+    });
+    if (tag === "2026-09") {
+      assert.deepEqual(snapshot(join(root, "schemas")), snapshot(resolve("schemas/spec")));
+    }
+    for (const name of ["simple", "full", "extensions"]) {
+      upgradeExample(join(root, "examples", name), tag, name);
+    }
+  }
+  console.log("Both bundles, shared cases and six historical upgrades verified");
+}
+
+function upgradeExample(root, tag, name) {
+  const migrate = (status, ...flags) =>
+    JSON.parse(run(status, ["migrate", "--json", ...flags], root).stdout);
+  const target = ["--to", "2026-12"];
+  const before = snapshot(root);
+  const staged = join(tmp, `staged-${tag}-${name}`);
+  cpSync(root, staged, { recursive: true });
+  const approval = [];
+  if (tag === "2026-01" && name === "full") {
+    const blocked = migrate(1, ...target);
+    assert.equal(blocked.summary.written, false);
+    assert.equal(blocked.summary.ready, false);
+    assert.equal(blocked.presenceChanges.length, 1);
+    assert.equal(blocked.presenceChanges[0].field, "dimension_1");
+    assert.deepEqual(blocked.presenceChanges[0].targets, ["web", "ios", "android"]);
+    assert.deepEqual(snapshot(root), before);
+    approval.push("--accept-required-values");
+  }
+  if (tag === "2026-01") run(0, ["migrate", ...approval], staged);
+  const count = name === "full" ? 5 : 1;
+  const warnings = name !== "extensions" ? 0 : tag === "2026-01" ? 3 : 2;
+  report(staged, count, warnings);
+  const baseline = JSON.parse(run(0, ["generate", "json"], staged).stdout);
+  assert.equal(baseline.opentp, "2026-09");
+
+  const preview = migrate(0, ...target, ...approval, "--dry-run");
+  assert.equal(preview.summary.from, tag);
+  assert.equal(preview.summary.ready, true);
+  assert.equal(preview.summary.written, false);
+  assert.equal(preview.summary.changed, Object.keys(before).length);
+  assert.deepEqual(snapshot(root), before);
+  const applied = migrate(0, ...target, ...approval);
+  assert.equal(applied.summary.written, true);
+  assert.deepEqual(applied.inventory, preview.inventory);
+  report(root, count, warnings);
+  const exported = JSON.parse(run(0, ["generate", "json"], root).stdout);
+  assert.deepEqual(exported, { ...baseline, opentp: "2026-12" });
+  const after = snapshot(root);
+  if (tag === "2026-01") {
+    run(0, ["migrate", ...target], staged);
+    assert.deepEqual(after, snapshot(staged));
+  } else {
+    for (const [path, data] of Object.entries(before)) {
+      assert.equal(after[path], data.replace("opentp: 2026-09", "opentp: 2026-12"));
+    }
+  }
+  const repeat = migrate(0, ...target, "--check");
+  assert.equal(repeat.summary.changed, 0);
+  assert.equal(repeat.summary.created, 0);
+  assert.deepEqual(snapshot(root), after);
+}
+
 // Run the published examples as one workflow. A batch that is valid for a
 // different plan would make the instructions fail on a fresh checkout.
 function documentedCommands() {
@@ -158,6 +248,7 @@ try {
   run(0, ["validate", "--root", "plan"], tmp);
   assert.ok(!existsSync(join(tmp, "preload-ran")));
 
+  if (draftCommit) specHistory();
   if (examples) {
     report(join(examples, "simple"), 1);
     report(join(examples, "full"), 5);

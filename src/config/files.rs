@@ -43,6 +43,45 @@ pub fn absolute(path: &Path) -> PathBuf {
     clean(&std::path::absolute(path).unwrap_or_else(|_| path.to_owned()))
 }
 pub fn scan(dir: &Path, plan_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    scan_except(dir, plan_root, &Exclusions::default())
+}
+
+/// In the December profile a subtree belongs to its closest declared root.
+/// The selected CLI file can live inside either tree.
+#[derive(Default)]
+pub(super) struct Exclusions {
+    subtree: Option<PathBuf>,
+    settings: Option<PathBuf>,
+}
+
+impl Exclusions {
+    pub(super) fn new(dir: &Path, other: Option<&Path>, settings: Option<&Path>) -> Self {
+        Self {
+            subtree: other.map(absolute).filter(|p| p.starts_with(absolute(dir))),
+            settings: settings.map(absolute),
+        }
+    }
+
+    fn skip(&self, file: &Path) -> bool {
+        if self.settings.is_none() && self.subtree.is_none() {
+            return false;
+        }
+        let full;
+        let file = if file.is_absolute() {
+            file
+        } else {
+            full = absolute(file);
+            &full
+        };
+        self.settings.as_deref() == Some(file) || self.subtree.as_deref() == Some(file)
+    }
+}
+
+pub(super) fn scan_except(
+    dir: &Path,
+    plan_root: &Path,
+    excluded: &Exclusions,
+) -> Result<Vec<(String, PathBuf)>, String> {
     let mut files = vec![];
     if !dir.try_exists().map_err(|e| e.to_string())? {
         return Ok(files);
@@ -64,6 +103,9 @@ pub fn scan(dir: &Path, plan_root: &Path) -> Result<Vec<(String, PathBuf)>, Stri
             continue;
         };
         let file = entry.path();
+        if excluded.skip(&file) {
+            continue;
+        }
         if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
             stack.push(open(&file)?);
             continue;
@@ -92,18 +134,29 @@ pub fn dictionaries(
     root: &Path,
     pinned: bool,
 ) -> Result<(Dictionaries, Vec<Issue>), String> {
-    dictionaries_with(dir, root, pinned, &mut read)
+    dictionaries_with(
+        dir,
+        root,
+        pinned,
+        &mut read,
+        crate::Spec::September,
+        &mut HashMap::new(),
+        &Exclusions::default(),
+    )
 }
 pub(super) fn dictionaries_with(
     dir: &Path,
     root: &Path,
     pinned: bool,
     read: &mut super::plan::Reader,
+    spec: crate::Spec,
+    types: &mut HashMap<String, String>,
+    excluded: &Exclusions,
 ) -> Result<(Dictionaries, Vec<Issue>), String> {
     let mut issues = vec![];
     let mut dicts = Dictionaries::new();
     let mut seen = HashMap::new();
-    let mut files = scan(dir, root)?;
+    let mut files = scan_except(dir, root, excluded)?;
     files.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
     for (rel, file) in files {
         let key = rel.rsplit_once('.').unwrap().0.to_owned();
@@ -134,8 +187,11 @@ pub(super) fn dictionaries_with(
         let mut current = Walk::new(&doc, false).issues;
         match text(&v["opentp"]) {
             "" => current.push(Issue::new("opentp", "Missing required field: opentp")),
-            crate::SPEC_VERSION => (),
-            version => current.push(Issue::new("opentp", file_version(version, pinned))),
+            version if version == spec.version() => (),
+            version => current.push(Issue::new(
+                "opentp",
+                file_version(version, pinned, spec.version()),
+            )),
         }
         let values = &v["dict"]["values"];
         if let Some(arr) = values.as_array() {
@@ -155,7 +211,8 @@ pub(super) fn dictionaries_with(
                     ),
                 ))
             }
-            supplement(&mut current, schema::issues(File::Dict, v));
+            supplement(&mut current, schema::issues_in(spec, File::Dict, v));
+            types.insert(key.clone(), text(&v["dict"]["type"]).to_owned());
             dicts.insert(key, arr.clone());
         } else {
             current.push(Issue::new(

@@ -63,6 +63,26 @@ opentp validate --fail-on overlap,unknownCheck
 
 stdout holds only the JSON document, also with `--verbose`; logs stay on stderr. `--fail-on` turns warnings of those rules into errors, so the job fails on them.
 
+## December draft
+
+A development build selects the rules from `opentp.yaml`. It never falls back
+to September after finding a December error. Every included document needs
+its own matching `opentp` header. A key exception can skip naming rules.
+It cannot excuse a missing or blank key, conflicting alias or invalid successor.
+
+The reader checks typed path captures, unique names, target expansion,
+references, dictionary types and every surviving finite value against the
+effective constraints. An invalid inherited example disappears from resolved
+output. An invalid example written at the failing layer is an error. Portable
+constraints apply even when a tool rule is disabled. A diagnostic can include
+a semantic `rule` such as `finiteSet` or `dictionaryType`. Such a rule cannot
+be downgraded in tool settings. A numeric token the CLI cannot round-trip
+produces a precision diagnostic.
+
+The rest of this page describes the published September profile. See the
+[December migration preview](/cli/migrate#december-draft) for the differences
+between checking the source and checking a proposed upgrade.
+
 ## What validate checks
 
 The CLI checks `opentp.yaml`, events and dictionaries against the bundled `2026-09` JSON Schemas without fetching them from the network. It keeps YAML types intact. For example, `required: "true"` produces `Expected boolean, got string`. Write `required: true` instead. A structural error on a shared field is reported once at the path written in the file, even if several targets use that field.
@@ -320,6 +340,6 @@ With `--json`, stdout holds one JSON document and nothing else; no summary line 
 |---|---|
 | `success` | `true` when there are no errors (warnings allowed) |
 | `events` | The number of loaded event files |
-| `errors`, `warnings` | `{ event, path, message, severity }`, plus `rule` (`overlap`, `unknownCheck`, `unmatchedEventPath`) for tool rules. `event` is the display label of the file (as in the text report); `path` is an empty string for a problem with the whole file. A tool rule raised with `--fail-on` appears under `errors` with `"severity": "error"` |
+| `errors`, `warnings` | `{ event, path, message, severity }`, plus `rule` (`overlap`, `unknownCheck`, `unmatchedEventPath`) for tool rules. The draft can also identify semantic errors by rule. `event` is the display label of the file (as in the text report); `path` is an empty string for a problem with the whole file. A tool rule raised with `--fail-on` appears under `errors` with `"severity": "error"` |
 
 When `validate` exits with code `2`, stdout is empty.

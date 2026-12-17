@@ -359,6 +359,8 @@ pub struct Site {
 }
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Base {
+    #[serde(skip)]
+    pub(crate) portable: Option<Value>,
     pub fields: IndexMap<String, BaseField>,
     pub problems: Vec<Problem>,
     pub sites: Vec<Site>,
@@ -366,7 +368,11 @@ pub struct Base {
 impl Base {
     pub fn new(config: &Value, target: &str, dicts: &Dictionaries) -> Self {
         let spec = &config["spec"];
-        let mut base = Self::default();
+        let mut base = Self {
+            portable: (crate::Spec::of(config) == crate::Spec::December)
+                .then(|| spec["checks"].clone()),
+            ..Self::default()
+        };
         let mut layers = vec![(
             CATALOG.to_owned(),
             &spec["events"]["payload"]["schema"],
@@ -398,6 +404,14 @@ impl Base {
                 entry.common |= common;
                 entry.sites.push(site.clone());
                 entry.field = result.field;
+                if let Some(checks) = &base.portable {
+                    crate::validation::contract::prune_example(
+                        &mut entry.field,
+                        written,
+                        dicts,
+                        checks,
+                    );
+                }
                 if policy(&written["policy"]).is_some()
                     && entry.field["policy"] == written["policy"]
                 {

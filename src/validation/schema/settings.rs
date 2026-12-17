@@ -6,12 +6,27 @@ use serde_json::Value;
 
 pub fn problems(document: &Value) -> Vec<String> {
     let mut result = vec![];
-    check(File::Settings.root(), Some(document), "", &mut result);
+    check(
+        super::Bundle {
+            file: File::Settings,
+            spec: crate::Spec::default(),
+        }
+        .root(),
+        Some(document),
+        "",
+        &mut result,
+    );
     result
 }
 pub fn webhook_problems(config: &Value) -> Vec<String> {
     let mut result = vec![];
-    let binding = &File::Settings.root().properties["checks"].properties["bindings"];
+    let binding = &super::Bundle {
+        file: File::Settings,
+        spec: crate::Spec::default(),
+    }
+    .root()
+    .properties["checks"]
+        .properties["bindings"];
     let Some(Additional::Rule(rule)) = &binding.additional_properties else {
         unreachable!()
     };

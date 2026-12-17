@@ -3,6 +3,7 @@
 //! The plan documents remain immutable, including their numeric and boolean types.
 use super::constraints::matches_format;
 use crate::{
+    Spec,
     diagnostics::{Issue, supplement},
     model::{display, kind, path},
 };
@@ -71,7 +72,12 @@ struct Schema {
     one_of: Vec<Self>,
 }
 
-impl File {
+#[derive(Clone, Copy)]
+struct Bundle {
+    file: File,
+    spec: Spec,
+}
+impl Bundle {
     fn root(self) -> &'static Schema {
         macro_rules! read {
             ($rel:literal) => {{
@@ -86,23 +92,30 @@ impl File {
                 &*ROOT
             }};
         }
-        match self {
-            Self::Plan => read!("spec/opentp"),
-            Self::Event => read!("spec/event"),
-            Self::Dict => read!("spec/dict"),
-            Self::Field => read!("spec/field"),
-            Self::Version => read!("spec/version"),
-            Self::Settings => read!("opentp.cli"),
+        match (self.spec, self.file) {
+            (Spec::September, File::Plan) => read!("spec/opentp"),
+            (Spec::September, File::Event) => read!("spec/event"),
+            (Spec::September, File::Dict) => read!("spec/dict"),
+            (Spec::September, File::Field) => read!("spec/field"),
+            (Spec::September, File::Version) => read!("spec/version"),
+            (Spec::December, File::Plan) => read!("spec-2026-12/opentp"),
+            (Spec::December, File::Event) => read!("spec-2026-12/event"),
+            (Spec::December, File::Dict) => read!("spec-2026-12/dict"),
+            (Spec::December, File::Field) => read!("spec-2026-12/field"),
+            (Spec::December, File::Version) => read!("spec-2026-12/version"),
+            (_, File::Settings) => read!("opentp.cli"),
         }
     }
     fn resolve(self, link: &str) -> (Self, &'static Schema) {
         let (file, fragment) = link.split_once('#').unwrap_or((link, ""));
-        let target = match file {
-            "" => self,
-            "version.schema.json" => Self::Version,
-            "field.schema.json" => Self::Field,
+        let file = match file {
+            "" => self.file,
+            "version.schema.json" => File::Version,
+            "field.schema.json" => File::Field,
+            "opentp.schema.json" => File::Plan,
             _ => panic!("unrecognized bundled schema reference {link}"),
         };
+        let target = Self { file, ..self };
         let root = target.root();
         (
             target,
@@ -132,6 +145,9 @@ pub fn valid_version(s: &str) -> bool {
 }
 fn pattern(p: &str, s: &str) -> bool {
     match p {
+        r"\S" => s.chars().any(|c| !crate::model::js_space(c)),
+        "::" => s.contains("::"),
+        "::|:$" => s.contains("::") || s.ends_with(':'),
         "^x-" => s.starts_with("x-"),
         "^[A-Za-z][A-Za-z0-9_.-]*$" => valid_id(s),
         "^[0-9]{4}-(0[1-9]|1[0-2])$" => valid_version(s),
@@ -166,7 +182,7 @@ impl Errors {
 }
 
 impl Schema {
-    fn validate(&self, file: File, v: &Value, at: &str, errors: &mut Errors) -> bool {
+    fn validate(&self, file: Bundle, v: &Value, at: &str, errors: &mut Errors) -> bool {
         if let Some(link) = &self.reference {
             let (target, schema) = file.resolve(link);
             return schema.validate(target, v, at, errors);
@@ -323,7 +339,7 @@ impl Schema {
 
     /// Retain the diagnostics of the matching field type or event payload form.
     /// Errors from the other alternatives describe documents the user didn't write.
-    fn union(&self, file: File, v: &Value, at: &str, errors: &mut Errors, one: bool) {
+    fn union(&self, file: Bundle, v: &Value, at: &str, errors: &mut Errors, one: bool) {
         let branches = if one { &self.one_of } else { &self.any_of };
         let mark = errors.mark();
         let mut valid = 0;
@@ -353,7 +369,9 @@ impl Schema {
                 if !one || valid == 2 {
                     break;
                 }
-            } else if (reference.is_empty() && discriminant.is_none() && file != File::Settings)
+            } else if (reference.is_empty()
+                && discriminant.is_none()
+                && file.file != File::Settings)
                 || (reference == "#/definitions/payloadTargets"
                     && (v["schema"].is_object() || v["current"].is_string()))
             {
@@ -376,6 +394,11 @@ pub fn event_path(at: &str) -> &str {
 }
 
 pub fn issues(file: File, v: &Value) -> Vec<Issue> {
+    issues_in(Spec::September, file, v)
+}
+
+pub fn issues_in(spec: Spec, file: File, v: &Value) -> Vec<Issue> {
+    let file = Bundle { file, spec };
     let mut errors = Errors::default();
     if file.root().validate(file, v, "", &mut errors) {
         return vec![];
@@ -385,7 +408,7 @@ pub fn issues(file: File, v: &Value) -> Vec<Issue> {
     for e in errors.alternatives {
         supplement(&mut errors.details, vec![e])
     }
-    if file == File::Event {
+    if file.file == File::Event {
         for issue in &mut errors.details {
             issue.path = event_path(&issue.path).to_owned();
             if issue.message.starts_with("Missing required field: ") {
@@ -396,7 +419,11 @@ pub fn issues(file: File, v: &Value) -> Vec<Issue> {
     errors.details
 }
 pub fn field_keywords(item: bool) -> impl Iterator<Item = &'static str> {
-    let root = File::Field.root();
+    let root = Bundle {
+        file: File::Field,
+        spec: Spec::September,
+    }
+    .root();
     let schema = if item {
         &root.definitions["arrayItems"]
     } else {

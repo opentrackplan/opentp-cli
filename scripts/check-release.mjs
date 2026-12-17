@@ -22,6 +22,8 @@ for (const [installer, pin] of [
   }
 }
 const spec = json("schemas/spec/version.schema.json").const;
+const draft = json("schemas/spec-2026-12/version.schema.json").const;
+assert.equal(draft, "2026-12");
 assert.match(spec, /^\d{4}-\d{2}$/);
 assert.equal(pkg.name, "opentp");
 assert.deepEqual(
@@ -41,7 +43,12 @@ assert.deepEqual(
   files,
   ["dict", "event", "field", "opentp", "version"].map((name) => `${name}.schema.json`),
 );
+assert.deepEqual(readdirSync(`schemas/spec-${draft}`).sort(), files);
 for (const name of files) {
+  assert.equal(
+    json(`schemas/spec-${draft}/${name}`).$id,
+    `https://opentp.dev/schemas/${draft}/${name}`,
+  );
   assert.equal(json(`schemas/spec/${name}`).$id, `https://opentp.dev/schemas/${spec}/${name}`);
 }
 assert.equal(
@@ -70,7 +77,7 @@ if (binary) {
       spec +
       ")\nSchemas: https://opentp.dev/schemas/" +
       spec +
-      "\n",
+      `\nDevelopment build with draft ${draft} support\n`,
   );
 }
 console.log("Verified opentp", version, "and spec", spec);

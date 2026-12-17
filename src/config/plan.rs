@@ -27,6 +27,7 @@ pub struct Plan {
     pub plan_webhooks: Vec<String>,
     pub walk: Walk,
     pub dicts: Dictionaries,
+    pub dict_types: std::collections::HashMap<String, String>,
     pub events: Vec<Event>,
     pub dict_errors: Vec<Issue>,
     pub event_errors: Vec<Issue>,
@@ -93,6 +94,7 @@ impl Plan {
             plan_webhooks: vec![],
             walk,
             dicts: Dictionaries::new(),
+            dict_types: Default::default(),
             events: vec![],
             dict_errors: vec![],
             event_errors: vec![],
@@ -101,6 +103,9 @@ impl Plan {
             taxonomy,
             bases: Default::default(),
         }
+    }
+    pub fn profile(&self) -> crate::Spec {
+        crate::Spec::of(&self.config)
     }
     pub fn spec(&self) -> &Value {
         &self.config["spec"]
@@ -138,11 +143,26 @@ impl Plan {
             .as_str()
             .map(|dir| files::join(&self.root, dir))
     }
+    fn exclusions(&self, dir: &Path, other: Option<&Path>) -> files::Exclusions {
+        if self.profile() == crate::Spec::December {
+            files::Exclusions::new(dir, other, self.settings_path.as_deref())
+        } else {
+            files::Exclusions::default()
+        }
+    }
     fn load_dictionaries(&mut self, log: Log, read: &mut Reader) -> Result<(), String> {
         if let Some(dir) = self.dictionaries_dir() {
             log.debug(format!("Loading dictionaries path={}", files::quoted(&dir)));
-            (self.dicts, self.dict_errors) =
-                files::dictionaries_with(&dir, &self.root, self.pinned.is_some(), read)?;
+            let excluded = self.exclusions(&dir, Some(&self.events_dir()));
+            (self.dicts, self.dict_errors) = files::dictionaries_with(
+                &dir,
+                &self.root,
+                self.pinned.is_some(),
+                read,
+                self.profile(),
+                &mut self.dict_types,
+                &excluded,
+            )?;
             log.debug(format!(
                 "Dictionaries loaded count={} issues={}",
                 self.dicts.len(),
@@ -157,6 +177,7 @@ impl Plan {
     }
     fn loader(&self) -> EventLoader<'_> {
         EventLoader {
+            profile: self.profile(),
             taxonomy: &self.taxonomy,
             defs: self.defs(),
             keygen: self.keygen(),
@@ -185,7 +206,8 @@ impl Plan {
             );
             return Ok(());
         }
-        let paths = files::scan(&dir, &self.root)?;
+        let excluded = self.exclusions(&dir, self.dictionaries_dir().as_deref());
+        let paths = files::scan_except(&dir, &self.root, &excluded)?;
         let loader = self.loader();
         let batch = match overlay {
             Some(reader) => loader.batch(&paths, reader),
@@ -194,12 +216,11 @@ impl Plan {
         };
         self.events = batch.events;
         self.event_errors = batch.errors;
-        // A plan may put the events root above its dictionaries or CLI settings.
-        // Exclude those files only from the new diagnostic, never from matching.
-        if !batch.unmatched.is_empty() {
+        self.unmatched_event_paths = batch.unmatched;
+        // September excluded nested non-event files only from this diagnostic.
+        if self.profile() == crate::Spec::September && !self.unmatched_event_paths.is_empty() {
             let root = files::absolute(&dir);
             let dictionaries = self.dictionaries_dir().as_deref().map(files::absolute);
-            self.unmatched_event_paths = batch.unmatched;
             self.unmatched_event_paths.retain(|rel| {
                 let file = root.join(rel);
                 self.settings_path.as_ref() != Some(&file)
@@ -231,6 +252,7 @@ struct Batch {
     unmatched: Vec<String>,
 }
 struct EventLoader<'a> {
+    profile: crate::Spec,
     taxonomy: &'a Taxonomy,
     defs: &'a Value,
     keygen: &'a Value,
@@ -317,6 +339,12 @@ impl EventLoader<'_> {
         }
         let ev = &value["event"];
         for (node, at) in [(ev, "event"), (&ev["taxonomy"], "event.taxonomy")] {
+            if self.profile == crate::Spec::December
+                && at == "event.taxonomy"
+                && ev.get("taxonomy").is_none()
+            {
+                continue;
+            }
             if node.is_null() {
                 return Err(Issue::new(at, format!("Missing required field: {at}")));
             }
@@ -368,8 +396,34 @@ impl EventLoader<'_> {
         }
         unknown.append(&mut walk.issues);
         walk.issues = unknown;
-        let structure = schema::issues(File::Event, value);
+        let structure = schema::issues_in(self.profile, File::Event, value);
         let taxonomy = self.taxonomy.extract(self.defs, vars, &ev["taxonomy"]);
+        if self.profile == crate::Spec::December {
+            for (name, value) in entries(&ev["taxonomy"]) {
+                let at = format!("taxonomy.{name}");
+                if self.defs.get(name).is_none() {
+                    let hint = suggestion(name, entries(self.defs).map(|(k, _)| k.as_str()));
+                    walk.issues.push(
+                        Issue::new(at, format!("Unknown taxonomy field '{name}'{hint}"))
+                            .with_rule("unknownTaxonomy"),
+                    );
+                } else if vars.get(name).is_some() && &taxonomy[name] != value {
+                    walk.issues.push(Issue::new(at,format!("Body value differs from path capture '{name}' in spec.paths.events.template")).with_rule("captureConflict"));
+                }
+            }
+            for (name, _) in entries(vars) {
+                let ty = text(&self.defs[name]["type"]);
+                if !schema::matches_type(ty, &taxonomy[name]) {
+                    walk.issues.push(
+                        Issue::new(
+                            format!("taxonomy.{name}"),
+                            format!("Path capture '{name}' is not a valid {ty}"),
+                        )
+                        .with_rule("captureType"),
+                    );
+                }
+            }
+        }
         let (expected, key_error) = match self
             .taxonomy
             .key

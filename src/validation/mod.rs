@@ -1,7 +1,9 @@
 pub mod constraints;
+pub(crate) mod contract;
 pub mod document;
 pub mod draft;
 pub mod fields;
+pub(crate) mod history;
 pub mod ignore;
 pub mod overlap;
 pub mod schema;

@@ -7,6 +7,8 @@ sidebar:
 
 # opentp fix
 
+For a December draft, key repair first checks the plan and the proposed key namespace. A rename that breaks a successor link or claims an alias stops before writing. Resolve the ownership conflict explicitly. See [December draft](/cli/migrate#december-draft) for availability.
+
 Rewrites every `event.key` that differs from the key generated from the event's taxonomy values by `keygen` in [`opentp.cli.yaml`](/cli/config#keygen), then validates the plan.
 
 ## Usage

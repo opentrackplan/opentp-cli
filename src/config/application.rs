@@ -7,7 +7,7 @@ use super::{
     tracker::paths,
 };
 use crate::{
-    SPEC_VERSION, VERSION,
+    VERSION,
     diagnostics::Log,
     model::{entries, text},
     parser::Document,
@@ -85,9 +85,10 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
         config::files::quoted(&plan_root)
     ));
     let doc = load(&plan_root, Some(&pinned), log)?;
+    let version = text(&doc.value["opentp"]);
     let label = format!("opentp.cli.yaml of the plan '{pinned}'");
-    if doc.value.is_object() && app["opentp"] != SPEC_VERSION {
-        errors.push(format!("{LABEL}: opentp: '{}' does not match the plan's opentp '{SPEC_VERSION}' (the pinned plan {pinned})",text(&app["opentp"])))
+    if doc.value.is_object() && app["opentp"] != version {
+        errors.push(format!("{LABEL}: opentp: '{}' does not match the plan's opentp '{version}' (the pinned plan {pinned})",text(&app["opentp"])))
     }
     let settings = settings::find(&plan_root, None)
         .map_err(|e| format!("{label}: {e}"))
@@ -103,8 +104,11 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
         }
     };
     if plan.is_object() {
-        if doc.value.is_object() && plan["opentp"] != SPEC_VERSION {
-            errors.push(format!("{label}: opentp: '{}' does not match the plan's opentp '{SPEC_VERSION}' (opentp.yaml)",text(&plan["opentp"])))
+        if doc.value.is_object() && plan["opentp"] != version {
+            errors.push(format!(
+                "{label}: opentp: '{}' does not match the plan's opentp '{version}' (opentp.yaml)",
+                text(&plan["opentp"])
+            ))
         }
         if let Some(e) = settings::range_problem(&plan["cli"], VERSION, &label) {
             errors.push(e)

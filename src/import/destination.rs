@@ -41,9 +41,43 @@ pub(super) struct Destination {
     pub exists: bool,
     pub actual: PathBuf,
 }
+fn reserved(plan: &Plan, path: &Path, fold: bool) -> bool {
+    let normalize = |p: &Path| {
+        let p = files::absolute(p);
+        let s = files::slash(&p);
+        let s = if fold { s.to_lowercase() } else { s };
+        #[cfg(target_os = "macos")]
+        let s: String = s.nfc().collect();
+        PathBuf::from(s)
+    };
+    let path = normalize(path);
+    if config::TOOL_FILES
+        .iter()
+        .any(|name| normalize(&plan.root.join(name)) == path)
+        || plan
+            .settings_path
+            .as_deref()
+            .is_some_and(|p| normalize(p) == path)
+    {
+        return true;
+    }
+    let Some(dicts) = plan.dictionaries_dir() else {
+        return false;
+    };
+    let events = normalize(&plan.events_dir());
+    let dicts = normalize(&dicts);
+    dicts.starts_with(events) && path.starts_with(dicts)
+}
+
 pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination, String> {
     contained(&plan.root, file)?;
     let dest = files::absolute(&plan.root.join(file));
+    let draft = plan.profile() == crate::Spec::December;
+    if draft && reserved(plan, &dest, fold) {
+        return Err(format!(
+            "{file} is reserved for dictionaries or project configuration"
+        ));
+    }
     let events = files::absolute(&plan.events_dir());
     let rel = dest
         .strip_prefix(&events)
@@ -66,15 +100,30 @@ pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination,
         return Err(format!("{file} is not a regular file"));
     }
     if exists
-        && config::TOOL_FILES
+        && (config::TOOL_FILES
             .iter()
             .any(|name| identity(&plan.root.join(name)).is_ok_and(|id| id == prefix))
+            || (draft
+                && plan
+                    .settings_path
+                    .as_deref()
+                    .is_some_and(|path| identity(path).is_ok_and(|id| id == prefix))))
     {
         return Err(format!("{file} is a project configuration file"));
     }
     let rest = dest.strip_prefix(existing).unwrap();
     let actual = fs::canonicalize(existing).map_err(|e| e.to_string())?;
     let actual = if exists { actual } else { actual.join(rest) };
+    if draft {
+        let root = fs::canonicalize(&plan.root).map_err(|e| e.to_string())?;
+        if let Ok(rel) = actual.strip_prefix(root)
+            && reserved(plan, &plan.root.join(rel), fold)
+        {
+            return Err(format!(
+                "{file} resolves to dictionaries or project configuration"
+            ));
+        }
+    }
     let suffix = files::slash(rest);
     let suffix = if fold { suffix.to_lowercase() } else { suffix };
     #[cfg(target_os = "macos")]

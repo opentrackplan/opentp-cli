@@ -91,7 +91,7 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 
 ### Continuous Integration
 
-[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Linux also checks the five bundled schemas against the exact spec commit and validates its examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned December spec and the shared corpus. It verifies all four draft examples and rehearses both migration paths using the immutable January and September examples. Separate jobs run the pinned reference and compatibility checks. Pushes to `ci/**` and manual runs exercise packaging without publishing.
 
 The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
 
