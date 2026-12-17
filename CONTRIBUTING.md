@@ -96,7 +96,7 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 ## Releasing (maintainers)
 
 1. Choose a version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml` and run `cargo check` to update `Cargo.lock`.
-2. Start a dated changelog section for that version. Update both installer examples in `README.md` and `docs/getting-started.md`. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
+2. Start a dated changelog section for that version. Update the pinned version in `README.md`, `docs/getting-started.md` and the examples in both installer scripts. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
 3. Build and verify the candidate with the checks above. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
 4. Push an approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full matrix. It verifies `SHA256SUMS` and uploads the exact four binaries that passed CI. A tag with a prerelease suffix becomes a GitHub prerelease.
 5. Verify all five assets, the installer paths and the intended latest release. Coordinate the corresponding website schema redirect and documentation update from released refs. Published tags are immutable. Resolve regressions with a new patch.

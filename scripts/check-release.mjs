@@ -13,10 +13,12 @@ const cargo = JSON.parse(
 assert.equal(cargo.packages.length, 1);
 const pkg = cargo.packages[0];
 const { version } = pkg;
-for (const file of ["README.md", "docs/getting-started.md"]) {
-  const docs = read(file);
-  for (const pin of [`OPENTP_VERSION=${version} bash`, `$env:OPENTP_VERSION = "${version}"`]) {
-    assert.ok(docs.includes(pin), `${file} must show the current installer pin: ${pin}`);
+for (const [installer, pin] of [
+  ["install/install.sh", `OPENTP_VERSION=${version} bash`],
+  ["install/install.ps1", `$env:OPENTP_VERSION = "${version}"`],
+]) {
+  for (const file of ["README.md", "docs/getting-started.md", installer]) {
+    assert.ok(read(file).includes(pin), `${file} must show the current installer pin: ${pin}`);
   }
 }
 const spec = json("schemas/spec/version.schema.json").const;
