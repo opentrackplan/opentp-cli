@@ -1,0 +1,266 @@
+//! Public projections are allowlisted. Never expose application settings,
+//! webhook bindings, absolute filenames, or errors containing hit values.
+use super::{
+    bundle,
+    http::{Query, Result},
+};
+use crate::{
+    config::plan::Plan,
+    inspection::{inspect, protected},
+    matching,
+    model::{Event, array, display, entries, numbers, text},
+    resolver::{
+        Shape,
+        origin::{self, Source},
+    },
+    snapshot::{Snapshot, Store},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+fn select(v: &Value, keys: &[&str]) -> Value {
+    Value::Object(
+        keys.iter()
+            .filter_map(|k| v.get(*k).map(|value| ((*k).to_owned(), value.clone())))
+            .collect(),
+    )
+}
+fn summary(p: &Plan, e: &Event) -> Value {
+    let targets = e
+        .resolved(&p.config, &p.dicts)
+        .targets
+        .keys()
+        .collect::<Vec<_>>();
+    let aliases = array(&e.raw()["aliases"])
+        .iter()
+        .filter_map(|v| v["key"].as_str())
+        .collect::<Vec<_>>();
+    json!({"key":e.key,"taxonomy":e.taxonomy,"file":Source::event(p,e,&[]).file,"path":e.path,
+        "lifecycle":select(&e.raw()["lifecycle"],&["status","replacedBy","since","until","reason"]),
+        "targets":targets,"aliases":aliases})
+}
+fn plan(s: &Snapshot) -> Value {
+    let p = &s.plan;
+    let mut dicts: Vec<_> = p
+        .dicts
+        .iter()
+        .map(|(name, values)| json!({"name":name,"type":p.dict_types[name],"count":values.len()}))
+        .collect();
+    dicts.sort_by(|a, b| text(&a["name"]).cmp(text(&b["name"])));
+    let warnings = s
+        .warnings
+        .iter()
+        .map(|w| json!({"file":w.event,"path":w.path,"rule":w.rule}))
+        .collect::<Vec<_>>();
+    json!({
+        "info":select(&p.config["info"],&["title","description","version"]),
+        "opentp":p.config["opentp"],"cli":crate::VERSION,"targets":p.bases.keys().collect::<Vec<_>>(),
+        "taxonomy":entries(p.defs()).map(|(k,f)|json!({"name":k,"title":f["title"]})).collect::<Vec<_>>(),
+        "warnings":warnings,"events":p.events.iter().map(|e|summary(p,e)).collect::<Vec<_>>(),
+        "dictionaries":dicts
+    })
+}
+fn sample(f: &Value) -> Option<Value> {
+    if let Some(value) = f.get("value").or_else(|| f.get("example")) {
+        return Some(value.clone());
+    }
+    if f["required"] != true {
+        return None;
+    }
+    if let Some(value) = array(&f["enum"]).first() {
+        return Some(value.clone());
+    }
+    Some(match text(&f["type"]) {
+        "array" => json!([]),
+        "boolean" => true.into(),
+        "number" | "integer" => f.get("minimum").cloned().unwrap_or_else(|| json!(1)),
+        _ => json!("example"),
+    })
+}
+fn event(p: &Plan, e: &Event) -> Value {
+    let mut out = summary(p, e);
+    let mut payload = vec![];
+    for (name, t) in &e.resolved(&p.config, &p.dicts).targets {
+        let mut versions = vec![];
+        for v in t.versions.values() {
+            let shape = Shape::new(p, t, v);
+            let mut fields = vec![];
+            let mut example = json!({});
+            let mut withheld = false;
+            for (&key, item) in &shape.fields {
+                let def = &item.field;
+                let sensitive = protected(def);
+                let mut projected = shape.projected(def, p);
+                let dict = def["dict"]
+                    .as_str()
+                    .or_else(|| def["items"]["dict"].as_str());
+                if sensitive {
+                    withheld = true;
+                    projected = select(&projected, &["type", "required", "title", "description"]);
+                } else if let Some(value) = sample(&projected) {
+                    example[key] = value;
+                }
+                let mut origins = json!({});
+                let mut constraints = json!({});
+                for (keyword, value) in entries(&projected) {
+                    if keyword.starts_with("x-") {
+                        continue;
+                    }
+                    if keyword != "required" || value == true {
+                        origins[keyword] = json!(if keyword == "enum" && def["dict"].is_string() {
+                            Source::dictionary(p, text(&def["dict"]))
+                        } else {
+                            origin::field(p, e, &shape, key, keyword)
+                        });
+                    }
+                    if !matches!(
+                        keyword.as_str(),
+                        "type" | "title" | "required" | "description" | "example" | "pii"
+                    ) {
+                        constraints[keyword] = if keyword == "checks" {
+                            json!(
+                                entries(value)
+                                    .filter_map(|(id, v)| (v != false).then_some(id))
+                                    .collect::<Vec<_>>()
+                            )
+                        } else {
+                            value.clone()
+                        };
+                    }
+                }
+                fields.push(json!({"name":key,"type":projected["type"],"title":projected["title"],
+                    "description":projected["description"],"required":projected["required"],"protected":sensitive,
+                    "layers":item.layers(),"origins":origins,"constraints":constraints,"example":projected["example"],
+                    "dictionary":dict.filter(|_|!sensitive)}));
+            }
+            versions.push(json!({"id":shape.id(),"current":shape.current(),"deprecated":shape.deprecated,"fields":fields,
+                "changes":v.meta.as_ref().and_then(|v|v.get("changes")),"example":numbers::encode(&example,true),
+                "withheld":withheld,"aliases":t.aliases.iter().filter(|(_,name)|*name==&v.key).map(|(a,_)|a).collect::<Vec<_>>()}));
+        }
+        payload.push(json!({"target":name,"versions":versions}));
+    }
+    out["payload"] = Value::Array(payload);
+    out
+}
+fn search(s: &Snapshot, q: &str) -> Value {
+    let keys = s
+        .ranked(q, s.plan.events.len())
+        .into_iter()
+        .map(|(e, _, _)| &e.key)
+        .collect::<Vec<_>>();
+    let query = crate::search::normalize(q);
+    let names = s
+        .plan
+        .dicts
+        .iter()
+        .filter(|(k, vals)| {
+            crate::search::normalize(k).contains(&query)
+                || vals
+                    .iter()
+                    .any(|v| crate::search::normalize(&display(v)).contains(&query))
+        })
+        .map(|(k, _)| k)
+        .collect::<BTreeSet<_>>();
+    json!({"keys":keys,"dictionaries":names})
+}
+pub(super) fn request(
+    store: &mut Store,
+    path: &str,
+    q: &Query,
+    body: &[u8],
+) -> Result<(u16, Value)> {
+    if !matches!(
+        path,
+        "/api/status"
+            | "/api/plan"
+            | "/api/event"
+            | "/api/dictionary"
+            | "/api/search"
+            | "/api/overlap"
+            | "/api/match"
+    ) {
+        return Err((404, "Unknown endpoint"));
+    }
+    let Ok(s) = store.current() else {
+        return Ok((
+            422,
+            json!({"error":"Cannot load opentp.yaml or the CLI configuration. Run opentp validate for details, then save your changes."}),
+        ));
+    };
+    if !s.problems.is_empty() {
+        let issues = s
+            .problems
+            .iter()
+            .take(30)
+            .map(|i| json!({"file":i.event,"path":i.path,"rule":i.rule}))
+            .collect::<Vec<_>>();
+        return Ok((
+            422,
+            json!({"error":"Fix these plan errors and save to reload.","issues":issues}),
+        ));
+    }
+    let get = |name: &str| q.get(name).map(String::as_str);
+    let generation = s.generation;
+    if (path == "/api/match" || get("generation").is_some())
+        && get("generation").and_then(|n| n.parse::<u64>().ok()) != Some(generation)
+    {
+        return Err((409, "Plan changed. Refresh and submit again."));
+    }
+    let mut data = match path {
+        "/api/status" => json!({"bundle":bundle::DIGEST}),
+        "/api/plan" => plan(s),
+        "/api/event" => {
+            let (e, _) = get("key")
+                .and_then(|key| s.find(key))
+                .ok_or((404, "Unknown event"))?;
+            event(&s.plan, e)
+        }
+        "/api/search" => search(
+            s,
+            get("q")
+                .filter(|q| !q.trim().is_empty() && q.len() <= 1024)
+                .ok_or((400, "Invalid search query"))?,
+        ),
+        "/api/dictionary" => {
+            let name = get("name").ok_or((400, "Specify a dictionary"))?;
+            let values = s.plan.dicts.get(name).ok_or((404, "Unknown dictionary"))?;
+            json!({"name":name,"type":s.plan.dict_types.get(name),"source":Source::dictionary(&s.plan,name),"values":values})
+        }
+        "/api/overlap" => {
+            let key = get("event").ok_or((400, "Specify an event"))?;
+            let mut result = inspect(
+                s,
+                Some(key),
+                get("target"),
+                get("currentOnly") == Some("true"),
+            )
+            .map_err(|_| (400, "Unknown event or target"))?;
+            for pair in result["pairs"].as_array_mut().unwrap() {
+                for row in pair["relations"].as_array_mut().unwrap() {
+                    if row["replayable"] == true {
+                        row["exampleText"] = json!(numbers::encode(&row["example"], true));
+                    }
+                }
+            }
+            result
+        }
+        "/api/match" => {
+            let target = get("target").ok_or((400, "Specify a target"))?;
+            s.check_target(target)
+                .map_err(|_| (400, "Unknown target"))?;
+            let current = match get("currentOnly") {
+                None | Some("false") => false,
+                Some("true") => true,
+                _ => return Err((400, "Invalid currentOnly flag")),
+            };
+            let hit = match matching::input::parse(body) {
+                Ok(hit) => hit,
+                Err(e) => return Ok((400, json!({"error":e}))),
+            };
+            json!(matching::evaluate(s, target, &hit, current, None))
+        }
+        _ => unreachable!(),
+    };
+    data["generation"] = json!(generation);
+    Ok((200, data))
+}

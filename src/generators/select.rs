@@ -131,6 +131,9 @@ pub fn contained(dir: &Path, value: &str) -> Result<(), String> {
 pub fn run_problems(plan: &Plan, dir: &Path, i: usize, entry: &Value, cli: bool) -> Vec<String> {
     let mut out = vec![];
     let name = text(&entry["generator"]);
+    if entry.get("full").is_some() && !matches!(name, "json" | "yaml") {
+        out.push("full: only supported for json and yaml".into());
+    }
     if cli {
         let available = BUILTINS;
         if !available.contains(&name) {

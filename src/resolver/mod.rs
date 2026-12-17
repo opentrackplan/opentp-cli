@@ -1,6 +1,8 @@
 //! Resolve selectors once per event. Keep version inheritance separate from
 //! field narrowing so diagnostics can point to the definition that was written.
 pub mod layers;
+pub mod origin;
+mod shape;
 use crate::{
     diagnostics::Issue,
     model::{Dictionaries, entries, strings},
@@ -9,6 +11,7 @@ use indexmap::IndexMap;
 use layers::{Base, BaseField, Problem, fields, layer_merge, ref_merge, target_ids};
 use serde::Serialize;
 use serde_json::{Value, json};
+pub use shape::Shape;
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
@@ -28,6 +31,10 @@ pub struct Version {
     pub schema: Arc<Value>,
     pub own_schema: Arc<Value>,
     pub written_path: String,
+    #[serde(skip)]
+    pub(crate) selector: Option<String>,
+    #[serde(skip)]
+    pub(crate) parent: Option<(String, String)>,
     #[serde(skip)]
     pub inherited_from: Option<String>,
 }
@@ -268,9 +275,7 @@ impl<'a> References<'a> {
                 }
                 break Arc::new(Value::Null);
             }
-            if self.profile == crate::Spec::November {
-                self.origins.insert(id, next);
-            }
+            self.origins.insert(id, next);
             id = next;
         };
         for (id, remote, own, at) in chain.into_iter().rev() {
@@ -325,8 +330,9 @@ impl<'a> References<'a> {
                 return None;
             }
         };
-        let versioned =
-            scope.versioned && (self.profile == crate::Spec::November || current != UNVERSIONED);
+        // The text used internally for anonymous versions is also a legal
+        // version name. Only the original document shape distinguishes them.
+        let versioned = scope.versioned;
         let mut versions = IndexMap::new();
         let mut cache = HashMap::new();
         let prefix = if implicit {
@@ -343,12 +349,11 @@ impl<'a> References<'a> {
             } else {
                 schema.clone()
             };
-            let written_path =
-                if k == UNVERSIONED && !(versioned && self.profile == crate::Spec::November) {
-                    format!("{prefix}.schema")
-                } else {
-                    format!("{prefix}.{k}.schema")
-                };
+            let written_path = if !versioned {
+                format!("{prefix}.schema")
+            } else {
+                format!("{prefix}.{k}.schema")
+            };
             versions.insert(
                 k.to_owned(),
                 Version {
@@ -358,13 +363,22 @@ impl<'a> References<'a> {
                     schema,
                     own_schema,
                     written_path,
-                    inherited_from: self.origins.get(&(s, k)).map(|(selector, version)| {
-                        if self.implicit {
-                            format!("payload.{version}.schema")
-                        } else {
-                            format!("payload.{selector}.{version}.schema")
-                        }
-                    }),
+                    selector: (!implicit).then(|| s.to_owned()),
+                    parent: self
+                        .origins
+                        .get(&(s, k))
+                        .map(|(selector, version)| (selector.to_string(), version.to_string())),
+                    inherited_from: self
+                        .origins
+                        .get(&(s, k))
+                        .filter(|_| self.profile == crate::Spec::November)
+                        .map(|(selector, version)| {
+                            if self.implicit {
+                                format!("payload.{version}.schema")
+                            } else {
+                                format!("payload.{selector}.{version}.schema")
+                            }
+                        }),
                 },
             );
         }

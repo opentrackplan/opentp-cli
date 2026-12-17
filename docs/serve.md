@@ -1,0 +1,50 @@
+---
+title: opentp serve
+description: Browse a local tracking plan, search events and dictionaries, and test individual hits in a browser.
+---
+
+# opentp serve
+
+Start the read-only reference from a plan directory and open the URL written to stderr.
+
+```sh
+opentp serve
+opentp serve --root ./plan --port 0
+```
+
+The default is `http://127.0.0.1:8080/`. Use `--port 0` to pick an available port or specify a port from 1 to 65535. Keep the process running while you browse. Stop it with Ctrl+C. The released Rust executable contains the React application, styles and fonts. It works offline without installing Node.js or starting a separate web server.
+
+## Find an event
+
+- Browse the event tree or filter by target and lifecycle. On narrow screens, open the navigation drawer.
+- Open search with Ctrl+K or Command+K. Search for a key, old alias, taxonomy, field, fixed value or dictionary value. An exact key or alias comes first. Search uses the local text index shared with MCP.
+- Choose a target and version on the event page. Inspect the resolved taxonomy, current and deprecated markers, field requirements, constraints and their source declarations. Open linked dictionaries to inspect values.
+- Copy a link to the current view or navigate through browser history. The URL points to this local server. A new process on another port needs a new URL.
+
+## Try a hit
+
+Select **Try a hit** and paste a logical JSON object. Choose a target and optionally restrict the search to current versions. Submit the object explicitly. The Rust service applies the same [match rules](/cli/match) and input limits as the CLI. A selected event provides context. The search still considers every event on the target.
+
+A generated example illustrates the selected schema. An [overlap example](/cli/overlap) demonstrates recognition and may need extra fields to pass validation. Protected fields are withheld from examples. Use synthetic data when testing. The UI lists all recognized keys, versions, skipped checks and field issues.
+
+Use **Clear** or close the panel to discard the input. The browser sends the JSON in the request body. The service never logs or stores it, and the UI keeps it out of links and browser storage. Browser developer tools, the system clipboard and other local software may still see data you submit or copy.
+
+## Edits and local access
+
+The service checks the plan and its settings for changes. A successful reload replaces the event view and search index together. A failed reload displays the problem and suspends matching. Fix the plan and save again. Old results are invalidated. Review the input and resubmit it yourself.
+
+The server listens only on IPv4 loopback. Open the exact printed URL. The service checks Host and Origin, rejects cross-site submissions and has no write or file browser API. Other programs on your machine can make local requests. Use it on a trusted machine and avoid exposing the port through a proxy or tunnel.
+
+Like `match` and `overlap`, `serve` never runs webhooks, fetches Git dependencies or executes generation settings. An application repository can use a directory or a previously cached pin. Run the normal application workflow to populate an absent cache first.
+
+## Building from source
+
+A development build without UI assets prints build instructions. From the CLI checkout with Node.js 24 and the pinned Rust toolchain, run the following commands.
+
+```sh
+(cd ui && npm ci --ignore-scripts && npm test && npm run build)
+cargo build --locked --release --features embed-ui
+./target/release/opentp serve --root ./tests/data/coverage-valid --port 0
+```
+
+Rebuild the assets after changing the UI. The native build verifies the manifest against its sources and each asset before embedding them.

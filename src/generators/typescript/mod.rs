@@ -10,7 +10,8 @@ use crate::{
     model::{Event, display, entries, text},
     resolver::layers::target_ids,
 };
-use fields::{member, param_name};
+use fields::member;
+pub(crate) use fields::param_name;
 use indexmap::IndexMap;
 use names::capitalize;
 pub use names::{export_name, property_key};

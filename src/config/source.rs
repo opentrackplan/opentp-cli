@@ -407,6 +407,29 @@ impl Source {
             Self::Path { dir, .. } => Err(format!("directory not found: {}", dir.display())),
         }
     }
+    /// Local inspection never runs Git or contacts the pin's remote. Cache
+    /// entries are published by fetch only after verifying the detached HEAD.
+    pub fn offline(&self) -> Result<PathBuf, String> {
+        let Self::Git {
+            url,
+            reference,
+            sha,
+            ..
+        } = self
+        else {
+            return self.directory(Log::default());
+        };
+        let dir = cache_dir(&cache_root(), url, reference);
+        let head = fs::read_to_string(dir.join(".git/HEAD")).unwrap_or_default();
+        let head = head.trim();
+        if !object_id(head)
+            || (*sha && !reference.eq_ignore_ascii_case(head))
+            || !dir.join(".git/objects").is_dir()
+        {
+            return Err("No verified local copy of this pin. Run 'opentp validate' in the application repository to populate its cache first.".into());
+        }
+        Ok(dir)
+    }
     pub fn suffix(&self) -> String {
         match self {
             Self::Git { url, reference, .. } => format!(" ({}#{reference})", redact(url)),

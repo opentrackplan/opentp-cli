@@ -7,7 +7,7 @@ use crate::{
     diagnostics::Issue,
     model::{Event, array, entries},
     resolver::{
-        Effective, UNVERSIONED, effective,
+        Effective, effective,
         layers::{Base, BaseField, restriction},
     },
 };
@@ -255,12 +255,11 @@ impl Validator<'_> {
         for (target, t) in &resolved.targets {
             let base = &p.bases[target];
             for (k, v) in t.versions.iter() {
-                let prefix =
-                    if k == UNVERSIONED && !(t.versioned && p.profile() == crate::Spec::November) {
-                        format!("payload.{target}.schema")
-                    } else {
-                        format!("payload.{target}.{k}.schema")
-                    };
+                let prefix = if !t.versioned {
+                    format!("payload.{target}.schema")
+                } else {
+                    format!("payload.{target}.{k}.schema")
+                };
                 let start = out.len();
                 let exempt = v.meta.as_ref().is_some_and(deprecated);
                 let fields = effective(v, base, &p.dicts);

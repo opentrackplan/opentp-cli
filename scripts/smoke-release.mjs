@@ -146,17 +146,11 @@ function upgradeExample(root, tag, name) {
     );
     assert.equal(
       second.warnings.some((w) => w.path === "cli"),
-      created,
+      false,
     );
     if (created) {
-      // The September writer supplied an older lower bound. Only the direct
-      // migration creates settings with the minimum November reader.
       const key = Object.keys(stagedFiles).find((path) => path.endsWith("opentp.cli.yaml"));
-      const previous = 'cli: ">=0.12 <0.13"';
-      const current = 'cli: ">=0.12.2 <0.13"';
-      assert.ok(stagedFiles[key].includes(previous));
-      assert.ok(after[key].includes(current));
-      stagedFiles[key] = stagedFiles[key].replace(previous, current);
+      assert.ok(stagedFiles[key].includes('cli: ">=0.13 <0.14"'));
     }
     assert.deepEqual(after, stagedFiles);
   } else {
@@ -191,6 +185,37 @@ function documentedCommands() {
   writeFileSync(config, settings);
   writeFileSync(login, event);
   report(root, 1);
+  const scope = ["--target", "web"];
+  const eventKey = "auth::login_click";
+  const expected = JSON.parse(run(0, ["generate", "json", ...scope], root).stdout);
+  const view = expected.events[0];
+  assert.equal(view.key, eventKey);
+  assert.deepEqual(view.taxonomy, {
+    area: "auth",
+    event: "login_click",
+    action: "User clicks the login button",
+  });
+  assert.deepEqual(Object.keys(view.payload), ["web"]);
+  assert.equal(view.payload.web.version, null);
+  assert.equal(view.payload.web.fields.event_name.required, true);
+  assert.equal(view.payload.web.fields.auth_method.required, true);
+  assert.equal(view.payload.web.fields.dimension_1.required, false);
+  assert.ok(!("effectivePayload" in view));
+  const history = JSON.parse(run(0, ["generate", "json", "--full", ...scope], root).stdout);
+  assert.deepEqual(Object.keys(history.events[0].effectivePayload), ["web", "ios", "android"]);
+  const hit = join(tmp, "hit.json");
+  writeFileSync(hit, JSON.stringify({ event_name: "login_click", auth_method: "email" }));
+  const matched = JSON.parse(
+    run(0, ["match", hit, ...scope, "--expect", eventKey, "--json"], root).stdout,
+  );
+  assert.equal(matched.outcome, "matched");
+  assert.equal(matched.expectationMet, true);
+  assert.equal(matched.matches.length, 1);
+  assert.equal(matched.matches[0].key, eventKey);
+  assert.equal(
+    JSON.parse(run(0, ["overlap", "--event", eventKey, "--json"], root).stdout).keyPairs,
+    0,
+  );
 
   const [keygen, wrong, fixed] = blocks("docs/fix.md");
   writeFileSync(config, keygen);
@@ -214,10 +239,15 @@ function documentedCommands() {
   writeFileSync(config, settings);
   writeFileSync(join(root, "task.yaml"), blocks("docs/import.md")[0]);
   const before = snapshot(root);
+  const old = join(tmp, "before import");
+  cpSync(root, old, { recursive: true });
   run(0, ["import", "task.yaml", "--dry-run"], root);
   assert.deepEqual(snapshot(root), before);
   run(0, ["import", "task.yaml"], root);
   report(root, 3);
+  const impact = JSON.parse(run(0, ["diff", "--base-dir", old, "--json"], root).stdout);
+  assert.equal(impact.summary.affectedEvents, 2);
+  assert.equal(impact.changes.filter((c) => c.kind === "eventAdded").length, 2);
   writeFileSync(config, blocks("docs/config.md")[0]);
   run(0, ["generate"], root);
   const exported = (name) => JSON.parse(readFileSync(join(root, "build", name), "utf8")).events;

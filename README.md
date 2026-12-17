@@ -39,7 +39,7 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-CLI 0.12.2 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.13.0 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +62,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.12.2 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.13.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.12.2"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.13.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -90,11 +90,12 @@ Building from source needs rustup, a C/C++ toolchain and CMake. The repository p
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
-cargo build --release --locked
+(cd ui && npm ci --ignore-scripts && npm run build)
+cargo build --release --locked --features embed-ui
 ./target/release/opentp --version
 ```
 
-The executable includes the schemas and all checks, transforms and generators. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
+Node.js 24 and npm build the reference UI once. The executable runs standalone, including `serve`. For development on the other commands, `cargo build --release --locked` works with Rust alone and omits the UI. Git is needed for a Git baseline or an uncached Git dependency.
 
 See [Contributing](CONTRIBUTING.md) and the [executable checks](tests/compat/README.md) to test the Rust CLI.
 
@@ -168,7 +169,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.12.2 <0.13"
+cli: ">=0.13 <0.14"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -233,7 +234,7 @@ opentp migrate --root ./copy --to 2026-11 --check
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.12.2 <0.13"`,
+Update the plan and application pins, for example `cli: ">=0.13 <0.14"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.
@@ -246,8 +247,13 @@ See [the migration guide](docs/migrate.md).
 |---------|-----------------------------------------------------|
 | `opentp validate` | Validate the plan (the default command) |
 | `opentp fix` | Rewrite `event.key` from `keygen` in `opentp.cli.yaml` (only the key's text changes; comments and formatting stay), then validate |
-| `opentp generate json` | Export as JSON (catalog, targets, checks, every event with its raw and effective payload) |
-| `opentp generate yaml` | Export as YAML |
+| [`opentp match hit.json --target web`](docs/match.md) | Recognize one logical JSON hit and validate every matching version |
+| [`opentp overlap`](docs/overlap.md) | Inspect every intersecting event pair and replay recognition examples |
+| [`opentp diff`](docs/diff.md) | Compare working files with a local commit or another plan and optionally fail CI |
+| [`opentp serve`](docs/serve.md) | Browse the plan, search and test a hit in a local read-only reference |
+| [`opentp generate json`](docs/generate.md#json-and-yaml) | Export plan metadata and an event array with resolved taxonomy and current fields |
+| `opentp generate yaml` | Export the same document as YAML |
+| `opentp generate json --full` | Keep the previous authoring view with raw payloads and version history. YAML also accepts `--full` |
 | `opentp generate ts --target <id>` | Self-contained TypeScript module of the target: one typed function per event that calls the tracker |
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
 | `opentp migrate` | Upgrade `2026-01` to `2026-09` by default. Pass `--to 2026-11` to upgrade January or September. |
@@ -255,6 +261,20 @@ See [the migration guide](docs/migrate.md).
 | `opentp import <file>` | Validate YAML documents separated by `---` and write each event to a distinct file. Two documents targeting the same path always fail the batch, even with `--force`. |
 | `opentp --help` | Show help                                           |
 | `opentp --version` | Show version                                        |
+
+### Review a hit and a change
+
+```sh
+printf '%s\n' '{"event_name":"login_click","auth_method":"email"}' |
+  opentp match - --target web --expect auth::login_click --json
+opentp overlap --event auth::login_click
+opentp diff --base HEAD --fail-on breaking,new-overlap
+opentp serve --port 0
+```
+
+Run these commands in the example plan above. Git comparisons require a committed baseline. The four commands read local files without running webhooks. A successful `match` means one key recognized the hit and at least one of its versions passed validation. A valid version of one key cannot remove ambiguity with another.
+
+**Upgrading to 0.13** changes the default `generate json` and `generate yaml` output, including configured runs and MCP exports. Consumers can now iterate `events` and read `event.payload.web.fields` directly. Folder captures, filename captures and explicit taxonomy all appear under `event.taxonomy`. For the previous format pass `--full` or set `full: true` in the corresponding run. Review any `<0.13` version pin before upgrading.
 
 ### Options
 
@@ -274,7 +294,7 @@ Logs go to stderr; stdout carries only the report, the `--json` document, the ge
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Success (warnings do not change the exit code) |
-| `1` | Validation or generation failed, a plan cannot be loaded completely, migration needs review or `migrate --check` found pending edits |
+| `1` | A hit failed to match uniquely and validly, an expectation or diff policy failed, validation or generation failed, a plan cannot be loaded completely, migration needs review or `migrate --check` found pending edits |
 | `2` | Usage or configuration error: unknown command or option, invalid `OPENTP_LOG_LEVEL`, unknown generator, `opentp.yaml` missing or invalid (including a `2026-01` plan), `opentp.cli.yaml` not usable, `fix` without `keygen` |
 
 ### opentp.cli.yaml
@@ -409,7 +429,8 @@ A webhook may read only the variables listed in `OPENTP_WEBHOOK_ENV` in the envi
 
 For custom validation, start with [portable checks](docs/rules.md), a built-in check with parameters or a webhook. Combine [key generation steps](docs/transforms.md) into a pipeline. Use [templates](docs/generate.md#template) for custom text output.
 
-For behavior that needs new code, add a check, transform or generator to the [Rust source](CONTRIBUTING.md#code-style-and-extensions) and rebuild with `cargo build --release --locked`. The TypeScript generator remains built in.
+For behavior that needs new code, add a check, transform or generator to the [Rust source](CONTRIBUTING.md#code-style-and-extensions) and rebuild with `(cd ui && npm ci --ignore-scripts && npm run build)
+cargo build --release --locked --features embed-ui`. The TypeScript generator remains built in.
 
 Version 0.12 removes JavaScript plugins. See [upgrading the CLI](docs/config.md#upgrading-the-cli) for removed options and settings.
 

@@ -11,7 +11,7 @@
       "description": "Must equal the plan's opentp"
     },
     "cli": {
-      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.12.2 <0.13' for OpenTrackPlan 2026-11",
+      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.13 <0.14' for OpenTrackPlan 2026-11",
       "type": "string",
       "minLength": 1
     },
@@ -326,6 +326,10 @@
                 "description": "Template file (template generator), relative to this file",
                 "type": "string",
                 "minLength": 1
+              },
+              "full": {
+                "description": "Include the authoring data and history in JSON and YAML exports",
+                "type": "boolean"
               },
               "pretty": {
                 "type": "boolean"

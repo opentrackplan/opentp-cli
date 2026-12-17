@@ -3,7 +3,7 @@
 use super::{
     Change, File, Finding, Findings, Mode, Outcome, Proposed, edit, rel,
     scan::{self, Scan},
-    settings::{NOVEMBER_RANGE, pin_warning},
+    settings::pin_warning,
     verify,
 };
 use crate::{
@@ -398,7 +398,8 @@ pub(super) fn finalize(mut out: Outcome) -> Outcome {
                 "Run \"opentp validate\" and \"opentp migrate --to {NOV} --check\" on the upgraded plan."
             ),
             format!(
-                "Use compatible CLI pins in the plan and its applications (for example \"{NOVEMBER_RANGE}\"). Review OPENTP_VERSION, CI images and editor schema URLs in the same change."
+                "Use compatible CLI pins in the plan and its applications (for example \"{}\"). Review OPENTP_VERSION, CI images and editor schema URLs in the same change.",
+                super::cli_range(crate::VERSION)
             ),
         ]
     };

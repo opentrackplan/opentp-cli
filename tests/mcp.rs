@@ -160,6 +160,11 @@ fn invalidation_never_serves_a_stale_success() {
 fn bounded_responses_and_transport_recovery() {
     let dir = plan();
     let root = dir.path();
+    // Exercise the response size boundary with a valid resolved plan.
+    // The usual fixture limits taxonomy.action to 100 characters.
+    let plan = root.join("opentp.yaml");
+    let source = fs::read_to_string(&plan).unwrap();
+    fs::write(plan, source.replace("maxLength: 100", "maxLength: 1000000")).unwrap();
     let event = root.join(EVENT);
     let s = fs::read_to_string(&event).unwrap();
     fs::write(

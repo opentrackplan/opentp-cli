@@ -47,23 +47,27 @@ pub struct Hit {
 pub struct TrigramIndex {
     postings: HashMap<Gram, Vec<(usize, u32)>>,
     norms: Vec<f64>,
+    normalized: Vec<String>,
 }
 const K1: f64 = 1.2;
 const B: f64 = 0.75;
 impl TrigramIndex {
     pub fn new(documents: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         let mut postings: HashMap<Gram, Vec<(usize, u32)>> = HashMap::new();
+        let mut normalized = vec![];
         let mut lengths = vec![];
         let mut counts = HashMap::new();
         for (i, doc) in documents.into_iter().enumerate() {
             let mut size = 0;
-            for g in grams(&normalize(doc.as_ref())) {
+            let doc = normalize(doc.as_ref());
+            for g in grams(&doc) {
                 *counts.entry(g).or_insert(0_u32) += 1;
                 size += 1;
             }
             for (g, count) in counts.drain() {
                 postings.entry(g).or_default().push((i, count));
             }
+            normalized.push(doc);
             lengths.push(size as f64);
         }
         let total: f64 = lengths.iter().sum();
@@ -76,12 +80,27 @@ impl TrigramIndex {
             .into_iter()
             .map(|n| K1 * (1. - B + B * n / average))
             .collect();
-        Self { postings, norms }
+        Self {
+            postings,
+            norms,
+            normalized,
+        }
     }
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
+        let normalized = normalize(query.trim());
+        if !normalized.is_empty() && normalized.chars().count() <= 2 {
+            return self
+                .normalized
+                .iter()
+                .enumerate()
+                .filter(|(_, doc)| doc.contains(&normalized))
+                .map(|(index, _)| Hit { index, score: 1.0 })
+                .take(limit)
+                .collect();
+        }
         let mut scores = HashMap::<usize, f64>::new();
         let n = self.norms.len() as f64;
-        for g in grams(&normalize(query)).collect::<IndexSet<_>>() {
+        for g in grams(&normalized).collect::<IndexSet<_>>() {
             let Some(list) = self.postings.get(&g) else {
                 continue;
             };
@@ -147,6 +166,53 @@ pub fn document(key: &str, taxonomy: &Value, payload: &Value) -> String {
     collect(payload, &mut parts);
     parts.retain(|p| !p.is_empty());
     parts.join("\n")
+}
+
+/// Build one searchable document per canonical event, independent of the
+/// number of versions inheriting a field or reusing the same dictionary.
+pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> String {
+    let mut parts = vec![e.key.clone()];
+    for (name, v) in entries(&e.taxonomy) {
+        parts.push(name.clone());
+        scalar(v, &mut parts);
+    }
+    for a in array(&e.raw()["aliases"]) {
+        scalar(&a["key"], &mut parts);
+    }
+    let mut dicts = IndexSet::new();
+    for target in e.resolved(&p.config, &p.dicts).targets.values() {
+        for v in target.versions.values() {
+            let shape = crate::resolver::Shape::new(p, target, v);
+            for (name, f) in shape.fields {
+                parts.push(name.to_owned());
+                let field = &f.field;
+                for k in ["name", "title", "description"] {
+                    scalar(&field[k], &mut parts);
+                }
+                if !crate::inspection::protected(field) {
+                    for def in [field.as_ref(), &field["items"]] {
+                        for k in ["value", "enum", "dict"] {
+                            scalar(&def[k], &mut parts);
+                        }
+                        if let Some(id) = def["dict"].as_str() {
+                            dicts.insert(id.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for id in dicts {
+        if let Some(values) = p.dicts.get(&id) {
+            parts.extend(values.iter().map(display));
+        }
+    }
+    parts
+        .into_iter()
+        .collect::<IndexSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]

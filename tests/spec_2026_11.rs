@@ -5,14 +5,12 @@ use opentp::{
     cli::{self, Options},
     config::plan::Plan,
     diagnostics::Log,
-    generators,
+    generators, matching,
     mcp::Store,
     model::{array, entries, strings, text},
-    resolver::effective,
+    snapshot::Snapshot,
     validation::{
         Validator,
-        fields::{deprecated, presence, value_problems},
-        overlap::{predicates, value_token},
         schema::{self, File},
     },
 };
@@ -159,50 +157,30 @@ fn projection(plan: &Plan, case: &Value) {
             "{id}: {field}"
         );
     }
-    for hit in array(&e["hits"]) {
-        check_hit(plan, hit);
+    if !array(&e["hits"]).is_empty() {
+        let snapshot = Snapshot::inspect(&options(&plan.root), quiet()).unwrap();
+        for hit in array(&e["hits"]) {
+            check_hit(&snapshot, hit);
+        }
+    }
+    if let Some(taxonomy) = e.get("taxonomy") {
+        for format in ["json", "yaml"] {
+            let (out, _) = output(&plan.root, &["generate", format], 0);
+            let data = opentp::parser::parse(&out).unwrap().value;
+            assert_eq!(data["events"][0]["taxonomy"], *taxonomy, "{id} {format}");
+        }
     }
 }
 
-/// The corpus uses scalar fields without external bindings. Exercise the
-/// actual recognition predicate and then test presence, types and bounds.
-fn check_hit(p: &Plan, case: &Value) {
-    let id = text(&case["target"]);
-    let hit = &case["hit"];
+fn check_hit(snapshot: &Snapshot, case: &Value) {
+    let result = matching::evaluate(snapshot, text(&case["target"]), &case["hit"], false, None);
     let mut recognized = vec![];
     let mut valid = vec![];
-    for e in &p.events {
-        let resolved = e.resolved(&p.config, &p.dicts);
-        let Some(t) = resolved.targets.get(id) else {
-            continue;
-        };
-        let all = predicates(e, &p.config, &p.bases, &p.dicts);
-        for term in &all[id] {
-            if !term
-                .predicate
-                .constrained
-                .iter()
-                .all(|(k, set)| set.contains(&value_token(&hit[k])))
-            {
-                continue;
-            }
-            let key = json!([e.key, t.versioned.then_some(&term.version)]);
-            recognized.push(key.clone());
-            let v = &t.versions[&term.version];
-            let exempt = v.meta.as_ref().is_some_and(deprecated);
-            let fields = effective(v, &p.bases[id], &p.dicts);
-            if fields.iter().all(|(&name, item)| {
-                let field = &item.field;
-                let value = &hit[name];
-                assert!(!field["checks"].is_object() && field["type"] != "array");
-                if value.is_null() {
-                    field["required"] != true && presence(field, !exempt).is_none()
-                } else {
-                    value_problems(value, field, &p.dicts).is_empty()
-                }
-            }) {
-                valid.push(key);
-            }
+    for row in result.matches {
+        let key = json!([row.key, row.version]);
+        recognized.push(key.clone());
+        if row.validation == "valid" {
+            valid.push(key);
         }
     }
     for (mut actual, expected) in [(recognized, "recognized"), (valid, "valid")] {
@@ -326,7 +304,7 @@ fn explicit_upgrade_preserves_headers_source_and_exclusions() {
     write(
         root,
         "opentp.cli.yml",
-        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.13\"\n",
+        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.14\"\n",
     );
     write(root, "events/lost.yml", [0xff, 0x1]);
     let unchanged = migrate(root, &["--check"], 0);
@@ -444,18 +422,10 @@ fn january_uses_one_review_and_matches_the_staged_route() {
     assert!(
         array(&staged["warnings"])
             .iter()
-            .any(|w| w["path"] == "cli")
+            .all(|w| w["path"] != "cli")
     );
     let direct = fs::read_to_string(root.join(setting)).unwrap();
-    let preserved = fs::read_to_string(other.path().join(setting)).unwrap();
-    assert!(direct.contains("cli: \">=0.12.2 <0.13\""));
-    assert!(preserved.contains("cli: \">=0.12 <0.13\""));
-    // A user making the intermediate upgrade must review the existing range.
-    write(
-        other.path(),
-        setting,
-        preserved.replacen(">=0.12 <0.13", ">=0.12.2 <0.13", 1),
-    );
+    assert!(direct.contains("cli: \">=0.13 <0.14\""));
     assert_eq!(snapshot(root), snapshot(other.path()));
     assert_eq!(
         run(root, &["generate", "json"], 0)["info"]["version"],
@@ -508,7 +478,7 @@ fn january_item_replacement_cannot_silently_inherit_bounds() {
         migrate(root, &["--to", NOV, APPROVE], 0)["summary"]["written"],
         true
     );
-    let result = run(root, &["generate", "json"], 0);
+    let result = run(root, &["generate", "json", "--full"], 0);
     for target in ["web", "ios"] {
         assert_eq!(
             result["events"][0]["effectivePayload"][target]["fields"]["tags"]["items"]["minLength"],
@@ -583,7 +553,7 @@ fn decimal_precision_and_strict_headers_gate_every_writer() {
     run(root, &["generate", "json", "--output", "out.json"], 1);
     assert!(!root.join("out.json").exists());
     let dir = fixture("quotedId");
-    let out = run(dir.path(), &["generate", "json"], 0);
+    let out = run(dir.path(), &["generate", "json", "--full"], 0);
     assert_eq!(
         out["events"][0]["effectivePayload"]["web"]["fields"]["code"]["value"],
         "9007199254740993"
@@ -941,11 +911,11 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
     let settings = "tools/selected.yaml";
     let args = ["--to", NOV, "--cli-config", settings];
     for (pin, warn) in [
-        (">=0.12 <0.13", true),
+        (">=0.12 <0.14", true),
         ("*", true),
-        ("0.11.0 || ^0.12.2", true),
+        ("0.11.0 || ^0.13.0", true),
         (">0.12.1", false),
-        (">=0.12.2 <0.13", false),
+        (">=0.12.2 <0.14", false),
         (opentp::VERSION, false),
         ("", false),
     ] {
@@ -966,7 +936,7 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
                 let w = &r["warnings"][0];
                 assert_eq!(w["file"], settings);
                 assert_eq!(w["path"], "cli");
-                for part in [pin, ">=0.12.2 <0.13", NOV] {
+                for part in [pin, "0.12.2", ">=0.13 <0.14", NOV] {
                     assert!(text(&w["message"]).contains(part), "{w}");
                 }
             }
@@ -1000,7 +970,7 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
 
 #[test]
 fn incompatible_plan_and_application_pins_fail_before_any_write() {
-    for pin in ["0.12.1", ">=0.13"] {
+    for pin in ["0.12.1", ">=0.12.2 <0.13", ">=0.14"] {
         let dir = september("baseline");
         let root = dir.path();
         write(
@@ -1031,9 +1001,9 @@ fn incompatible_plan_and_application_pins_fail_before_any_write() {
         let root = dir.path();
         let app = root.join("app");
         for (plan_pin, app_pin, status) in [
-            (pin, ">=0.12.2 <0.13", 2),
-            (">=0.12.2 <0.13", pin, 2),
-            (">=0.12 <0.13", ">=0.12.2 <0.13", 0),
+            (pin, ">=0.12.2 <0.14", 2),
+            (">=0.12.2 <0.14", pin, 2),
+            (">=0.12 <0.14", ">=0.12.2 <0.14", 0),
         ] {
             write(
                 root,

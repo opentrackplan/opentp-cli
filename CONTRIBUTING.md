@@ -40,14 +40,15 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 - Rustup installs the toolchain pinned in `rust-toolchain.toml`, including rustfmt and Clippy. The TLS dependency needs a native C/C++ toolchain and CMake. See the [CI matrix](.github/workflows/ci.yml) for platform setup.
 - Git is used for application plans and local repository tests. The test process must be able to bind a loopback port.
-- Cargo builds and tests the CLI from a shallow checkout. The extra command and release scripts use Node.js 24 with its standard library. The release rehearsal also uses tar and a separate specification checkout with the published tags.
+- Cargo builds and tests the CLI from a shallow checkout. Build the private UI in `ui/` with Node.js 24 and npm for `serve` or a distributable executable. The extra command and release scripts use Node.js 24 with its standard library. The release rehearsal also uses tar and a separate specification checkout with the published tags.
 
 ### Getting Started
 
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
-cargo build --locked --release
+(cd ui && npm ci --ignore-scripts && npm test && npm run build)
+cargo build --locked --release --features embed-ui
 ./target/release/opentp validate --root tests/data/coverage-valid
 cargo fmt --all --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -62,7 +63,7 @@ node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
 ```
 
-The [executable checks](tests/compat/README.md) run the Rust binary on disposable copies. They need no npm install or CLI history. For focused development, run `cargo test --locked --test import`. Keep expected output independent of the code under test.
+The [executable checks](tests/compat/README.md) run the Rust binary on disposable copies. The core checks need no CLI history or UI dependencies. For Rust-only work, use `cargo test --locked` or `cargo build --locked`. The resulting development executable omits UI assets. For focused development, run `cargo test --locked --test import`. Keep expected output independent of the code under test.
 
 ### Project structure
 
@@ -75,7 +76,9 @@ One Cargo package contains the binary and the library used by the CLI and its te
 | `src/resolver/`, `src/validation/` | Layers, references, structural checks, semantics, drafts and overlap |
 | `src/transforms/`, `src/checks/` | Key generation, rules, patterns and webhooks |
 | `src/generators/`, `src/import/`, `src/migrate/` | Exports, safe imports and version-specific edits |
-| `src/mcp/`, `src/search/` | Stdio protocol, read-only tools, plan snapshots and search index |
+| `src/mcp/`, `src/search/`, `src/snapshot.rs` | Stdio protocol, read-only tools, plan snapshots and text search |
+| `src/matching/`, `src/inspection.rs`, `src/diff/` | Logical hits, overlap evidence, local Git input and semantic comparison |
+| `src/serve/`, `ui/`, `build.rs` | Loopback service, React source, browser tests and verified asset embedding |
 | `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures and executable checks |
 | `schemas/`, `docs/`, `install/` | Public schemas, source documentation and binary installers |
 
@@ -92,6 +95,8 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 
 ### Continuous Integration
 
+A single frontend job installs locked dependencies, tests the components, checks TypeScript and builds the assets. The release builds verify the same manifest digest, source hashes and asset hashes. Each OS then runs HTTP and Chromium checks against the packaged executable. The Apple Silicon job also exercises Firefox and WebKit.
+
 [CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. The Linux job also runs the generated TypeScript modules against test trackers. Pushes to `ci/**` and manual runs exercise packaging without publishing.
 
 The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
@@ -100,7 +105,7 @@ New commits supersede earlier runs for the same branch or pull request. Let main
 
 ## Releasing (maintainers)
 
-1. Choose a version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml` and run `cargo check` to update `Cargo.lock`.
+1. Choose a version. Breaking changes in `0.x` require a new minor. Set `package.version` in `Cargo.toml` and run `cargo check` to update `Cargo.lock`. Match the private UI version with `(cd ui && npm version X.Y.Z --no-git-tag-version)` and rebuild its assets.
 2. Start a dated changelog section for that version. Update the pinned version in `README.md`, `docs/getting-started.md` and the examples in both installer scripts. Update the migration range, expected fixtures, examples, compatibility expectations and user guidance when the minor changes. Review version-dependent differences separately from the frozen baseline.
 3. Build and verify the candidate with the checks above. Run `node --test scripts/release-guards.test.mjs`. The CI variable `SPEC_COMMIT` pins the reviewed OpenTrackPlan commit. Before a CLI release, verify the annotated specification tag points to that commit. With the full spec checkout at that revision, pass `../opentp-spec <full-spec-commit>` after the binary path to test the tag requirement locally. Run `node scripts/check-release.mjs vX.Y.Z ./target/release/opentp` before tagging. Keep `schemas/opentp.cli.schema.json` at its current path.
 4. Push an approved commit and a new `vX.Y.Z` tag. [Release CI](.github/workflows/release.yml) checks metadata and runs the full matrix. It verifies `SHA256SUMS` and uploads the exact four binaries that passed CI. A tag with a prerelease suffix becomes a GitHub prerelease.

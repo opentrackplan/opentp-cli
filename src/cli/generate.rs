@@ -53,6 +53,9 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
                 options[key] = json!(s)
             }
         }
+        if o.full {
+            options["full"] = true.into();
+        }
         if let Some(v) = o.pretty {
             options["pretty"] = json!(v)
         }
@@ -95,7 +98,10 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
         &plan.config,
         &plan.tracker_origin,
     );
-    let errors = generators::load_errors(&plan, &tracker);
+    let resolved = runs
+        .iter()
+        .any(|r| generators::resolved_export(&r.name, &r.options));
+    let errors = generators::export_errors(&plan, &tracker, resolved);
     if !errors.is_empty() {
         eprintln!("{}", format::errors(&errors.iter().collect::<Vec<_>>()));
         log.error(format!("Generation aborted: the tracking plan could not be loaded (run 'opentp validate') errorCount={} eventCount={}",errors.len(),plan.events.len()));

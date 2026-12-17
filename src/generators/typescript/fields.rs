@@ -89,7 +89,7 @@ pub(super) fn convert(
         format!("{expr} === undefined ? undefined : {cast}({expr})")
     })
 }
-pub(super) fn param_name(field: &str, def: &Value) -> String {
+pub(crate) fn param_name(field: &str, def: &Value) -> String {
     export_name(text(&def["name"]))
         .or_else(|| export_name(field))
         .unwrap_or_else(|| field.into())

@@ -8,9 +8,9 @@ sidebar:
 
 # CLI Reference
 
-The `opentp` command-line interface validates, fixes, exports and migrates your tracking plan, and serves it to AI agents.
+The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP.
 
-opentp 0.12.2 reads **2026-11** and **2026-09**. Every included document
+opentp 0.13.0 reads **2026-11** and **2026-09**. Every included document
 declares the same `opentp` version as the root. To upgrade a January or
 September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
@@ -24,7 +24,7 @@ on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
 
 ## Global Options
 
-These options are available for all commands:
+The following options are global. Each side of `diff` uses its own settings, so that command rejects `--cli-config`.
 
 | Option | Description |
 |--------|-------------|
@@ -44,6 +44,10 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 |---------|-------------|
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
+| [`match`](/cli/match) | Identify a hit and validate all recognized versions |
+| [`overlap`](/cli/overlap) | Explain shared hits across event pairs and show examples |
+| [`diff`](/cli/diff) | Compare the plan with a Git revision or directory and optionally enforce policies |
+| [`serve`](/cli/serve) | Browse the local reference, search and try a hit |
 | [`generate`](/cli/generate) | Check file structure, then export the plan or run the `generate.run` entries of `opentp.cli.yaml` |
 | [`migrate`](/cli/migrate) | Upgrade January to September by default. Use `--to 2026-11` for a January or September plan. |
 | [`mcp`](/cli/mcp) | Serve the plan to AI agents over MCP (stdio, read-only tools) |
@@ -64,7 +68,14 @@ opentp validate --fail-on overlap
 # Rewrite event keys
 opentp fix
 
-# Export to JSON or YAML
+# Review the plan
+opentp match hit.json --target web --json
+opentp overlap --target web --current-only
+opentp diff --fail-on breaking,new-overlap
+opentp serve --port 0
+
+# Export the resolved plan or include the full history
+opentp generate json --full
 opentp generate json
 opentp generate yaml -o events.yaml
 opentp generate ts --target web -o src/events.gen.ts
@@ -112,5 +123,5 @@ plan: git+ssh://git@example.com/acme/tracking-plan.git#v1.4.0
 | Code | Description |
 |------|-------------|
 | `0` | Success (also for `--help` and `--version`). Warnings do not change the exit code |
-| `1` | The tracking plan has errors: validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, a generator that fails, or an `import` file with errors (nothing is written). `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
-| `2` | Usage or configuration error: an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |
+| `1` | An unsuccessful hit or expectation, a failed diff policy, or plan errors including validation errors, files that cannot be loaded, problems in `opentp.yaml` or in the `keygen` and `tracker` settings of `opentp.cli.yaml` (reported as validation errors), tool rules raised to errors (`--fail-on`, `checks.severity`), `generate` refusing a plan that cannot be loaded completely, a generator that fails, or an `import` file with errors (nothing is written). `migrate`: `--check` found files to migrate, or the plan cannot be migrated |
+| `2` | An unavailable comparison, invalid hit input, unusable plan for inspection or usage error including an unknown command or option, a missing value, an invalid `OPENTP_LOG_LEVEL`, a missing or unknown generator name, `opentp.yaml` not found or not loadable (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields), an `opentp.cli.yaml` that cannot be used (see [Errors and exit codes](/cli/config#errors-and-exit-codes)), a `plan:` that cannot be found or fetched, `fix` without `keygen` in `opentp.cli.yaml`, or `fix`, `migrate` or `import` in an application repository, an `import` file that cannot be read |

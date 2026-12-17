@@ -2,7 +2,7 @@
 OpenTrackPlan CLI v{version} (spec {spec})
 Also reads: 2026-09
 
-Usage: opentp [validate | fix | generate [<name>] | mcp | migrate | import <file> | help | version] [options]
+Usage: opentp [validate | fix | generate [<name>] | match <file> | overlap | diff | serve | mcp | migrate | import <file> | help | version] [options]
 
 Commands:
   validate               Validate the tracking plan (default)
@@ -10,6 +10,10 @@ Commands:
                          (plan repositories only)
   generate <name>        Check file structure and export the plan with a generator
   generate               Run the generate.run entries of opentp.cli.yaml
+  match <file>           Recognize one logical JSON hit and validate every match (- reads stdin)
+  overlap                Explain event pairs that can recognize the same hit
+  diff                   Compare the working plan with HEAD or another local snapshot
+  serve                  Browse and test the plan in a read-only local web UI
   mcp                    Serve the tracking plan to AI agents over MCP (stdio, read-only tools)
   migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest
                          format (plan repositories only)
@@ -20,8 +24,8 @@ Commands:
   version                Show version
 
 Generators:
-  json                   Export events as JSON
-  yaml                   Export events as YAML
+  json                   Export resolved events with current fields as JSON
+  yaml                   Export the same resolved plan as YAML
   template               Render events using a template file
   ts                     TypeScript module of one target: a typed function per event that calls
                          the tracker (snowplow, generic; imports nothing)
@@ -45,12 +49,30 @@ Options (generate):
   -o, --output <path>              Output file, relative to --root (default: stdout)
   --file <path>                    Template file, relative to the current directory (template)
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
-  --target <id>                    Only events that cover this target; the ts generator writes
-                                   the module of this target
+  --full                           Include raw payloads and version history (json and yaml)
+  --target <id>                    Limit resolved JSON/YAML or TypeScript to this target
+                                   (with --full, filter events and retain all covered targets)
   --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
                                    the same field twice matches either value)
   (-o, --file, --pretty, --target and --taxonomy need a generator name; generate.run entries set
   their own, inside the directory of opentp.cli.yaml)
+
+Options (match, overlap):
+  --json                           Print the result as one JSON document
+  --target <id>                    Concrete target (required for multi-target match)
+  --current-only                   Consider only current versions
+  --expect <key>                   Require one valid match for this key or alias (match)
+  --event <key>                    Investigate this key or alias against every other key (overlap)
+
+Options (diff):
+  --base <ref>                     Exact local Git revision (default: HEAD)
+  --base-dir <dir>                 Compare with another plan directory instead of Git
+  --json, --format <format>        Use --json or --format text|json|markdown
+  --fail-on <id>[,<id>...]         Exit 1 for breaking or new-overlap (repeatable)
+  Each side uses its own settings. The --cli-config option is unavailable.
+
+Options (serve):
+  --port <number>                  Port on 127.0.0.1 (default: 8080, 0 picks a free port)
 
 Options (mcp):
   --fail-on <id>[,<id>...]         Report these tool rules as errors (see validate)
@@ -76,7 +98,8 @@ SHA (git+ssh://, git+https:// or git+file://, e.g. git+ssh://git@example.com/acm
 A git plan is cloned once into the cache and never refreshed (delete it to fetch again). validate,
 generate and mcp work there (no key checks; the plan repository's tracker, rule bindings and
 check severity are merged in, its webhook bindings never run); fix and migrate run in
-the plan repository.
+the plan repository. match, overlap and serve use only local plans or a cached pin. diff
+needs plan directories. These four read-only commands never call webhooks.
 
 Environment:
   OPENTP_ROOT            Default for --root
@@ -90,9 +113,11 @@ Exit codes:
   0  Success (warnings do not change the exit code)
   1  Validation errors, a plan that cannot be loaded completely, or a failed generator;
      migrate: --check found files to migrate, or the plan cannot be migrated (nothing written)
+     match: no unique valid match or failed expectation
+     diff: at least one requested policy failed
   2  Usage or configuration error (unknown command or option, opentp.yaml or opentp.cli.yaml
      missing or invalid, a plan: that cannot be found or fetched, fix or migrate in an
-     application repository)
+     application repository, invalid hit input, unavailable comparison or inspection plan)
 
 Examples:
   opentp validate
@@ -103,6 +128,11 @@ Examples:
   opentp generate
   opentp generate json
   opentp generate json --output ./events.json
+  opentp generate yaml --full
+  opentp match hit.json --target web --json
+  opentp overlap --target web --current-only
+  opentp diff --base main --fail-on breaking,new-overlap
+  opentp serve --port 0
   opentp generate ts --target web --output ./src/events.gen.ts
   opentp generate ts --target web --taxonomy area=auth --output ./src/auth.gen.ts
   opentp generate yaml -o ./events.yaml

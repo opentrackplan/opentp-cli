@@ -25,17 +25,56 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  frontend:
+    name: Test and bundle React
+    runs-on: ubuntu-26.04
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Component tests, strict types and production assets
+        working-directory: ui
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm test
+          npm run build
+      - id: bundle
+        name: Seal one shared UI and the portable browser test driver
+        run: |
+          echo "digest=$(sha256sum ui/dist/opentp.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          tar -czf browser-tools.tar.gz ui/node_modules/playwright ui/node_modules/playwright-core
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-ui
+          path: |
+            ui/dist
+            browser-tools.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   quality:
+    needs: frontend
+    env:
+      OPENTP_UI_DIGEST: ${{ needs.frontend.outputs.digest }}
     name: Rust formatting and Clippy
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reference-ui
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   candidates:
+    needs: frontend
     name: Test ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -58,6 +97,7 @@ jobs:
       run:
         shell: bash
     env:
+      OPENTP_UI_DIGEST: ${{ needs.frontend.outputs.digest }}
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
       SPEC_COMMIT: 07a07ce8f05ffd08101141076f1b46b1d5f7480f
@@ -97,13 +137,16 @@ jobs:
         run: |
           rustup target add "$TARGET"
           cargo test --locked --no-fail-fast --target "$TARGET"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reference-ui
       - name: Build a single standalone executable
         run: |
           set -euo pipefail
           # Keep dependency source locations useful without embedding the builder's home directory.
           home_dir="$(node -p "require('node:os').homedir()" | tr -d '\r')"
           CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$home_dir=/build" \
-            cargo build --locked --release --target "$TARGET" --bin opentp
+            cargo build --locked --release --features embed-ui --target "$TARGET" --bin opentp
           name=opentp
           if [[ "$RUNNER_OS" == Windows ]]; then name=opentp.exe; fi
           cp "target/$TARGET/release/$name" "$ASSET"
@@ -140,6 +183,20 @@ jobs:
           node tests/compat/protocol.mjs "./$ASSET"
           node tests/compat/reload.mjs "./$ASSET"
           node tests/compat/install.mjs "./$ASSET"
+          node tests/compat/serve.mjs "./$ASSET"
+      - name: Run the embedded reference in Chromium
+        run: |
+          set -euo pipefail
+          tar -xzf browser-tools.tar.gz
+          node ui/node_modules/playwright/cli.js install chromium --only-shell
+          node ui/browser.mjs "./$ASSET"
+      - name: Check Firefox and WebKit on macOS
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          set -euo pipefail
+          node ui/node_modules/playwright/cli.js install firefox webkit
+          OPENTP_BROWSER=firefox node ui/browser.mjs "./$ASSET"
+          OPENTP_BROWSER=webkit node ui/browser.mjs "./$ASSET"
       - name: Check Windows PATH changes without registry writes
         if: runner.os == 'Windows'
         shell: powershell

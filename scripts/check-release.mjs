@@ -19,6 +19,12 @@ const cargo = JSON.parse(
 assert.equal(cargo.packages.length, 1);
 const pkg = cargo.packages[0];
 const { version } = pkg;
+const ui = json("ui/package.json");
+const lock = json("ui/package-lock.json");
+assert.equal(ui.private, true);
+assert.equal(ui.version, version);
+assert.equal(lock.version, version);
+assert.equal(lock.packages[""].version, version);
 for (const [installer, pin] of [
   ["install/install.sh", `OPENTP_VERSION=${version} bash`],
   ["install/install.ps1", `$env:OPENTP_VERSION = "${version}"`],

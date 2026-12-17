@@ -98,17 +98,9 @@ pub fn search(s: &Snapshot, args: &Value) -> Value {
     let query = text(&args["query"]);
     let limit = args["limit"].as_u64().unwrap_or(10) as usize;
     let p = &s.plan;
-    let hits = s.search().search(query, limit);
-    let exact = s.find(query.trim()).map(|(event, _)| event);
-    let first = exact.map(|event| (event, hits.first().map_or(0., |h| h.score), true));
-    let rest = hits.iter().filter_map(|hit| {
-        let e = &p.events[hit.index];
-        (!exact.is_some_and(|other| std::ptr::eq(other, e))).then_some((e, hit.score, false))
-    });
-    let results = first
+    let results = s
+        .ranked(query, limit)
         .into_iter()
-        .chain(rest)
-        .take(limit)
         .map(|(e, score, exact)| {
             let score = (score * 1000.).round() / 1000.;
             let score = if score.fract() == 0. {

@@ -142,7 +142,7 @@ try {
       ].join("\n"),
     );
   }
-  const data = await check(["generate", "json", "--root", root], 0);
+  const data = await check(["generate", "json", "--full", "--root", root], 0);
   assert.equal(data.events.length, 320);
   assert.ok(Buffer.byteLength(JSON.stringify(data)) > 2 << 20);
 } finally {

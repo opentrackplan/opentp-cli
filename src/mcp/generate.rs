@@ -17,7 +17,7 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
     let run = args["run"].as_u64().map(|n| n as usize);
     let requested = args["generator"].as_str();
     let mut metadata = json!({});
-    let (name, options, mut events) = if let Some(i) = run {
+    let (name, mut options, mut events) = if let Some(i) = run {
         let runs = array(&p.settings["generate"]["run"]);
         let Some(entry) = runs.get(i) else {
             return Err(if runs.is_empty() {
@@ -65,6 +65,12 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
     } else {
         return Err("Pass generator (json or yaml) or run (the index of a generate.run entry in opentp.cli.yaml)".into());
     };
+    if let Some(full) = args.get("full") {
+        if run.is_some() || !full.is_boolean() {
+            return Err("Pass full as a boolean with generator, or set it in generate.run".into());
+        }
+        options["full"] = full.clone();
+    }
     let keys = strings(&args["keys"]).collect::<Vec<_>>();
     if !keys.is_empty() {
         let missing = keys
@@ -97,6 +103,12 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
     }
     if !generators::BUILTINS.contains(&name) {
         return Err(format!("Unknown generator '{name}'"));
+    }
+    if p.profile() == crate::Spec::September
+        && generators::resolved_export(name, &options)
+        && !generators::export_errors(p, &s.tracker, true).is_empty()
+    {
+        return Err("Cannot resolve this plan. Run validate_plan to see the errors.".into());
     }
     let context = Context {
         plan: p,

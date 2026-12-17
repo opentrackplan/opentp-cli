@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FileJson2,
+  Folder,
+  FolderOpen,
+  Layers3,
+  Search,
+  X,
+  Zap,
+} from 'lucide-react'
+import {
+  dictionaryLink,
+  endpoint,
+  eventLink,
+  label,
+  useRemote,
+  type Entry,
+  type Plan,
+  type SearchResults,
+} from './api'
+import { Modal, Problems } from './common'
+
+type NavProps = { plan: Plan; active: string; dictionary: string | null; close: () => void }
+type Tree = { children: Map<string, Tree>; entries: Entry[]; count: number }
+const branch = (): Tree => ({ children: new Map(), entries: [], count: 0 })
+function treeOf(entries: Entry[]) {
+  const root = branch()
+  for (const e of entries) {
+    let node = root
+    for (const part of e.path.split('/').slice(0, -1)) {
+      if (!node.children.has(part)) node.children.set(part, branch())
+      node = node.children.get(part)!
+      node.count++
+    }
+    node.entries.push(e)
+  }
+  return root
+}
+function TreeItems({
+  node,
+  active,
+  selectedPath,
+  target,
+  close,
+  expanded,
+}: {
+  node: Tree
+  active: string
+  selectedPath: string[]
+  target: string
+  close: () => void
+  expanded: boolean
+}) {
+  return (
+    <>
+      {[...node.children].map(([name, sub]) => {
+        const current = name === selectedPath[0]
+        return (
+          <details key={name} open={current || expanded} className="folder">
+            <summary>
+              <ChevronRight size={14} className="caret" />
+              <Folder size={16} className="closed" />
+              <FolderOpen size={16} className="opened" />
+              <span className="truncate">{name}</span>
+              <small>{sub.count}</small>
+            </summary>
+            <div className="tree-children">
+              <TreeItems
+                node={sub}
+                active={active}
+                selectedPath={current ? selectedPath.slice(1) : []}
+                target={target}
+                close={close}
+                expanded={expanded}
+              />
+            </div>
+          </details>
+        )
+      })}
+      {node.entries.map((e) => (
+        <a
+          href={eventLink(e.key, target)}
+          key={e.key}
+          title={e.key}
+          aria-label={e.key}
+          aria-current={active === e.key ? 'page' : undefined}
+          onClick={close}
+          className="nav-row"
+        >
+          <Zap size={14} />
+          <span className="truncate">{e.key.split('::').at(-1) || e.key}</span>
+        </a>
+      ))}
+    </>
+  )
+}
+
+export function Navigation({ plan, active, dictionary, close }: NavProps) {
+  const [target, setTarget] = useState('')
+  const [status, setStatus] = useState('')
+  const statuses = [...new Set(plan.events.map((e) => e.lifecycle.status || 'Unspecified'))]
+  const rows = useMemo(
+    () =>
+      plan.events.filter(
+        (e) =>
+          (!target || e.targets.includes(target)) &&
+          (!status || (e.lifecycle.status || 'Unspecified') === status),
+      ),
+    [plan, target, status],
+  )
+  const tree = useMemo(() => treeOf(rows), [rows])
+  const activePath = rows.find((e) => e.key === active)?.path.split('/') ?? []
+  const [problems, showProblems] = useState(false)
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const row = nav.current?.querySelector<HTMLElement>('[aria-current]')
+    let parent = row?.closest('details')
+    while (parent) {
+      parent.open = true
+      parent = parent.parentElement?.closest('details') || null
+    }
+    row?.scrollIntoView?.({ block: 'nearest' })
+  }, [active, dictionary])
+  return (
+    <nav ref={nav} aria-label="Plan navigation" className="navigation">
+      <div className="nav-scroll">
+        <div className="nav-title">
+          <Layers3 size={16} />
+          Events<span>{rows.length}</span>
+        </div>
+        <div className="filters">
+          <label>
+            <select aria-label="Filter by target" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">All targets</option>
+              {plan.targets.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <ChevronDown size={13} />
+          </label>
+          <label>
+            <select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">All statuses</option>
+              {statuses.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <ChevronDown size={13} />
+          </label>
+        </div>
+        <TreeItems
+          node={tree}
+          active={active}
+          selectedPath={activePath}
+          target={target}
+          close={close}
+          expanded={rows.length < 60}
+        />
+        {!rows.length && (
+          <div className="nav-empty">
+            No events{' '}
+            {(target || status) && (
+              <button
+                className="text-link"
+                onClick={() => {
+                  setStatus('')
+                  setTarget('')
+                }}
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+        )}
+        <details className="dictionaries" open>
+          <summary className="nav-title">
+            <BookOpen size={16} />
+            Dictionaries<span>{plan.dictionaries.length}</span>
+            <ChevronRight size={14} className="caret" />
+          </summary>
+          {plan.dictionaries.map((d) => (
+            <a
+              key={d.name}
+              title={d.name}
+              className="nav-row"
+              onClick={close}
+              href={dictionaryLink(d.name)}
+              aria-current={dictionary === d.name ? 'page' : undefined}
+            >
+              <FileJson2 size={15} />
+              <span className="truncate">{d.name}</span>
+            </a>
+          ))}
+          {!plan.dictionaries.length && <small className="nav-empty">No dictionaries</small>}
+        </details>
+      </div>
+      <footer>
+        {!!plan.warnings.length && (
+          <button className="warnings" onClick={() => showProblems(true)}>
+            {plan.warnings.length} plan {plan.warnings.length === 1 ? 'warning' : 'warnings'}
+          </button>
+        )}
+        <span>Spec {plan.opentp}</span>
+        <span>CLI {plan.cli}</span>
+      </footer>
+      {problems && (
+        <Modal title="Plan warnings" close={() => showProblems(false)} className="drawer">
+          <Problems issues={plan.warnings} />
+        </Modal>
+      )}
+    </nav>
+  )
+}
+
+export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) {
+  const [input, setInput] = useState('')
+  const search = input.trim()
+  const response = useRemote<SearchResults>(
+    search ? endpoint('search', plan.generation, { q: search }) : null,
+    85,
+  )
+  const [selected, setSelected] = useState(0)
+  const entries = useMemo(() => new Map(plan.events.map((e) => [e.key, e])), [plan])
+  const events = search ? (response?.data?.keys ?? []) : plan.events.map((e) => e.key)
+  const dicts = search ? (response?.data?.dictionaries ?? []) : plan.dictionaries.map((e) => e.name)
+  const eventResults = events.map((k) => ({
+    key: k,
+    href: eventLink(k),
+    kind: 'Event',
+    sub: label(entries.get(k)?.taxonomy.action ?? ''),
+  }))
+  const dictionaryResults = dicts.map((k) => ({
+    key: k,
+    href: dictionaryLink(k),
+    kind: 'Dictionary',
+    sub: '',
+  }))
+  const results = [...eventResults.slice(0, 60), ...dictionaryResults.slice(0, 30)]
+  if (search) results.sort((a, b) => Number(b.key === search) - Number(a.key === search))
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
+  return (
+    <Modal title="Search the plan" close={close} className="finder">
+      <div className="search-box flex items-center gap-3">
+        <Search size={20} />
+        <input
+          data-focus
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck="false"
+          value={input}
+          role="combobox"
+          aria-label="Search reference"
+          aria-expanded="true"
+          aria-controls="suggestions"
+          aria-activedescendant={results[selected] ? 'result-' + selected : undefined}
+          onChange={(e) => {
+            setInput(e.target.value)
+            setSelected(0)
+          }}
+          onKeyDown={(e) => {
+            if (!results.length) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setSelected((selected + results.length + (e.key === 'ArrowDown' ? 1 : -1)) % results.length)
+            }
+            if (e.key === 'Enter' && results[selected]) {
+              e.preventDefault()
+              location.hash = results[selected].href
+              close()
+            }
+          }}
+          placeholder="Search events, fields, values or dictionaries"
+        />
+        {search && (
+          <button
+            className="icon-btn"
+            aria-label="Clear search"
+            onClick={() => {
+              setInput('')
+              setSelected(0)
+            }}
+          >
+            <X size={15} />
+          </button>
+        )}
+      </div>
+      <div role="listbox" id="suggestions" ref={list} aria-label="Results" className="suggestions">
+        {results.map((r, i) => (
+          <a
+            key={r.href}
+            role="option"
+            id={'result-' + i}
+            aria-selected={selected === i}
+            href={r.href}
+            onClick={close}
+          >
+            {r.kind === 'Event' ? <Zap size={16} /> : <BookOpen size={16} />}
+            <div className="min-w-0 flex-1">
+              <strong>{r.key}</strong>
+              {r.sub && <small className="truncate">{r.sub}</small>}
+            </div>
+            <small>{r.kind}</small>
+          </a>
+        ))}
+        {!results.length && (
+          <p className="empty">
+            {search && !response ? 'Searching…' : response?.error || 'No results found'}
+          </p>
+        )}
+      </div>
+      <footer>
+        <span>↑ ↓ Navigate</span>
+        <span>Enter to open</span>
+        <span>Esc to close</span>
+      </footer>
+    </Modal>
+  )
+}

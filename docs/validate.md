@@ -65,7 +65,7 @@ stdout holds only the JSON document, also with `--verbose`; logs stay on stderr.
 
 ## November validation
 
-CLI 0.12.2 selects the rules from `opentp.yaml`. It never falls back
+CLI 0.13.0 selects the rules from `opentp.yaml`. It never falls back
 to September after finding a November error. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
@@ -177,7 +177,9 @@ When **more than 20** overlap warnings would be attached to one event (each pair
 
 It counts the other events of those pairs by kind, as seen from this event: `identical`, `contained in this event` (it is the broader one), `containing this event` (only for a draft checked by MCP `validate_event_draft`, where every overlap is attached to the draft) and `partial` (`some hits match both`); kinds with no events are left out. The targets are those of all these overlaps, and the examples are the first three other events by file path. Pairs silenced with `ignore` are not counted. An event with 20 attached overlap warnings or fewer keeps one warning per pair, whatever the number of events it overlaps: in a group of 22 identical events, every event overlaps 21 others, but each pair is attached to the event whose path sorts first, so only the first event gets a summary (21 pairs) and the others keep 20, 19, … 1 and 0 warnings. This keeps the report small when an event lost its identity field and contains most of the plan.
 
-Every loaded event takes part, whatever its `lifecycle.status`. A pair in which one event names the other in `lifecycle.replacedBy` or in `aliases[].key` is not compared (an event and the old file it replaces).
+Every loaded event takes part, whatever its `lifecycle.status`. Under `2026-09` the ordinary warning skips pairs linked by `lifecycle.replacedBy` or `aliases[].key`. Under `2026-11` a replacement link leaves both identities independent. Each alias must also have one unambiguous owner.
+
+[opentp overlap](/cli/overlap) shows the underlying version pairs, including suppressed and summarized cases, and can supply a recognition example. [opentp match](/cli/match) tests an actual hit. [opentp diff](/cli/diff) can fail CI only for newly intersecting pairs.
 
 Typical causes are an event that lost its identity field (for example `event_name`), which then contains every event of its category, and an event that leaves an optional field free, which also matches the events that pin it. Pin the field in both events, or accept the overlap and silence it.
 
@@ -259,7 +261,7 @@ See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.
 `validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.2 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.13.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output

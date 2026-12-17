@@ -12,6 +12,8 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Problem {
+    #[serde(skip)]
+    pub code: &'static str,
     pub suffix: String,
     pub message: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -20,12 +22,18 @@ pub struct Problem {
 impl Problem {
     fn new(at: impl Into<String>, msg: impl Into<String>) -> Self {
         Self {
+            code: "type",
             suffix: at.into(),
             message: msg.into(),
             dictionary: false,
         }
     }
+    fn code(mut self, code: &'static str) -> Self {
+        self.code = code;
+        self
+    }
     fn dictionary(mut self) -> Self {
+        self.code = "dict";
         self.dictionary = true;
         self
     }
@@ -86,17 +94,20 @@ fn check_item(
             return;
         }
         out.extend(
-            portable(value, items)
+            super::constraints::failures(value, items)
                 .into_iter()
-                .map(|message| Problem::new(at, message)),
+                .map(|(code, message)| Problem::new(at, message).code(code)),
         )
     }
     let members = array(&items["enum"]);
     if !members.is_empty() && !members.contains(value) {
-        out.push(Problem::new(
-            at,
-            format!("Item value '{}' is not in allowed enum", display(value)),
-        ))
+        out.push(
+            Problem::new(
+                at,
+                format!("Item value '{}' is not in allowed enum", display(value)),
+            )
+            .code("enum"),
+        )
     }
     if let Some(name) = items["dict"].as_str()
         && dicts
@@ -116,6 +127,17 @@ fn check_item(
     }
 }
 pub fn value_problems(value: &Value, field: &Value, dicts: &Dictionaries) -> Vec<Problem> {
+    bounded_problems(value, field, dicts, usize::MAX)
+}
+
+/// Stop building diagnostic messages once a hit has enough evidence.
+/// Plan validation uses the unbounded variant to preserve all diagnostics.
+pub(crate) fn bounded_problems(
+    value: &Value,
+    field: &Value,
+    dicts: &Dictionaries,
+    limit: usize,
+) -> Vec<Problem> {
     let ty = text(&field["type"]);
     let mut out = vec![];
     if let Some(values) = value.as_array() {
@@ -125,19 +147,22 @@ pub fn value_problems(value: &Value, field: &Value, dicts: &Dictionaries) -> Vec
         if let Some(n) = crate::model::numbers::count(&field["minItems"])
             && (values.len() as u64) < n
         {
-            out.push(Problem::new("", format!("Expected minItems {n}")))
+            out.push(Problem::new("", format!("Expected minItems {n}")).code("minItems"))
         }
         if let Some(n) = crate::model::numbers::count(&field["maxItems"])
             && (values.len() as u64) > n
         {
-            out.push(Problem::new("", format!("Expected maxItems {n}")))
+            out.push(Problem::new("", format!("Expected maxItems {n}")).code("maxItems"))
         }
         if field["uniqueItems"] == true
             && values.iter().collect::<HashSet<_>>().len() != values.len()
         {
-            out.push(Problem::new("", "Expected uniqueItems"))
+            out.push(Problem::new("", "Expected uniqueItems").code("uniqueItems"))
         }
         for (i, v) in values.iter().enumerate() {
+            if out.len() >= limit {
+                break;
+            }
             let at = format!("[{i}]");
             if v.is_null() {
                 out.push(Problem::new(
@@ -167,9 +192,9 @@ pub fn value_problems(value: &Value, field: &Value, dicts: &Dictionaries) -> Vec
         ))
     } else {
         out.extend(
-            portable(value, field)
+            super::constraints::failures(value, field)
                 .into_iter()
-                .map(|message| Problem::new("", message)),
+                .map(|(code, message)| Problem::new("", message).code(code)),
         )
     }
     out

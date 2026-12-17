@@ -87,6 +87,14 @@ impl Predicate {
         }
         result
     }
+    pub fn mismatch<'a>(&'a self, tokens: &HashMap<&str, String>) -> Option<&'a str> {
+        self.constrained
+            .iter()
+            .find(|(key, allowed)| {
+                !allowed.contains(tokens.get(key.as_str()).map_or(ABSENT, String::as_str))
+            })
+            .map(|(key, _)| key.as_str())
+    }
     pub fn compare(&self, other: &Predicate) -> Option<Kind> {
         let mut within = true;
         let mut contains = true;
@@ -176,13 +184,20 @@ struct Participant {
     path: String,
     key: Option<String>,
     ignored: HashSet<String>,
+    hidden: bool,
     targets: Vec<Vec<VersionPredicate>>,
 }
 impl Participant {
-    fn new(event: &Event, config: &Value, bases: &Bases, dicts: &Dictionaries) -> Option<Self> {
+    fn new(
+        event: &Event,
+        config: &Value,
+        bases: &Bases,
+        dicts: &Dictionaries,
+        inspect: bool,
+    ) -> Option<Self> {
         let raw = event.raw();
         let ignores = ignores(&raw["ignore"]);
-        if ignores.all {
+        if ignores.all && !inspect {
             return None;
         }
         let mut ignored: HashSet<_> = ignores.keys.into_iter().collect();
@@ -205,11 +220,14 @@ impl Participant {
             path: event.path.clone(),
             key: raw["key"].as_str().map(str::to_owned),
             ignored,
+            hidden: ignores.all,
             targets,
         })
     }
     fn skips(&self, other: &Self) -> bool {
-        other.key.as_ref().is_some_and(|k| self.ignored.contains(k))
+        self.hidden
+            || other.hidden
+            || other.key.as_ref().is_some_and(|k| self.ignored.contains(k))
             || self.key.as_ref().is_some_and(|k| other.ignored.contains(k))
     }
     fn key(&self) -> &str {
@@ -303,6 +321,7 @@ impl TargetIndex {
 }
 #[derive(Default)]
 struct Match {
+    records: Option<Vec<(usize, usize, usize, Kind)>>,
     kind: Option<Kind>,
     targets: Vec<usize>,
     free: Vec<String>,
@@ -310,17 +329,23 @@ struct Match {
 impl Match {
     fn compare(&mut self, a: &Participant, b: &Participant, comparisons: &mut usize) {
         self.kind = None;
+        if let Some(rows) = &mut self.records {
+            rows.clear();
+        }
         self.targets.clear();
         self.free.clear();
         for (t, (left, right)) in a.targets.iter().zip(&b.targets).enumerate() {
-            for p in left {
-                for q in right {
+            for (i, p) in left.iter().enumerate() {
+                for (j, q) in right.iter().enumerate() {
                     *comparisons += 1;
                     let first = &p.predicate;
                     let second = &q.predicate;
                     let Some(kind) = first.compare(second) else {
                         continue;
                     };
+                    if let Some(rows) = &mut self.records {
+                        rows.push((t, i, j, kind));
+                    }
                     if self.targets.last() != Some(&t) {
                         self.targets.push(t)
                     }
@@ -481,9 +506,21 @@ impl OverlapIndex {
         bases: &Bases,
         dicts: &Dictionaries,
     ) -> Self {
+        Self::build(events, config, bases, dicts, false)
+    }
+    pub fn inspect(plan: &crate::config::plan::Plan) -> Self {
+        Self::build(&plan.events, &plan.config, &plan.bases, &plan.dicts, true)
+    }
+    fn build<'a>(
+        events: impl IntoIterator<Item = &'a Event>,
+        config: &Value,
+        bases: &Bases,
+        dicts: &Dictionaries,
+        inspect: bool,
+    ) -> Self {
         let mut events: Vec<_> = events
             .into_iter()
-            .filter_map(|e| Participant::new(e, config, bases, dicts))
+            .filter_map(|e| Participant::new(e, config, bases, dicts, inspect))
             .collect();
         events.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         Self {
@@ -493,6 +530,14 @@ impl OverlapIndex {
             events,
             targets: bases.keys().cloned().collect(),
         }
+    }
+    pub(crate) fn terms(&self, target: &str) -> impl Iterator<Item = (&str, &VersionPredicate)> {
+        let index = self.targets.iter().position(|name| name == target);
+        self.events.iter().flat_map(move |e| {
+            index
+                .into_iter()
+                .flat_map(move |t| e.targets[t].iter().map(move |term| (e.key(), term)))
+        })
     }
     fn candidates(&self, event: &Participant, start: usize, out: &mut Vec<usize>) {
         out.clear();
@@ -506,15 +551,21 @@ impl OverlapIndex {
         }
         out.dedup();
     }
-    fn visit(&self, mut visit: impl FnMut(usize, usize, &Match)) -> usize {
+    fn visit(&self, visit: impl FnMut(usize, usize, &Match)) -> usize {
+        self.traverse(false, visit)
+    }
+    fn traverse(&self, inspect: bool, mut visit: impl FnMut(usize, usize, &Match)) -> usize {
         let mut ids = Vec::new();
-        let mut m = Match::default();
+        let mut m = Match {
+            records: inspect.then(Vec::new),
+            ..Match::default()
+        };
         let mut comparisons = 0;
         for (i, first) in self.events.iter().enumerate() {
             self.candidates(first, i + 1, &mut ids);
             for &j in &ids {
                 let second = &self.events[j];
-                if first.skips(second) {
+                if !inspect && first.skips(second) {
                     continue;
                 }
                 m.compare(first, second, &mut comparisons);
@@ -565,7 +616,7 @@ impl OverlapIndex {
         dicts: &Dictionaries,
         error: bool,
     ) -> Vec<Issue> {
-        let Some(draft) = Participant::new(event, config, bases, dicts) else {
+        let Some(draft) = Participant::new(event, config, bases, dicts, false) else {
             return vec![];
         };
         let mut attached = Attached::default();
@@ -587,5 +638,50 @@ impl OverlapIndex {
             attached.add(&m, other, &draft, &self.targets, reversed);
         }
         attached.finish(&draft, &self.targets, error)
+    }
+}
+
+/// A concrete relation before validation suppresses or groups any warnings.
+#[derive(Clone, Copy)]
+pub struct Relation<'a> {
+    pub keys: [&'a str; 2],
+    pub target: &'a str,
+    pub terms: [&'a VersionPredicate; 2],
+    pub kind: Kind,
+    pub owner: Option<&'a str>,
+}
+impl OverlapIndex {
+    pub fn relations<'a>(&'a self, mut emit: impl FnMut(Relation<'a>)) -> usize {
+        self.traverse(true, |i, j, m| {
+            let (left, right) = (&self.events[i], &self.events[j]);
+            let owner = (!left.skips(right)).then(|| {
+                if m.kind == Some(Kind::Second) {
+                    right.key()
+                } else {
+                    left.key()
+                }
+            });
+            for &(t, a, b, kind) in m.records.as_ref().unwrap() {
+                let mut keys = [left.key(), right.key()];
+                let mut terms = [&left.targets[t][a], &right.targets[t][b]];
+                let mut kind = kind;
+                if keys[1] < keys[0] {
+                    keys.swap(0, 1);
+                    terms.swap(0, 1);
+                    kind = match kind {
+                        Kind::First => Kind::Second,
+                        Kind::Second => Kind::First,
+                        other => other,
+                    };
+                }
+                emit(Relation {
+                    keys,
+                    target: &self.targets[t],
+                    terms,
+                    kind,
+                    owner,
+                });
+            }
+        })
     }
 }

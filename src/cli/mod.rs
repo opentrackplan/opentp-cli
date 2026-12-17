@@ -56,6 +56,10 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
             "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nAlso reads: {SEPTEMBER_VERSION}\n"
         ))?,
         Command::Validate | Command::Fix => return validate(options, log),
+        Command::Match => return crate::matching::run(options, log),
+        Command::Overlap => return crate::inspection::run(options, log),
+        Command::Diff => return crate::diff::run(options, log),
+        Command::Serve => return crate::serve::run(options, log),
         Command::Generate => return generate::run(options, log),
         Command::Import => return import::run(options, log),
         Command::Migrate => return migrate::run(options, log),

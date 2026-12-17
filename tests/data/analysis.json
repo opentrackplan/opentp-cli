@@ -1,0 +1,70 @@
+{
+  "status": "CLI 0.13 acceptance cases",
+  "source": {
+    "file": "spec-2026-11.json",
+    "sha256": "30d291f5d1ae3c0a05389c9d35cad82ce06d26f28f7f417a8f4e5c207fdf836d",
+    "tag": "2026-11",
+    "base": "recognizedHits",
+    "head": "widenedHits"
+  },
+  "match": [
+    {"plan":"base","case":"complete","outcome":"matched","recognizedKeys":1,"validKeys":1,"exit":0},
+    {"plan":"base","case":"legacy","outcome":"matched","recognizedKeys":1,"validKeys":1,"historicalOnly":true,"exit":0},
+    {"plan":"base","case":"missingUser","outcome":"invalid","recognizedKeys":1,"validKeys":0,"exit":1},
+    {"plan":"base","case":"nullUser","outcome":"invalid","recognizedKeys":1,"validKeys":0,"exit":1},
+    {"plan":"base","case":"wrongType","outcome":"invalid","recognizedKeys":1,"validKeys":0,"exit":1},
+    {"plan":"base","case":"emptyUser","outcome":"invalid","recognizedKeys":1,"validKeys":0,"exit":1},
+    {"plan":"base","case":"nullMethod","outcome":"matched","recognizedKeys":1,"validKeys":1,"historicalOnly":true,"exit":0},
+    {"plan":"base","case":"emptyMethod","outcome":"unmatched","recognizedKeys":0,"validKeys":0,"exit":1},
+    {"plan":"base","case":"unknownMethod","outcome":"unmatched","recognizedKeys":0,"validKeys":0,"exit":1},
+    {"plan":"base","case":"partner","outcome":"matched","recognizedKeys":1,"validKeys":1,"exit":0},
+    {"plan":"base","case":"extra","outcome":"matched","recognizedKeys":1,"validKeys":1,"extraCounts":{"v1":2,"v2":1},"exit":0},
+    {"plan":"base","case":"uncoveredTarget","engineRecognized":[],"engineValid":[],"cliError":"unknownTarget","exit":2},
+    {"plan":"head","case":"afterWidening","outcome":"ambiguous","recognizedKeys":2,"validKeys":2,"exit":1}
+  ],
+  "matchVariants": [
+    {"plan":"base","case":"legacy","args":["--current-only"],"outcome":"invalid","recognizedKeys":1,"validKeys":0,"exit":1},
+    {"plan":"head","case":"afterWidening","args":["--current-only"],"outcome":"ambiguous","recognizedKeys":2,"validKeys":1,"exit":1},
+    {"plan":"base","case":"partner","args":["--expect","auth::partner"],"outcome":"matched","expectationMet":true,"exit":0},
+    {"plan":"base","case":"partner","args":["--expect","auth::login"],"outcome":"matched","expectationMet":false,"exit":1},
+    {"plan":"head","case":"afterWidening","args":["--expect","auth::partner"],"outcome":"ambiguous","expectationMet":false,"exit":1}
+  ],
+  "overlap": {
+    "target":"web",
+    "keyPair":["auth::login","auth::partner"],
+    "basePairs":0,
+    "headPairs":1,
+    "headVersions":[["v1",null],["v2",null]],
+    "currentVersions":[["v2",null]],
+    "kind":"contains",
+    "broader":"auth::login",
+    "recognitionExample":{"event_name":"login","method":"partner"},
+    "exampleRecognized":[["auth::login","v1"],["auth::login","v2"],["auth::partner",null]],
+    "exampleValid":[],
+    "exampleOutcome":"ambiguous"
+  },
+  "diff": {
+    "changedFile":"events/auth/login.yaml",
+    "changedField":["event","payload","v1","schema","method","enum"],
+    "addedValue":"partner",
+    "affectedVersions":["v1","v2"],
+    "newKeyPairs":1,
+    "newVersionPairs":2,
+    "producerBreak":false,
+    "historicalRecognitionChanged":true,
+    "exitDefault":0,
+    "exitFailOnNewOverlap":1,
+    "exitNoChangeFailOnNewOverlap":0
+  },
+  "serve": {
+    "target":"web",
+    "baseHit":"partner",
+    "headHit":"afterWidening",
+    "sameInput":true,
+    "baseOutcome":"matched",
+    "headOutcome":"ambiguous",
+    "headMissingField":{"key":"auth::login","version":"v2","segments":["session_id"]},
+    "afterRevert":"matched",
+    "automaticResubmission":false
+  }
+}

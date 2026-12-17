@@ -7,7 +7,7 @@ sidebar:
 
 # opentp generate
 
-For `2026-11` plans, the CLI checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [November upgrade](/cli/migrate#november-upgrade).
+For resolved JSON and YAML on either supported profile and for all `2026-11` exports, the CLI checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [November upgrade](/cli/migrate#november-upgrade).
 
 Export your plan as JSON, YAML, a template-based document or a typed TypeScript module.
 
@@ -24,7 +24,7 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 
 | Name | Output |
 |--------|-------------|
-| `json` | The plan as JSON: header, field catalog, `spec.targets`, `spec.checks`, every event with its raw and effective payload, dictionaries |
+| `json` | Plan metadata and the `events` array, with full taxonomy and current resolved fields. Add `--full` for version history |
 | `yaml` | The same data as YAML |
 | `template` | A text file rendered from a template (`--file`) |
 | `ts` | A self-contained TypeScript module for one target (`--target`): one typed function per event that calls the tracker |
@@ -38,11 +38,12 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 | `--output <path>`, `-o <path>` | Output file path, relative to `--root` (default: stdout) |
 | `--pretty` / `--no-pretty` | Pretty print output (JSON generator; default: `--pretty`; the last one wins) |
 | `--file <path>` | Template file path, relative to the current directory (template generator) |
-| `--target <id>` | Only the events whose payload covers this target; the `ts` generator writes the module of this target. An unknown id exits with code `2` |
+| `--full` | Include the authoring view and version history for JSON and YAML |
+| `--target <id>` | Select events on this target. Resolved JSON and YAML contain only that target. The full view retains every target of the selected events. TypeScript generates a module for the selected target |
 | `--taxonomy <field>=<value>` | Only the events whose taxonomy field has this value (repeatable: different fields must all match, the same field twice matches either value). Any taxonomy field or fragment, such as the folder fields of the events template; the value is read as the field's type (`number`, `integer`, `boolean`). An unknown field exits with code `2` |
 | `--verbose`, `-v` | Debug logs (on stderr) |
 
-`--output`, `--file`, `--pretty`, `--target` and `--taxonomy` require a generator name. For `generate.run`, configure these settings on each entry. Options from other commands, such as `--json` and `--fix`, are rejected with exit code `2`.
+`--output`, `--file`, `--pretty`, `--full`, `--target` and `--taxonomy` require a generator name. For `generate.run`, configure these settings on each entry. Options from other commands, such as `--json` and `--fix`, are rejected with exit code `2`.
 
 ## Output
 
@@ -62,6 +63,9 @@ generate:
   run:
     - generator: json
       output: build/tracking-plan.json
+    - generator: yaml
+      output: build/history.yaml
+      full: true
     - generator: json
       target: web
       events: { area: auth }
@@ -90,7 +94,7 @@ Each written file is logged on stderr as `Generated file="<absolute path>"`. `ou
 - `opentp.yaml` has a configuration problem, such as an invalid path template, a removed `2026-01` keyword or a group member missing from `targets.all`.
 - The `keygen` or `tracker` settings of `opentp.cli.yaml` have a problem, such as an unknown transform step.
 - A dictionary file has a YAML syntax error, missing or duplicate `dict.values`, or the wrong `opentp` version.
-- An event file cannot be loaded because of a YAML syntax error or a missing `event` or `event.taxonomy` mapping.
+- An event file has a syntax error or a missing `event` mapping. In November plans, taxonomy can come entirely from the path.
 
 ```
 [opentp.cli.yaml]
@@ -126,10 +130,50 @@ opentp generate json --output ./dist/events.json
 
 ### JSON and YAML
 
-The export has these top-level keys, in this order:
+Starting with 0.13, both generators return the resolved plan by default. Iterate `events` directly. Each element represents one canonical event. JSON and YAML preserve the same data and scalar types.
+
+```sh
+opentp generate json --target web | jq '.events[] | {key, taxonomy, fields: .payload.web.fields}'
+opentp generate yaml --target web
+```
+
+In the public `path-only` example, the file `events/auth/login.yaml` supplies both taxonomy values from the path.
+
+```yaml
+opentp: 2026-11
+info:
+  title: Path-only taxonomy
+  version: "1"
+events:
+  - key: auth::login
+    taxonomy:
+      area: auth
+      name: login
+    payload:
+      web:
+        version: null
+        fields:
+          event_name:
+            type: string
+            required: true
+            value: login
+```
+
+- `opentp` is the format version. `info.version` belongs to the plan. A payload's actual version ID or `null` for an unversioned schema appears in `payload.<target>.version`.
+- `events` is an ordered array, including `[]` for an empty selection. Each event includes `key`, the full resolved `taxonomy` and `payload`, plus declared `aliases` and `lifecycle` when present. Folder and filename captures, explicit attributes and extracted fragments keep their types. They never supply analytics fields.
+- Each covered target contains the current merged `fields` after selectors, aliases, version references, catalog and common layers. An unused catalog field stays out. A deprecated current version has `deprecated: true`.
+- Each field has a type and an explicit `required` boolean. This accounts for fixed values, applicable policies and deprecated version exemptions. Definitions describe the payload. They do not form a sample hit.
+- Dictionaries become typed `enum` arrays, including array item dictionaries. The same dictionary can appear in many fields, so a resolved export may be larger than the full view. The optional top-level `checks` object includes portable definitions used by enabled payload checks. Local settings and webhook bindings stay out.
+- No local paths, timestamps or duplicate raw payloads are added. Use [match](/cli/match) for the actual CLI validation rules.
+
+### Full authoring view
+
+To keep the 0.12 format, add `--full`, set `full: true` on a configured run or pass `full: true` with the named [MCP generator](/cli/mcp). This is useful for consumers of `effectivePayload` or the original dictionaries. Template and TypeScript generation keep their existing inputs.
+
+The full view has the following top-level keys.
 
 ```bash
-opentp generate json | jq 'keys_unsorted'
+opentp generate json --full | jq 'keys_unsorted'
 ```
 
 ```json
@@ -156,7 +200,7 @@ opentp generate json | jq 'keys_unsorted'
 `effectivePayload` is what the event sends on each target it covers, in `spec.events.payload.targets.all` order: the common fields of the target plus the fields the event lists, each merged over the catalog and the common fields (the same merge as validation, so an event field gets its type, enum and title from the catalog). For the [getting-started](/cli/getting-started) plan:
 
 ```bash
-opentp generate json | jq '.events[0] | {key, payload, effectivePayload: {web: .effectivePayload.web}}'
+opentp generate json --full | jq '.events[0] | {key, payload, effectivePayload: {web: .effectivePayload.web}}'
 ```
 
 ```json

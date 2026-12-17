@@ -8,6 +8,49 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.13.0] - 2026-12-17
+
+### Breaking changes
+
+- `generate json` and `generate yaml` now export the current resolved plan.
+  Read `events[].taxonomy` for folder captures, file values and fragments.
+  Read `events[].payload.<target>.fields` for the merged schema, including the
+  effective `required` flag and dictionary values as typed enums. `--target`
+  restricts the result to that target. The output also includes `opentp`,
+  `info` and any portable check definitions used by these fields.
+- For the previous authoring view with raw payloads, `effectivePayload`,
+  full history and dictionaries, pass `--full`. Set `full: true` in the
+  corresponding `generate.run` entries or in a named MCP export. Template
+  and TypeScript generation keep their previous inputs.
+- Resolved exports check the effective plan on both supported profiles, including
+  historical versions. Fix invalid declarations before exporting. A version named
+  `__unversioned__` stays distinguishable from an anonymous version on
+  September plans too.
+
+### Added
+
+- `opentp match` reads one logical JSON hit from stdin or a file. It reports
+  recognition, validation and skipped checks by key and version. Use `--expect`
+  for assertions and `--current-only` for a current producer.
+- `opentp overlap` explains intersecting keys and versions, including suppressed
+  and summarized pairs. It supplies replayable recognition examples when
+  possible and withholds required sensitive values.
+- `opentp diff` compares local Git objects or two plan directories and groups
+  changes by source. Opt into `--fail-on breaking,new-overlap` for CI. Choose
+  text, JSON or Markdown for the report.
+- `opentp serve` opens a read-only reference on IPv4 loopback. The standalone
+  executable includes the React application, text search, event and dictionary
+  views, live reload and an interactive hit tester. No runtime Node.js install
+  is needed. The four new commands run without remote fetches or webhooks.
+
+### Upgrading
+
+OpenTrackPlan `2026-09` and `2026-11` remain supported. No plan format change
+is required. Review plan and application pins alongside `OPENTP_VERSION`.
+A CLI range ending at `<0.13` excludes this version. New migration settings
+use `>=0.13 <0.14`. Existing ranges are preserved. November support still
+starts at 0.12.2.
+
 ## [0.12.2] - 2026-12-17
 
 ### Added

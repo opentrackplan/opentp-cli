@@ -2,7 +2,7 @@
 
 Run from the root of a CLI checkout. A shallow clone works. The regular tests
 and data tables run with Cargo. Node.js 24 supplies the standard library for
-the extra process, pipe, installer and release checks. No npm install is needed.
+the extra process, pipe, installer and release checks. See below for the packaged UI tests.
 
 ```sh
 cargo test --locked
@@ -42,6 +42,30 @@ registry. Use only a trusted binary and test installers in disposable homes.
 - [Overlap tests](../overlap.rs) use an exhaustive hit comparison on 1,000
   events, including missing values and disjoint targets. They also check
   summary counts and the number of comparisons.
+
+## Reference UI and inspection
+
+The [analysis tests](../analysis.rs) and [shared cases](../data/analysis.json)
+exercise recognition and validity independently, including file and stdin input, aliases,
+privacy, typed arrays, warning suppression and both export formats. The [diff tests](../diff.rs)
+use local Git histories and temporary plan roots. None of those tests needs frontend packages.
+
+Run the additional checks on a standalone build. Use the same assets throughout the run.
+
+```sh
+(cd ui && npm ci --ignore-scripts && npm test && npm run build)
+cargo build --locked --release --features embed-ui
+bin=./target/release/opentp
+node tests/compat/serve.mjs "$bin"
+node ui/node_modules/playwright/cli.js install chromium --only-shell
+node ui/browser.mjs "$bin"
+```
+
+The HTTP checks run the CLI with an empty PATH, compare all assets and the
+manifest digest, test host and origin restrictions, and compare the hit API to
+CLI results before and after reloads. The browser test opens the printed URL.
+Set `OPENTP_BROWSER=firefox` or `OPENTP_BROWSER=webkit` after installing those
+Playwright browsers to run the same interactions in another engine.
 
 ## Public examples and generated code
 

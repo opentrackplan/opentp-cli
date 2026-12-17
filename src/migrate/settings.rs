@@ -24,14 +24,13 @@ const MODELINE: &str =
     "# yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json";
 
 // Earlier 0.12 releases only understand the September profile.
-pub(super) const NOVEMBER_RANGE: &str = ">=0.12.2 <0.13";
+const FIRST_NOVEMBER_READER: &str = "0.12.2";
 
 pub(super) fn pin_warning(file: &File) -> Option<Finding> {
     let pin = file.data()["cli"].as_str()?;
     let range = Range::parse(pin.trim()).ok()?;
-    let first = Range::parse(NOVEMBER_RANGE)
-        .expect("valid November range")
-        .min_version()?;
+    let first = Version::parse(FIRST_NOVEMBER_READER).ok()?;
+    let recommended = cli_range(VERSION);
     // Incompatible pins already block the upgrade in verify::verify.
     if !range.satisfies(&Version::parse(VERSION).ok()?) || range.min_version()? >= first {
         return None;
@@ -40,7 +39,7 @@ pub(super) fn pin_warning(file: &File) -> Option<Finding> {
         "cli",
         format!(
             "The existing range '{pin}' allows CLI versions older than {first} that cannot read {}. \
-             The range was preserved. Review the plan and application pins, for example '{NOVEMBER_RANGE}'.",
+             The range was preserved. Review the plan and application pins, for example '{recommended}'.",
             crate::SPEC_VERSION
         ),
     ))
@@ -119,7 +118,6 @@ pub fn build(
     existing: Option<&File>,
     keygen: Option<&Keygen>,
     bindings: &[Binding],
-    november: bool,
 ) -> Result<Option<(String, Notes)>, Finding> {
     let mut notes = Notes::default();
     let names = || {
@@ -139,11 +137,7 @@ pub fn build(
         }
         let mut text = format!(
             "{MODELINE}\nopentp: {SEPTEMBER_VERSION}\ncli: \"{}\"\n",
-            if november {
-                NOVEMBER_RANGE.to_owned()
-            } else {
-                cli_range(VERSION)
-            }
+            cli_range(VERSION)
         );
         if let Some(keygen) = keygen {
             text.push('\n');

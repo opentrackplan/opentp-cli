@@ -7,6 +7,10 @@ pub enum Command {
     Validate,
     Fix,
     Generate,
+    Match,
+    Overlap,
+    Diff,
+    Serve,
     Import,
     Migrate,
     Mcp,
@@ -32,6 +36,15 @@ pub struct Options {
     pub output: Option<String>,
     pub file: Option<String>,
     pub target: Option<String>,
+    pub full: bool,
+    pub hit: Option<PathBuf>,
+    pub expect: Option<String>,
+    pub event: Option<String>,
+    pub current_only: bool,
+    pub base: Option<String>,
+    pub base_dir: Option<PathBuf>,
+    pub markdown: bool,
+    pub port: Option<u16>,
     pub pretty: Option<bool>,
     pub taxonomy: Vec<(String, String)>,
 }
@@ -43,6 +56,7 @@ struct Flag {
 }
 
 const NAMED: &[&str] = &[
+    "full",
     "output",
     "file",
     "target",
@@ -51,6 +65,12 @@ const NAMED: &[&str] = &[
     "no-pretty",
 ];
 const STRINGS: &[&str] = &[
+    "base",
+    "base-dir",
+    "expect",
+    "event",
+    "format",
+    "port",
     "to",
     "root",
     "cli-config",
@@ -62,6 +82,8 @@ const STRINGS: &[&str] = &[
 ];
 const SWITCHES: &[&str] = &[
     "json",
+    "full",
+    "current-only",
     "fix",
     "check",
     "dry-run",
@@ -183,6 +205,10 @@ impl Options {
             "validate" => Command::Validate,
             "fix" => Command::Fix,
             "generate" => Command::Generate,
+            "match" => Command::Match,
+            "overlap" => Command::Overlap,
+            "diff" => Command::Diff,
+            "serve" => Command::Serve,
             "mcp" => Command::Mcp,
             "import" => Command::Import,
             "migrate" => Command::Migrate,
@@ -212,17 +238,45 @@ impl Options {
             return Ok(o);
         }
 
+        if has("base") && has("base-dir") {
+            return Err("Use either --base or --base-dir".into());
+        }
+        if has("format") && has("json") {
+            return Err("Use either --format or --json".into());
+        }
         let mut named = None;
+        let mut seen = std::collections::HashSet::new();
         for Flag { name, raw, value } in flags {
             let flag = name.as_str();
+            if matches!(
+                command,
+                Command::Match | Command::Overlap | Command::Diff | Command::Serve
+            ) && flag != "fail-on"
+                && !seen.insert(name.clone())
+            {
+                return Err(format!("Specify --{flag} only once"));
+            }
             let ok = match flag {
-                "root" | "cli-config" | "verbose" => true,
+                "root" | "verbose" => true,
+                "cli-config" => command != Command::Diff,
+                "target" => matches!(
+                    command,
+                    Command::Match | Command::Overlap | Command::Generate
+                ),
+                "current-only" => matches!(command, Command::Match | Command::Overlap),
+                "event" => command == Command::Overlap,
+                "expect" => command == Command::Match,
+                "base" | "base-dir" | "format" => command == Command::Diff,
+                "port" => command == Command::Serve,
                 "fix" => matches!(command, Command::Validate | Command::Fix),
-                "json" => !matches!(command, Command::Generate | Command::Mcp),
+                "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
                 "check" | "accept-required-values" | "to" => command == Command::Migrate,
                 "dry-run" => matches!(command, Command::Migrate | Command::Import),
                 "force" => command == Command::Import,
-                "fail-on" => matches!(command, Command::Validate | Command::Fix | Command::Mcp),
+                "fail-on" => matches!(
+                    command,
+                    Command::Validate | Command::Fix | Command::Mcp | Command::Diff
+                ),
                 _ => command == Command::Generate,
             };
             if !ok {
@@ -240,6 +294,24 @@ impl Options {
                 "cli-config" => o.cli_config = Some(v.into()),
                 "verbose" => o.verbose = true,
                 "json" => o.json = true,
+                "full" => o.full = true,
+                "current-only" => o.current_only = true,
+                "expect" => o.expect = Some(v),
+                "event" => o.event = Some(v),
+                "base" => o.base = Some(v),
+                "base-dir" => o.base_dir = Some(v.into()),
+                "port" => {
+                    o.port = Some(
+                        v.parse()
+                            .map_err(|_| "--port must be an integer from 0 to 65535")?,
+                    )
+                }
+                "format" => match v.as_str() {
+                    "text" => (),
+                    "json" => o.json = true,
+                    "markdown" => o.markdown = true,
+                    _ => return Err("--format must be text, json or markdown".into()),
+                },
                 "fix" => o.command = Command::Fix,
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
@@ -258,11 +330,16 @@ impl Options {
                 "target" => o.target = Some(v),
                 "pretty" | "no-pretty" => o.pretty = Some(flag == "pretty"),
                 "fail-on" => {
+                    let rules = if command == Command::Diff {
+                        &["breaking", "new-overlap"][..]
+                    } else {
+                        TOOL_RULES
+                    };
                     for id in v.split(',').map(str::trim) {
-                        if !TOOL_RULES.contains(&id) {
+                        if !rules.contains(&id) {
                             return Err(format!(
                                 "Unknown --fail-on id '{id}'. Expected one of: {}",
-                                TOOL_RULES.join(", ")
+                                rules.join(", ")
                             ));
                         }
                         if !o.fail_on.iter().any(|i| i == id) {
@@ -287,6 +364,17 @@ impl Options {
                         "Option '{raw}' needs a generator name: opentp generate <name> (generate.run entries in opentp.cli.yaml set their own)"
                     ));
                 }
+                if o.full && !matches!(o.generator.as_deref(), Some("json" | "yaml")) {
+                    return Err("--full requires generate json or generate yaml".into());
+                }
+            }
+            Command::Match => {
+                o.hit = Some(
+                    words
+                        .next()
+                        .ok_or("match needs a file or '-' for stdin")?
+                        .into(),
+                )
             }
             Command::Import => {
                 o.import_file = Some(

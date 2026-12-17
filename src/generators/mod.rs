@@ -1,4 +1,5 @@
 //! Generators share event selection and effective payload resolution with validation.
+mod resolved;
 pub mod select;
 mod template;
 pub mod typescript;
@@ -14,9 +15,26 @@ use serde_json::{Value, json};
 use std::path::Path;
 pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts"];
 
+pub(crate) fn resolved_export(name: &str, options: &Value) -> bool {
+    matches!(name, "json" | "yaml") && options["full"] != true
+}
+
 pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
-    if p.profile() == crate::Spec::November {
-        return crate::validation::Validator::new(p, &[], false)
+    export_errors(p, tracker, false)
+}
+
+pub(crate) fn export_errors(p: &Plan, tracker: &tracker::Resolution, resolved: bool) -> Vec<Issue> {
+    if resolved || p.profile() == crate::Spec::November {
+        let mut validator = crate::validation::Validator::new(p, &[], false);
+        if p.profile() == crate::Spec::September {
+            // Validate effective fields without changing the historical
+            // September generator's policy on tool-only severities.
+            use crate::config::settings::Severity;
+            validator.overlap = Severity::Off;
+            validator.unmatched_event_path = Severity::Off;
+            validator.unknown = Severity::Off;
+        }
+        return validator
             .all()
             .into_iter()
             .filter(Issue::is_error)
@@ -39,7 +57,7 @@ pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
 
 pub fn run_options(entry: &Value, dir: &Path, output: bool) -> Value {
     let mut options = json!({});
-    for key in ["output", "file", "pretty", "target"] {
+    for key in ["output", "file", "pretty", "target", "full"] {
         if key == "output" && !output {
             continue;
         }
@@ -159,12 +177,12 @@ impl Context<'_> {
     pub fn generate(&self, name: &str) -> Result<Output, String> {
         let content = match name {
             "json" => {
-                let data = self.export();
+                let data = self.document()?;
                 let mut out = crate::model::numbers::encode(&data, self.options["pretty"] != false);
                 out.push('\n');
                 out
             }
-            "yaml" => crate::parser::yaml::stringify(&self.export()),
+            "yaml" => crate::parser::yaml::stringify(&self.document()?),
             "template" => template::generate(self)?,
             "ts" => typescript::generate(self)?,
             _ => return Err(format!("Unknown generator '{name}'")),

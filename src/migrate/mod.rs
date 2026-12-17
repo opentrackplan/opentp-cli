@@ -408,7 +408,7 @@ fn run(
         }
     }
     let keygen = converted.as_ref().and_then(|c| c.keygen.as_ref());
-    if let Some((text, notes)) = settings::build(cli.as_ref(), keygen, &hooks.added, november)? {
+    if let Some((text, notes)) = settings::build(cli.as_ref(), keygen, &hooks.added)? {
         let change = Change::new(&cli_rel, "cli-config", false, notes);
         if cli.is_some() {
             result.changed.push(change)

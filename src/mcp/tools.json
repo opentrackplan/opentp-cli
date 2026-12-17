@@ -213,11 +213,15 @@
   {
     "name": "generate",
     "title": "Export events",
-    "description": "Exports the plan (or some events) like `opentp generate` and returns the text; it never writes a file. Pass generator (json or yaml: catalog, targets, checks and every event with its raw and effective payload), or run: the index of a generate.run entry of opentp.cli.yaml, whose generator, target, events and template file are used (its output file is not written). Exports over 256 KB are refused: pass keys.",
+    "description": "Exports the plan (or some events) like `opentp generate` and returns the text; it never writes a file. Pass generator (json or yaml with current resolved fields and taxonomy, or add full: true for raw payloads and version history), or run: the index of a generate.run entry of opentp.cli.yaml, whose generator, target, events and template file are used (its output file is not written). Exports over 256 KB are refused: pass keys.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "full": {
+          "description": "Include authoring data and history with generator. A run uses its own settings.",
+          "type": "boolean"
+        },
         "generator": {
           "description": "A built-in export generator",
           "type": "string",

@@ -14,3 +14,4 @@ tests/data/migrate-2026-01.expected/opentp.cli.yaml text eol=lf
 Cargo.toml text eol=lf
 Cargo.lock text eol=lf
 install/install.sh text eol=lf
+ui/** text eol=lf

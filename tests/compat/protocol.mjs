@@ -44,6 +44,8 @@ const cases = [
   call("validate_plan", { files: [event, "xyz.yaml"] }),
   call("generate", { generator: "json" }),
   call("generate", { generator: "yaml" }),
+  call("generate", { generator: "json", full: true }),
+  call("generate", { generator: "yaml", full: true }),
   call("suggest_event", { taxonomy }),
   ["shutdown"],
 ];
@@ -110,7 +112,7 @@ for (const modern of [false, true]) {
   for (const row of replies) {
     if (implementation(row)) assert.equal(implementation(row).version, version);
   }
-  assert.equal(replies.length, 23);
+  assert.equal(replies.length, 25);
   assert.equal(
     modern ? replies[0].result.supportedVersions[0] : replies[0].result.protocolVersion,
     protocol,
@@ -122,7 +124,13 @@ for (const modern of [false, true]) {
   assert.equal(replies[7].error.code, -32602);
   for (const index of [8, 9, 10]) assert.equal(replies[index].result.isError, true);
   assert.equal(replies.at(-1).error.code, -32601);
-  assert.ok(JSON.parse(replies[19].result.content[0].text).events.length > 0);
+  const compact = JSON.parse(replies[19].result.content[0].text);
+  assert.ok(compact.events.length > 0);
+  assert.ok(!compact.catalog && !compact.events[0].effectivePayload);
+  assert.ok(Object.values(compact.events[0].payload)[0].fields);
+  const full = JSON.parse(replies[21].result.content[0].text);
+  assert.ok(full.catalog && full.events[0].effectivePayload);
+  assert.ok(replies[22].result.content[0].text.includes("effectivePayload:"));
   assert.ok(replies[20].result.content[0].text.includes("events:"));
   console.log("MCP", protocol, replies.length, "responses verified");
 }

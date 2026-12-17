@@ -51,7 +51,7 @@ pub fn merge(app: &Value, plan: &Value) -> Value {
     result
 }
 type Load = fn(&Path, Option<&str>, Log) -> Result<Document, String>;
-fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, String> {
+fn open(root: &Path, file: &Path, log: Log, load: Load, offline: bool) -> Result<Project, String> {
     let app = settings::read_settings(file, LABEL)?;
     let written = app["plan"]
         .as_str()
@@ -69,9 +69,15 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
     }
     let dir = file.parent().unwrap_or(root);
     let source = source::parse(written, dir).map_err(|e| format!("{LABEL}: plan: {e}"))?;
-    let plan_root = source
-        .directory(log)
-        .map_err(|e| format!("{LABEL}: plan: {e}"))?;
+    let plan_root = if offline {
+        source.offline()
+    } else {
+        source.directory(log)
+    }
+    .map_err(|e| format!("{LABEL}: plan: {e}"))?;
+    if offline {
+        check_files(&plan_root, None)?;
+    }
     if config::find(&plan_root).is_none() {
         return Err(format!(
             "{LABEL}: plan: no opentp.yaml in {}{}",
@@ -151,13 +157,28 @@ fn open(root: &Path, file: &Path, log: Log, load: Load) -> Result<Project, Strin
         plan_webhooks,
     })
 }
+fn check_files(root: &Path, explicit: Option<&Path>) -> Result<(), String> {
+    for path in config::TOOL_FILES
+        .iter()
+        .map(|name| root.join(name))
+        .chain(explicit.map(Path::to_owned))
+    {
+        if let Ok(meta) = path.symlink_metadata()
+            && !meta.is_file()
+        {
+            return Err(format!("Expected a regular plan file: {}", path.display()));
+        }
+    }
+    Ok(())
+}
+
 pub fn project(
     root: &Path,
     explicit: Option<&Path>,
     writer: Option<&str>,
     log: Log,
 ) -> Result<Project, String> {
-    project_using(root, explicit, writer, log, config::load)
+    project_using(root, explicit, writer, log, config::load, false)
 }
 
 pub(crate) fn project_using(
@@ -166,14 +187,18 @@ pub(crate) fn project_using(
     writer: Option<&str>,
     log: Log,
     load: Load,
+    offline: bool,
 ) -> Result<Project, String> {
+    if offline {
+        check_files(root, explicit)?;
+    }
     if let Some(file) = settings::application(root, explicit)? {
         if let Some(command) = writer {
             return Err(format!(
                 "{command} edits the plan repository; run it there (opentp.cli.yaml has plan:)"
             ));
         }
-        return open(root, &file, log, load);
+        return open(root, &file, log, load, offline);
     }
     let doc = load(root, None, log)?;
     let settings = settings::load(root, explicit, doc.value["opentp"].as_str(), log)?;

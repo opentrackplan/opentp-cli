@@ -1,6 +1,6 @@
 //! Read-only MCP tools and stdio JSON-RPC transport.
 mod store;
-pub use store::{Snapshot, Store};
+pub use crate::snapshot::{Snapshot, Store};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Groups {

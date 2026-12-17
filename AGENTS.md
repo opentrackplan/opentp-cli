@@ -30,23 +30,30 @@ The [contributor guide](CONTRIBUTING.md) contains the module map and release che
 
 Rustup reads `rust-toolchain.toml`. The TLS provider needs a native C/C++ toolchain and CMake.
 See [CI](.github/workflows/ci.yml) for Linux musl and Windows NASM setup. Git and a loopback
-listener are needed for tests. Native builds have no Node, Bun or QuickJS requirement.
+listener are needed for tests. Native development and `cargo test --locked` work without
+Node. For `serve` and all distribution builds, build the private React frontend with Node 24
+and npm in `ui/`. The Rust executable serves these assets without a JavaScript runtime.
+Never commit `ui/dist` or `ui/node_modules`.
 
 ```sh
 cargo fmt --all --check
+(cd ui && npm ci --ignore-scripts && npm test && npm run build)
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
-cargo build --release --locked
+cargo build --release --locked --features embed-ui
 ./target/release/opentp --version
 ./target/release/opentp validate --root tests/data/coverage-valid
 ```
 
 The [executable checks](tests/compat/README.md) run the current Rust binary on isolated
-copies. A shallow CLI clone is sufficient. The scripts use Node 24 built-ins and need no
-npm install. Node is only a development tool.
+copies. A shallow CLI clone is sufficient. Node 24 runs the executable checks.
+The private UI package also supplies Playwright for browser tests.
 
 ```sh
 node tests/compat/compare.mjs ./target/release/opentp
+node tests/compat/serve.mjs ./target/release/opentp
+node ui/node_modules/playwright/cli.js install chromium --only-shell
+node ui/browser.mjs ./target/release/opentp
 node --test scripts/release-guards.test.mjs
 node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
@@ -132,13 +139,22 @@ jobs require the annotated tag to point to that same commit.
   are templates for standalone customer output. Test generated TypeScript with the compiler
   and the test trackers in `tests/compat/generated.mjs`. Keep configured inputs and outputs within the settings
   directory and check the whole plan before exporting a filtered subset.
+- `src/snapshot.rs`, `src/resolver/shape.rs` and `src/resolver/origin.rs` provide the shared
+  resolved view. Keep `match`, `overlap`, `diff` and `serve` offline. Compare every relevant
+  version independently of warning suppression. Keep hit values out of diagnostics and logs.
+- `src/matching/` validates hits, `src/inspection.rs` replays intersections, `src/diff/` reads
+  local Git objects and compares contracts, and `src/serve/` exposes the loopback API.
+  Keep UI interactions in `ui/src/` and semantic decisions in Rust. Rebuild the UI after
+  source changes. `build.rs` verifies sources and asset digests when embedding.
+- Keep the default JSON and YAML projection in `src/generators/resolved.rs` aligned
+  with configured runs and MCP. Preserve `--full` and template authoring views.
 - `src/mcp/` and `src/search/` expose read-only tools. Preserve the protocol versions,
   startup tool groups, resource limits, index invalidation and clean shutdown. Test reloads
   after timestamp, size, creation, deletion and Git pin changes. Never serve stale successes.
 
 ## Releases and docs
 
-- `Cargo.toml` owns the version and `Cargo.lock` pins dependencies. `src/lib.rs` contains the
+- `Cargo.toml` owns the version. Keep `ui/package.json` and both lockfiles in sync. `src/lib.rs` contains the
   January migration input, September reader and current November reader versions. For a spec bump, update schemas, tag and commit in CI,
   examples, fixtures, issue templates, migration logic, help and docs together.
 - Follow [the release checklist](CONTRIBUTING.md#releasing-maintainers). A breaking change

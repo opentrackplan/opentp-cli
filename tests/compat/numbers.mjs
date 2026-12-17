@@ -49,7 +49,10 @@ const checksums = {
 };
 
 function check(args, status = 0) {
-  const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 10000 });
+  // Keep the byte contracts for the full, history-bearing formats.
+  const cliArgs =
+    args[0] === "generate" && ["json", "yaml"].includes(args[1]) ? [...args, "--full"] : args;
+  const result = spawnSync(binary, cliArgs, { cwd: root, env, encoding: "utf8", timeout: 10000 });
   if (result.error) throw result.error;
   assert.equal(result.status, status, result.stderr || result.stdout.slice(0, 800));
   assert.equal(result.stderr, "");
