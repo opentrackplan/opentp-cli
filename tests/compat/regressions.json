@@ -192,5 +192,53 @@
     "file": "tests/import.rs",
     "case": "import_needs_original_path_values_after_key_transforms",
     "asserts": "Explain a rejected path inferred from a transformed key and use the explicit taxonomy value to restore the original folder."
+  },
+  {
+    "id": "RS-1029",
+    "file": "tests/unmatched_paths.rs",
+    "case": "fix_repairs_only_matched_events_and_lists_each_skipped_path",
+    "asserts": "Repair matching keys with all three spellings of fix and report each skipped path without parsing or rewriting it."
+  },
+  {
+    "id": "RS-1030",
+    "file": "tests/unmatched_paths.rs",
+    "case": "text_summarizes_skips_and_json_preserves_parallel_scan_order",
+    "asserts": "Group skipped paths in text, including promoted errors, and keep every path in deterministic order in JSON."
+  },
+  {
+    "id": "RS-1031",
+    "file": "tests/unmatched_paths.rs",
+    "case": "severity_and_fail_on_preserve_load_errors_and_other_commands",
+    "asserts": "Keep load errors separate, honor off and error, let --fail-on win and keep exports unchanged."
+  },
+  {
+    "id": "RS-1032",
+    "file": "tests/unmatched_paths.rs",
+    "case": "overlapping_roots_exclude_settings_and_dictionaries_from_skips",
+    "asserts": "Exclude plan files, CLI settings and dictionaries from path warnings when roots overlap."
+  },
+  {
+    "id": "RS-1033",
+    "file": "tests/unmatched_paths.rs",
+    "case": "invalid_template_reports_the_configuration_instead_of_skips",
+    "asserts": "Report the invalid template once without warning about skipped files."
+  },
+  {
+    "id": "RS-1034",
+    "file": "tests/mcp.rs",
+    "case": "validate_plan_distinguishes_unmatched_paths_from_load_errors",
+    "asserts": "Refresh MCP validation on file creation and deletion, reporting a skipped path as not-loaded."
+  },
+  {
+    "id": "RS-1035",
+    "file": "tests/unmatched_paths.rs",
+    "case": "fix_preserves_skipped_files_when_paths_share_a_destination",
+    "asserts": "Detach matched hard links on replacement and block key edits through symbolic links that would alter a skipped file."
+  },
+  {
+    "id": "RS-1036",
+    "file": "tests/unmatched_paths.rs",
+    "case": "literal_template_explains_why_the_exact_file_was_skipped",
+    "asserts": "Explain a literal event template without placeholders in both text and JSON, preserving existing discovery behavior."
   }
 ]

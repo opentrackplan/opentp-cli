@@ -9,10 +9,10 @@ sidebar:
 
 Upgrade a tracking plan from OpenTrackPlan `2026-01` to `2026-09`. If the plan already uses `2026-09`, follow the [CLI upgrade instructions](/cli/config#upgrading-the-cli) to update tool settings.
 
-When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.12.0, it exits with code `2`.
+When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.12.1, it exits with code `2`.
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.0 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 An event or dictionary file still on `2026-01` inside a `2026-09` plan gets a validation error that ends with `Run "opentp migrate" to upgrade it.` In an application repository (`plan:` in `opentp.cli.yaml`), which migrate refuses, the error ends with `Pin a plan ref whose files are all on 2026-09.`

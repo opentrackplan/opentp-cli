@@ -30,6 +30,7 @@ pub struct Plan {
     pub events: Vec<Event>,
     pub dict_errors: Vec<Issue>,
     pub event_errors: Vec<Issue>,
+    pub unmatched_event_paths: Vec<String>,
     pub keygen_errors: Vec<Issue>,
     pub taxonomy: Taxonomy,
     pub bases: crate::resolver::Bases,
@@ -95,6 +96,7 @@ impl Plan {
             events: vec![],
             dict_errors: vec![],
             event_errors: vec![],
+            unmatched_event_paths: vec![],
             keygen_errors,
             taxonomy,
             bases: Default::default(),
@@ -131,9 +133,13 @@ impl Plan {
         self.load_dictionaries(log, read)?;
         self.load_events_with(log, Some(read))
     }
+    pub(crate) fn dictionaries_dir(&self) -> Option<PathBuf> {
+        self.spec()["paths"]["dictionaries"]["root"]
+            .as_str()
+            .map(|dir| files::join(&self.root, dir))
+    }
     fn load_dictionaries(&mut self, log: Log, read: &mut Reader) -> Result<(), String> {
-        if let Some(dir) = self.spec()["paths"]["dictionaries"]["root"].as_str() {
-            let dir = files::join(&self.root, dir);
+        if let Some(dir) = self.dictionaries_dir() {
             log.debug(format!("Loading dictionaries path={}", files::quoted(&dir)));
             (self.dicts, self.dict_errors) =
                 files::dictionaries_with(&dir, &self.root, self.pinned.is_some(), read)?;
@@ -159,6 +165,7 @@ impl Plan {
     fn load_events_with(&mut self, log: Log, overlay: Option<&mut Reader>) -> Result<(), String> {
         self.events.clear();
         self.event_errors.clear();
+        self.unmatched_event_paths.clear();
         if self.taxonomy.template.is_none() {
             return Ok(());
         }
@@ -185,7 +192,20 @@ impl Plan {
             None if paths.len() < 128 => loader.batch(&paths, &mut read),
             None => loader.parallel(&paths, &self.config, &self.dicts),
         };
-        (self.events, self.event_errors) = batch;
+        self.events = batch.events;
+        self.event_errors = batch.errors;
+        // A plan may put the events root above its dictionaries or CLI settings.
+        // Exclude those files only from the new diagnostic, never from matching.
+        if !batch.unmatched.is_empty() {
+            let root = files::absolute(&dir);
+            let dictionaries = self.dictionaries_dir().as_deref().map(files::absolute);
+            self.unmatched_event_paths = batch.unmatched;
+            self.unmatched_event_paths.retain(|rel| {
+                let file = root.join(rel);
+                self.settings_path.as_ref() != Some(&file)
+                    && !dictionaries.as_ref().is_some_and(|d| file.starts_with(d))
+            });
+        }
         log.debug(format!(
             "Events loaded count={} issues={}",
             self.events.len(),
@@ -204,7 +224,12 @@ impl Plan {
     }
 }
 
-type Batch = (Vec<Event>, Vec<Issue>);
+#[derive(Default)]
+struct Batch {
+    events: Vec<Event>,
+    errors: Vec<Issue>,
+    unmatched: Vec<String>,
+}
 struct EventLoader<'a> {
     taxonomy: &'a Taxonomy,
     defs: &'a Value,
@@ -224,7 +249,7 @@ impl EventLoader<'_> {
             let batch = self.batch(files, &mut read);
             // Each worker owns these events, so the lazy resolution cache
             // can be filled here without locks.
-            for event in &batch.0 {
+            for event in &batch.events {
                 event.resolved(config, dicts);
             }
             batch
@@ -241,40 +266,46 @@ impl EventLoader<'_> {
                     (slice, handle)
                 })
                 .collect();
-            let mut events = Vec::with_capacity(paths.len());
-            let mut issues = Vec::new();
+            let mut result = Batch {
+                events: Vec::with_capacity(paths.len()),
+                ..Default::default()
+            };
             for (slice, job) in jobs {
-                let (batch, errors) = match job {
+                let batch = match job {
                     Ok(handle) => handle
                         .join()
                         .unwrap_or_else(|e| std::panic::resume_unwind(e)),
                     Err(_) => read_batch(slice),
                 };
-                events.extend(batch);
-                issues.extend(errors);
+                result.events.extend(batch.events);
+                result.errors.extend(batch.errors);
+                result.unmatched.extend(batch.unmatched);
             }
-            (events, issues)
+            result
         })
     }
     fn batch(&self, paths: &[(String, PathBuf)], reader: &mut Reader) -> Batch {
         let Some(matcher) = &self.taxonomy.template else {
             return Batch::default();
         };
-        let mut events = Vec::with_capacity(paths.len());
-        let mut issues = Vec::new();
+        let mut batch = Batch {
+            events: Vec::with_capacity(paths.len()),
+            ..Default::default()
+        };
         for (rel, file) in paths {
             let Some(vars) = matcher.extract(rel) else {
+                batch.unmatched.push(rel.clone());
                 continue;
             };
             match reader(file)
                 .map_err(|e| Issue::new("", e))
                 .and_then(|d| self.event(rel, file, d, &vars))
             {
-                Ok(event) => events.push(event),
-                Err(issue) => issues.push(issue.at(rel)),
+                Ok(event) => batch.events.push(event),
+                Err(issue) => batch.errors.push(issue.at(rel)),
             }
         }
-        (events, issues)
+        batch
     }
     fn event(&self, rel: &str, file: &Path, doc: Document, vars: &Value) -> Result<Event, Issue> {
         let value = &doc.value;

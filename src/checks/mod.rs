@@ -25,8 +25,11 @@ pub enum Kind {
     Unknown,
 }
 
+pub const UNMATCHED_EVENT_PATH: &str = "unmatchedEventPath";
+pub const TOOL_RULES: &[&str] = &["overlap", "unknownCheck", UNMATCHED_EVENT_PATH];
+
 pub fn tool_rule(v: &Value) -> bool {
-    matches!(text(v), "unknownCheck" | "overlap")
+    TOOL_RULES.contains(&text(v))
 }
 pub fn unknown(id: &str) -> String {
     format!(

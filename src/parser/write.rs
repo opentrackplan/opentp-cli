@@ -43,6 +43,9 @@ impl<'a> Prepared<'a> {
             temp: Some(temp),
         })
     }
+    pub(crate) fn destination(&self) -> &Path {
+        &self.actual
+    }
     pub(crate) fn keep(mut self) -> io::Result<std::path::PathBuf> {
         let file = self
             .temp

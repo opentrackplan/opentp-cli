@@ -189,12 +189,13 @@ checks:
   severity:
     overlap: error
     unknownCheck: warning
+    unmatchedEventPath: warning
 ```
 
 | Key | Meaning |
 |---|---|
 | `bindings.<id>` | A check id the plan can use: exactly one of `rule` (a built-in check, with default `params`) or `webhook` (an HTTP endpoint) |
-| `severity.<rule>` | `off`, `warning` (the default) or `error` for the tool rules `overlap` and `unknownCheck` |
+| `severity.<rule>` | `off`, `warning` (the default) or `error` for the tool rules `overlap`, `unknownCheck` and `unmatchedEventPath` |
 
 **Ids.** A binding id starts with a letter and contains only letters, digits, `_`, `.` and `-` (`acme.ticket-exists`). It must not be `webhook` (reserved), the name of a built-in check, or an id defined in `spec.checks`; a rule binding must name a check that exists. Each of these stops every command with exit code `2`:
 
@@ -219,12 +220,15 @@ checks:
 
 `url` and `headers` may read environment variables as `${NAME}`, but only the names listed in `OPENTP_WEBHOOK_ENV` in the environment of the run; see [Webhook checks](/cli/rules#webhook-checks) for the request, the response and the security model.
 
-**Severity.** `checks.severity` sets the severity of the two tool rules for the whole plan; `--fail-on <rule>` on the command line wins over it (it reports the rule as an error). Warnings never change the exit code; errors make `validate` exit with code `1`. `off` turns a rule off (for `overlap`, the comparison does not run at all).
+**Severity.** `checks.severity` sets each tool rule for the whole plan. The command-line option `--fail-on <rule>` takes precedence and reports the rule as an error. Warnings leave the exit code unchanged. Errors make `validate` exit with code `1`. Use `off` to disable a rule. Disabling `overlap` also skips the comparison.
 
 | Rule | Reports |
 |---|---|
 | `overlap` | Events whose payloads can match the same hit (see [Overlapping events](/cli/validate#overlapping-events)) |
 | `unknownCheck` | A check id that is not in `spec.checks`, not a built-in check and not bound here |
+| `unmatchedEventPath` | [Skipped YAML files](/cli/validate#skipped-yaml-files) under the events root in `validate`, `fix` and MCP `validate_plan` (since 0.12.1) |
+
+The default path warning needs no settings change. CLI 0.12.0 rejects the new rule name in `opentp.cli.yaml`. Before explicitly setting `checks.severity.unmatchedEventPath`, upgrade all consumers to 0.12.1 or later. A compatible pin for this series is `cli: ">=0.12.1 <0.13"`.
 
 ## tracker
 
@@ -653,7 +657,7 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.12.0 reads 2026-09. Pin a plan ref that is on 2026-09 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Pin a plan ref that is on 2026-09 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
 - **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. If the plan cannot be found or fetched when the server starts, it exits with code `2`.
 

@@ -1,5 +1,5 @@
 use super::Issue;
-use crate::validation::overlap::weight;
+use crate::{checks::UNMATCHED_EVENT_PATH, validation::overlap::weight};
 use indexmap::IndexMap;
 use std::fmt::Write;
 
@@ -26,6 +26,50 @@ impl AsRef<Issue> for Issue {
         self
     }
 }
+/// Text groups skipped files even when CI promotes them to errors.
+/// Keep the original issue list intact for counts and JSON reports.
+pub fn validation(issues: &[&Issue]) -> String {
+    let Some(first) = issues.first() else {
+        return String::new();
+    };
+    let render = |items: &[&Issue]| {
+        if first.is_error() {
+            errors(items)
+        } else {
+            warnings(items, 20)
+        }
+    };
+    let skipped = |issue: &&Issue| issue.rule.as_deref() == Some(UNMATCHED_EVENT_PATH);
+    if !issues.iter().any(skipped) {
+        return render(issues);
+    }
+    let (paths, other): (Vec<_>, Vec<_>) = issues.iter().copied().partition(skipped);
+    let count = paths.len();
+    let icon = if first.is_error() { "✗" } else { "⚠" };
+    let noun = if count == 1 { "file" } else { "files" };
+    let mut output = format!(
+        "\n{icon} {count} YAML {noun} skipped ({UNMATCHED_EVENT_PATH})\n  {}",
+        paths[0].message
+    );
+    const EXAMPLES: usize = 3;
+    for issue in paths.iter().take(EXAMPLES) {
+        write!(output, "\n  {:?}", issue.event).unwrap();
+    }
+    if count > EXAMPLES {
+        write!(
+            output,
+            "\n  … {} more (--json lists all paths)",
+            count - EXAMPLES
+        )
+        .unwrap();
+    }
+    if !other.is_empty() {
+        output.push('\n');
+        output.push_str(&render(&other));
+    }
+    output
+}
+
 type Groups<'a> = IndexMap<&'a str, Vec<&'a Issue>>;
 pub fn errors(issues: &[&Issue]) -> String {
     let mut grouped = Groups::new();

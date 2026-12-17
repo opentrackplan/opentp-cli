@@ -32,7 +32,11 @@ export function applyReleaseChanges(suite) {
               "",
             )
             .replace(/^Plugin directories given.*\n.*\n.*\n/m, "")
-            .replace("its plugins and webhook bindings", "its webhook bindings");
+            .replace("its plugins and webhook bindings", "its webhook bindings")
+            .replace(
+              "Report these tool rules as errors: overlap, unknownCheck",
+              "Report these tool rules as errors:\n                                   overlap, unknownCheck, unmatchedEventPath",
+            );
         }
         break;
       case "unsupported-plan-version":

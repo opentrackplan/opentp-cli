@@ -180,6 +180,10 @@ fn published_schema() {
         "^[0-9]{4}-(0[1-9]|1[0-2])$"
     );
     assert!(properties["opentp"].get("const").is_none());
+    assert_eq!(
+        properties["checks"]["properties"]["severity"]["propertyNames"]["enum"],
+        json!(opentp::checks::TOOL_RULES)
+    );
     let mcp = &properties["mcp"]["properties"];
     assert_eq!(mcp["tools"]["minItems"], 1);
     assert_eq!(mcp["write"]["const"], false);

@@ -8,7 +8,7 @@ use super::{
 };
 use crate::config::tracker;
 use crate::{
-    checks::{Checks, pattern},
+    checks::{Checks, UNMATCHED_EVENT_PATH, pattern},
     config::{
         file_version,
         plan::Plan,
@@ -26,6 +26,7 @@ pub struct Validator<'a> {
     pub key_checks: bool,
     pub unknown: Severity,
     pub overlap: Severity,
+    pub unmatched_event_path: Severity,
     pub tracker: tracker::Resolution,
 }
 impl<'a> Validator<'a> {
@@ -47,6 +48,7 @@ impl<'a> Validator<'a> {
             key_checks: plan.pinned.is_none(),
             unknown: severity(&plan.settings, fail_on, "unknownCheck"),
             overlap: severity(&plan.settings, fail_on, "overlap"),
+            unmatched_event_path: severity(&plan.settings, fail_on, UNMATCHED_EVENT_PATH),
         }
     }
     fn dictionary(&self, r: &DictRef) -> Option<Issue> {
@@ -247,6 +249,33 @@ impl<'a> Validator<'a> {
     pub fn all(&self) -> Vec<Issue> {
         let mut out = self.plan.dict_errors.clone();
         out.extend_from_slice(&self.plan.event_errors);
+        if self.unmatched_event_path != Severity::Off && !self.plan.unmatched_event_paths.is_empty()
+        {
+            let template = self.plan.template();
+            let reason = if self
+                .plan
+                .taxonomy
+                .template
+                .as_ref()
+                .is_some_and(|m| m.variables.is_empty())
+            {
+                format!(
+                    "spec.paths.events.template {template:?} needs at least one {{field}} placeholder to load events"
+                )
+            } else {
+                format!("Path does not match spec.paths.events.template {template:?}")
+            };
+            let mut issue = Issue::new("", reason).with_rule(UNMATCHED_EVENT_PATH);
+            if self.unmatched_event_path == Severity::Warning {
+                issue = issue.warning();
+            }
+            out.extend(
+                self.plan
+                    .unmatched_event_paths
+                    .iter()
+                    .map(|path| issue.clone().at(path)),
+            );
+        }
         out.extend(self.validate(&self.plan.events));
         out
     }

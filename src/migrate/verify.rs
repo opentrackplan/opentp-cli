@@ -252,11 +252,10 @@ pub fn verify(
     })
     .map_err(|e| vec![Finding::internal(&config.rel, e)])?;
     let events = plan.events_dir();
-    let dicts = plan.spec()["paths"]["dictionaries"]["root"]
-        .as_str()
-        .map(|s| files::join(root, s));
+    let dicts = plan.dictionaries_dir();
     let mut validator = Validator::new(&plan, &[], false);
     validator.overlap = Severity::Off;
+    validator.unmatched_event_path = Severity::Off;
     findings.manual.extend(
         validator
             .checks

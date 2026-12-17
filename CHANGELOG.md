@@ -10,6 +10,18 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-17
+
+### Fixed
+
+- `validate`, `fix` and MCP `validate_plan` now warn when a YAML file under the events
+  root does not match `spec.paths.events.template`. The CLI shows up to three paths
+  in text and lists every skipped path in `--json`. `fix` leaves skipped files untouched,
+  including when a matching path reaches the same file through a symbolic link.
+- The new `unmatchedEventPath` rule defaults to a warning. Use `--fail-on unmatchedEventPath`
+  to fail validation in CI or set `checks.severity.unmatchedEventPath` in `opentp.cli.yaml`.
+  Plans on OpenTrackPlan `2026-09` need no format changes.
+
 ## [0.12.0] - 2026-12-17
 
 ### Breaking changes

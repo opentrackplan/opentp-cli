@@ -38,6 +38,10 @@ fn arguments_and_defaults() {
         parse("fix --fail-on=unknownCheck,overlap --fail-on overlap").fail_on,
         ["unknownCheck", "overlap"]
     );
+    assert_eq!(
+        parse("mcp --fail-on unmatchedEventPath").fail_on,
+        ["unmatchedEventPath"]
+    );
     let o = parse("mcp -r ./plan --fail-on unknownCheck");
     assert_eq!(o.command, Command::Mcp);
     assert_eq!(o.root, Path::new("./plan"));
@@ -146,6 +150,9 @@ fn invalid_arguments() {
             message
         };
         let err = Options::parse(args, PathBuf::new()).unwrap_err();
+        if message.starts_with("Unknown --fail-on id ") {
+            assert_eq!(err, format!("{message}, unmatchedEventPath"));
+        }
         assert!(
             err.contains(&message),
             "TS-{:04} {err} did not contain {message}",

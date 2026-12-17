@@ -154,7 +154,8 @@
             "type": "string",
             "enum": [
               "overlap",
-              "unknownCheck"
+              "unknownCheck",
+              "unmatchedEventPath"
             ]
           },
           "additionalProperties": {

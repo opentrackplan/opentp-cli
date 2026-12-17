@@ -23,7 +23,7 @@ opentp validate [options]
 | `--cli-config <path>` | The [`opentp.cli.yaml`](/cli/config) to use (default: the one in the project root, if there is one) |
 | `--verbose`, `-v` | Debug logs (on stderr) |
 | `--json` | Print the result as one JSON document on stdout |
-| `--fail-on <rule>[,<rule>...]` | Report these tool rules as errors: `overlap`, `unknownCheck` (repeatable). Wins over `checks.severity` in `opentp.cli.yaml` |
+| `--fail-on <rule>[,<rule>...]` | Treat `overlap`, `unknownCheck` or `unmatchedEventPath` as errors. Repeatable. Overrides `checks.severity` in `opentp.cli.yaml` |
 | `--fix`, `-f` | Rewrite event keys first (same as `opentp fix`) |
 
 ## Examples
@@ -90,15 +90,33 @@ The CLI uses JavaScript number precision for validation and generation. For exam
 
 ## Errors and warnings
 
-Errors make `validate` exit with code `1`. Warnings are printed after the errors and never change the exit code. Two tool rules produce warnings by default, and their severity can be changed:
+Errors make `validate` exit with code `1`. Warnings are printed after the errors and never change the exit code. The following tool rules have configurable severity.
 
 | Rule | Reports | Default |
 |---|---|---|
 | `unknownCheck` | A check id that `spec.checks`, the built-in checks and the bindings in `opentp.cli.yaml` do not define. Reported once for `opentp.yaml` and once per event file; the check is skipped | warning |
 | `overlap` | Two events whose payloads can match the same hit | warning |
+| `unmatchedEventPath` | A YAML file skipped because its path does not match the [event template](#skipped-yaml-files) | warning |
 
 - `--fail-on <rule>` reports the rule as errors for this run (`--fail-on overlap,unknownCheck`, or the option twice).
 - `checks.severity.<rule>` in `opentp.cli.yaml` sets `off`, `warning` or `error` for the plan; `--fail-on` wins over it.
+
+## Skipped YAML files
+
+The CLI matches each `.yaml` or `.yml` path relative to `spec.paths.events.root`. The template needs at least one `{field}` placeholder. Each placeholder matches within one path segment. For example, `{area}/{event}.yaml` accepts `auth/login.yml`, while `login.yaml` is one directory short and `auth/old/login.yaml` has one extra directory.
+
+`validate` and `fix` skip these files before parsing their contents. They count only loaded events. For each skipped path, `--json` includes one `unmatchedEventPath` entry with the relative file name in `event` and an empty `path`. Text output shows the template once and up to three paths, even when the rule is an error.
+
+```text
+⚠ 2 YAML files skipped (unmatchedEventPath)
+  Path does not match spec.paths.events.template "{area}/{event}.yaml"
+  "auth/old/login.yaml"
+  "login.yaml"
+```
+
+Move the event to a matching path or correct the template. Other YAML files can live outside the events root. The plan and default CLI settings at the plan root, the selected `--cli-config` file and files under the configured dictionaries root produce no path warnings. An invalid template produces a configuration error instead.
+
+Use `opentp validate --fail-on unmatchedEventPath` in CI to fail with exit code `1` on any skipped path. To allow unrelated YAML files in a shared root, set `checks.severity.unmatchedEventPath` to `off` in `opentp.cli.yaml`. The files are still skipped.
 
 ## Overlapping events
 
@@ -216,12 +234,12 @@ The CLI fails closed: anything it cannot read is an error, never a silent skip. 
   - A base field without a type after merging (`Field 'x' has no type: give it a type in the catalog or in spec.targets`), a lowered policy, or conflicting layers.
 - `opentp.cli.yaml` has a `keygen` or `tracker` problem (see [opentp.cli.yaml](/cli/config#errors-and-exit-codes)). Keys are not generated and `fix` rewrites nothing until it is fixed.
 
-Files under the events root that do not match `spec.paths.events.template` are not event files and are ignored, and so are `opentp.yaml`, `opentp.yml`, `opentp.cli.yaml` and `opentp.cli.yml` in the plan root.
+See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.paths.events.template`.
 
 `validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.0 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.12.1 reads 2026-09. Run "opentp migrate" to upgrade it (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output
@@ -264,7 +282,8 @@ The summary line is one of:
 | Summary | Meaning |
 |---|---|
 | `✓ All events are valid count=N` | No errors, no warnings |
-| `✓ All events are valid warnings=W count=N` | No errors, `W` warnings (exit code `0`) |
+| `✓ All events are valid warnings=W count=N` | No errors and `W` warnings about loaded files or settings (exit code `0`) |
+| `✓ Validation passed warnings=W count=N` | No errors and `W` warnings, including at least one skipped path (exit code `0`) |
 | `✗ Validation failed errorCount=E warningCount=W eventCount=N` | `E` errors (exit code `1`) |
 
 `count=` and `eventCount=` count the loaded event files. `count=` is always the last field of a success line, so a script can match `count=N$`.
@@ -301,6 +320,6 @@ With `--json`, stdout holds one JSON document and nothing else; no summary line 
 |---|---|
 | `success` | `true` when there are no errors (warnings allowed) |
 | `events` | The number of loaded event files |
-| `errors`, `warnings` | `{ event, path, message, severity }`, plus `rule` (`overlap`, `unknownCheck`) for tool rules. `event` is the display label of the file (as in the text report); `path` is an empty string for a problem with the whole file. A tool rule raised with `--fail-on` appears under `errors` with `"severity": "error"` |
+| `errors`, `warnings` | `{ event, path, message, severity }`, plus `rule` (`overlap`, `unknownCheck`, `unmatchedEventPath`) for tool rules. `event` is the display label of the file (as in the text report); `path` is an empty string for a problem with the whole file. A tool rule raised with `--fail-on` appears under `errors` with `"severity": "error"` |
 
 When `validate` exits with code `2`, stdout is empty.

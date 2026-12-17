@@ -58,11 +58,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.12.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.12.1 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.12.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.12.1"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -213,7 +213,7 @@ opentp validate
 
 The CLI bundles the `2026-09` JSON Schemas for `opentp.yaml`, events and dictionaries. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
 
-`opentp validate` also checks the plan as a whole. Unreadable event or dictionary files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). Warnings such as unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
+`opentp validate` also checks the plan as a whole. Unreadable event or dictionary files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). If a YAML file under the events root does not match the path template, `validate` and `fix` warn and skip it. Use `--json` to see every skipped path. These warnings, unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
 
 ### Upgrading a 2026-01 plan
 
@@ -250,7 +250,8 @@ opentp validate --root ./my-project     # Custom project root (-r; default: $OPE
 opentp validate --cli-config ci.opentp.cli.yaml   # Another opentp.cli.yaml (relative to cwd)
 opentp validate --verbose               # Debug logs on stderr (-v)
 opentp validate --json > report.json    # Machine-readable result; stdout holds only the JSON
-opentp validate --fail-on overlap       # Report overlapping events (or unknownCheck) as errors
+opentp validate --fail-on overlap              # Fail on overlapping events
+opentp validate --fail-on unmatchedEventPath   # Fail on skipped YAML paths
 opentp generate json -o events.json     # Write to a file (relative to --root) instead of stdout
 opentp generate json | jq '.events | length'   # stdout is complete and parseable
 ```

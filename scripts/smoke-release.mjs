@@ -76,6 +76,19 @@ function documentedCommands() {
   run(0, ["fix"], root);
   assert.equal(readFileSync(login, "utf8"), fixed);
 
+  const misplaced = join(root, "events/old.yml");
+  writeFileSync(misplaced, "event: [");
+  const [warning] = report(root, 1, 1);
+  assert.equal(warning.rule, "unmatchedEventPath");
+  assert.equal(warning.event, "old.yml");
+  const unchanged = snapshot(root);
+  const strict = run(1, ["fix", "--fail-on", "unmatchedEventPath", "--json"], root);
+  const result = JSON.parse(strict.stdout);
+  assert.deepEqual(result.errors, [{ ...warning, severity: "error" }]);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(snapshot(root), unchanged);
+  rmSync(misplaced);
+
   writeFileSync(config, settings);
   writeFileSync(join(root, "task.yaml"), blocks("docs/import.md")[0]);
   const before = snapshot(root);

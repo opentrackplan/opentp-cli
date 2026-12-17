@@ -91,8 +91,8 @@ commands on copies. Check status, both streams and the file tree after success a
 - `src/validation/` handles document shape, values, fields, taxonomy, policy, ignores, drafts
   and overlaps. Cover relaxed and narrowed values, inherited types, fixed values, array
   items, examples, retired versions and interactions with the tracker when changing a
-  field keyword. Check both validators and generators. `overlap` and `unknownCheck` are
-  warnings by default. `--fail-on` overrides settings.
+  field keyword. Check both validators and generators. `overlap`, `unknownCheck` and `unmatchedEventPath`
+  are warnings by default. `--fail-on` overrides settings.
 - `src/checks/` handles portable checks, built-ins and webhook bindings. Patterns and the
   `keep` and `trim` transforms use a Rust matcher with ECMAScript syntax. Test Unicode,
   flags and UTF-16 behavior. Avoid locale-specific defaults. Language-specific maps come

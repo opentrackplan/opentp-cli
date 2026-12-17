@@ -104,6 +104,34 @@ fn refresh_all_indexes_on_size_time_creation_and_deletion() {
 }
 
 #[test]
+fn validate_plan_distinguishes_unmatched_paths_from_load_errors() {
+    let dir = plan();
+    let (mut store, groups) = start(dir.path()).unwrap();
+    let file = dir.path().join("events/misplaced.yml");
+    let args = json!({"files": ["events/misplaced.yml"]});
+    let validate = |store: &mut Store| {
+        store
+            .current()
+            .unwrap()
+            .call(groups, "validate_plan", &args)
+            .unwrap()
+    };
+    assert_eq!(validate(&mut store)["warningCount"], 0);
+    fs::write(&file, "[").unwrap();
+    let result = validate(&mut store);
+    assert_eq!(result["valid"], true);
+    assert_eq!(result["eventCount"], 4);
+    assert_eq!(result["errorCount"], 0);
+    assert_eq!(result["warningCount"], 1);
+    assert_eq!(result["warnings"][0]["file"], "misplaced.yml");
+    assert_eq!(result["warnings"][0]["rule"], "unmatchedEventPath");
+    assert_eq!(result["files"][0]["status"], "not-loaded");
+    assert_eq!(result["filesValid"], false);
+    fs::remove_file(file).unwrap();
+    assert_eq!(validate(&mut store)["warningCount"], 0);
+}
+
+#[test]
 fn invalidation_never_serves_a_stale_success() {
     let dir = plan();
     let root = dir.path();

@@ -124,11 +124,10 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
             warnings,
         })?;
     } else {
-        if !errors.is_empty() {
-            stdout(&format!("{}\n", format::errors(&errors)))?
-        }
-        if !warnings.is_empty() {
-            stdout(&format!("{}\n", format::warnings(&warnings, 20)))?
+        for issues in [&errors, &warnings] {
+            if !issues.is_empty() {
+                stdout(&format!("{}\n", format::validation(issues)))?
+            }
         }
         if success {
             let warning = if warnings.is_empty() {
@@ -136,7 +135,15 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
             } else {
                 format!(" warnings={}", warnings.len())
             };
-            log.info(format!("✓ All events are valid{warning} count={events}"))
+            let summary = if warnings
+                .iter()
+                .any(|issue| issue.rule.as_deref() == Some(crate::checks::UNMATCHED_EVENT_PATH))
+            {
+                "Validation passed"
+            } else {
+                "All events are valid"
+            };
+            log.info(format!("✓ {summary}{warning} count={events}"))
         } else {
             log.error(format!(
                 "Validation failed errorCount={} warningCount={} eventCount={events}",

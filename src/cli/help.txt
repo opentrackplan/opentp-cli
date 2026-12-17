@@ -36,7 +36,8 @@ Options (all commands):
 Options (validate, fix):
   -f, --fix                        Same as the 'fix' command
   --json                           Print the result as one JSON document on stdout
-  --fail-on <id>[,<id>...]         Report these tool rules as errors: overlap, unknownCheck
+  --fail-on <id>[,<id>...]         Report these tool rules as errors:
+                                   overlap, unknownCheck, unmatchedEventPath
                                    (repeatable; default severity: warning)
 
 Options (generate):

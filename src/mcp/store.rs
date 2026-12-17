@@ -97,9 +97,7 @@ impl Snapshot {
             .get_or_init(|| OverlapIndex::new(&p.events, &p.config, &p.bases, &p.dicts))
     }
     pub fn dicts_dir(&self) -> Option<PathBuf> {
-        self.plan.spec()["paths"]["dictionaries"]["root"]
-            .as_str()
-            .map(|d| files::join(&self.plan.root, d))
+        self.plan.dictionaries_dir()
     }
 }
 

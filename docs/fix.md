@@ -23,7 +23,7 @@ opentp fix [options]
 | `--cli-config <path>` | The `opentp.cli.yaml` to use (default: the one in the project root) |
 | `--verbose`, `-v` | Debug logs (on stderr) |
 | `--json` | Print the validation result as one JSON document on stdout |
-| `--fail-on <rule>[,<rule>...]` | Report these tool rules as errors in the validation that follows: `overlap`, `unknownCheck` |
+| `--fail-on <rule>[,<rule>...]` | Treat `overlap`, `unknownCheck` or `unmatchedEventPath` as errors during validation after fixing keys |
 
 `opentp validate --fix` (or `-f`) is the same as `opentp fix`.
 
@@ -99,6 +99,8 @@ The generated key comes from the template: `{area | slug}` takes the `area` valu
 2. Generates the expected key of every event from its taxonomy values (from the file path, `event.taxonomy` and composite fragments).
 3. Rewrites the files whose `event.key` differs.
 4. Validates the whole plan; the exit code comes from that validation (`0` or `1`). With `--json`, stdout holds only the validation JSON document; the `Fixed event key` lines stay on stderr.
+
+`fix` leaves [YAML files outside the event template](/cli/validate#skipped-yaml-files) untouched and reports `unmatchedEventPath`. If a symbolic link connects a matching path to a skipped file, `fix` refuses the edit and names both paths. Use `--json` to list all skipped paths. With `--fail-on unmatchedEventPath`, validation exits with code `1` after `fix` repairs any matching events. For a read-only check before editing, run `opentp validate --fail-on unmatchedEventPath` first.
 
 **Only `event.key` changes.** `fix` finds the key's scalar in the YAML document and replaces its text; every other byte of the file stays as it was: comments (including a `# yaml-language-server` line), blank lines, quoting, indentation, line endings and key order (payload versions keyed `"2"` before `"1"` keep that order, so the [overlap](/cli/validate#overlapping-events) direction does not change). The key keeps its quoting style; a plain key that would not read back as the same string (for example `123`, `true`, or a key with ` #`) is written in double quotes. A file whose key cannot be changed alone is skipped with a warning (`⚠ Event key was not fixed: event.key cannot be changed alone in this file (edit it by hand)`, with the file and the reason) and the validation that follows reports its key: for example when `event` or `event.key` is an alias, or the key carries an anchor that an alias repeats. Events whose key cannot be generated (a taxonomy value is missing) are listed and left unchanged; `ignore` entries are not consulted, so an event that ignores `event.key` is rewritten too.
 

@@ -1,4 +1,4 @@
-use crate::config::settings::REMOVED_PLUGINS;
+use crate::{checks::TOOL_RULES, config::settings::REMOVED_PLUGINS};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -246,9 +246,10 @@ impl Options {
                 "pretty" | "no-pretty" => o.pretty = Some(flag == "pretty"),
                 "fail-on" => {
                     for id in v.split(',').map(str::trim) {
-                        if !matches!(id, "overlap" | "unknownCheck") {
+                        if !TOOL_RULES.contains(&id) {
                             return Err(format!(
-                                "Unknown --fail-on id '{id}'. Expected one of: overlap, unknownCheck"
+                                "Unknown --fail-on id '{id}'. Expected one of: {}",
+                                TOOL_RULES.join(", ")
                             ));
                         }
                         if !o.fail_on.iter().any(|i| i == id) {
