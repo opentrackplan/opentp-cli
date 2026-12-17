@@ -73,8 +73,19 @@ function specHistory() {
     assert.equal(rev(`refs/tags/${tag}`), commit);
     const root = join(tmp, tag);
     mkdirSync(root);
-    execFileSync("tar", ["-xf", "-", "-C", root], {
-      input: git("archive", "--format=tar", commit, "schemas", "examples"),
+    // Git Bash tar cannot use a native Windows path with -C. Let Node set
+    // the working directory and preserve the original bytes on every runner.
+    execFileSync("tar", ["-xf", "-"], {
+      cwd: root,
+      input: git(
+        "-c",
+        "core.autocrlf=false",
+        "archive",
+        "--format=tar",
+        commit,
+        "schemas",
+        "examples",
+      ),
     });
     if (tag === "2026-09") {
       assert.deepEqual(snapshot(join(root, "schemas")), snapshot(resolve("schemas/spec")));
