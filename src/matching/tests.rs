@@ -266,6 +266,95 @@ fn shared_corpus_and_non_selective_plans_have_identical_projections() {
 }
 
 #[test]
+fn shuffled_plans_keep_all_targets_and_versions_in_order() {
+    // Change the plan as well as the hit. In particular a historical version
+    // can be free on one target while the current version is indexed on two.
+    for seed in 0..100u64 {
+        eprintln!("checking generated plan seed {seed}");
+        let mut state = seed + 1;
+        let mut pick = |limit: u64| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (state >> 32) % limit
+        };
+        let profile = if seed % 2 == 0 { "2026-09" } else { "2026-11" };
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::create_dir(dir.join("events")).unwrap();
+        fs::write(
+            dir.join("opentp.yaml"),
+            json!({
+                "opentp":profile,"info":{"title":"Shuffle","version":"1"},
+                "spec":{"paths":{"events":{"root":"/events","template":"{name}.yaml"}},
+                    "events":{"taxonomy":{"name":{"type":"string","title":"Name"}},
+                        "payload":{"targets":{"all":["web","ios","android"],"mobile":["android","ios"]},
+                            "schema":{"id":{"type":"integer"},"active":{"type":"boolean"},
+                                "label":{"type":"string"},"score":{"type":"integer","minimum":0}}
+                        }}}
+            }).to_string(),
+        ).unwrap();
+        let mut order = [0, 1, 2, 3, 4, 5];
+        for i in 1..order.len() {
+            order.swap(i, pick(i as u64 + 1) as usize);
+        }
+        for n in order {
+            let mut payload = json!({});
+            for selector in ["web", "mobile"] {
+                if n != 0 && pick(4) == 0 {
+                    continue;
+                }
+                let mut versions = json!({"current":"v2"});
+                let ids = if pick(2) == 0 {
+                    ["v1", "v2"]
+                } else {
+                    ["v2", "v1"]
+                };
+                for v in ids {
+                    let mut schema = json!({});
+                    if pick(2) == 0 {
+                        schema["score"] = json!({"required":true});
+                    }
+                    match pick(5) {
+                        0 => schema["id"] = json!({"enum":[1,2]}),
+                        1 => schema["active"] = json!({"value":pick(2)==1}),
+                        2 => schema["label"] = json!({"enum":["α","β"]}),
+                        3 => {}
+                        _ => schema["id"] = json!({"value":pick(3)}),
+                    }
+                    if pick(2) == 0 || schema.as_object().unwrap().is_empty() {
+                        schema["score"] = json!({"required":true});
+                    }
+                    versions[v] = json!({"schema":schema});
+                }
+                payload[selector] = versions;
+            }
+            if payload.as_object().unwrap().is_empty() {
+                continue;
+            }
+            let name = format!("key{n}");
+            fs::write(
+                dir.join(format!("events/{name}.yaml")),
+                json!({"opentp":profile,"event":{"key":name,"taxonomy":{},"payload":payload}})
+                    .to_string(),
+            )
+            .unwrap();
+        }
+        let s = load(dir);
+        let prepared = Prepared::new(&s, &["android".into(), "ios".into(), "web".into()]);
+        let choices = json!([null, 1, false, "β", true, "α", 0, 2, "", -1]);
+        for i in 0..100 {
+            let mut hit = json!({});
+            for field in ["label", "active", "id", "score"] {
+                if pick(4) != 0 {
+                    hit[field] = choices[pick(10) as usize].clone()
+                }
+            }
+            let target = ["android", "web", "ios"][pick(3) as usize];
+            compare(&s, &prepared, target, &hit, i < 3);
+        }
+    }
+}
+
+#[test]
 #[ignore = "Run explicitly on a quiet machine with --release --ignored --nocapture"]
 fn benchmark_match() {
     use std::{
