@@ -46,6 +46,28 @@ export type Version = {
   example: string
   withheld: boolean
 }
+export type Language = 'ts' | 'kotlin' | 'swift'
+export type Snippet = {
+  generation: number
+  key: string
+  target: string
+  version: string | null
+  language: Language
+  preferred: boolean
+  run?: number
+  runs: number[]
+} & (
+  | { status: 'ready'; code: string; imports: string[] }
+  | {
+      status:
+        | 'chooseRun'
+        | 'unsupportedBinding'
+        | 'invalidSymbols'
+        | 'protectedInput'
+        | 'noSafeExample'
+        | 'tooLarge'
+    }
+)
 export type Detail = Entry & { payload: { target: string; versions: Version[] }[] }
 export type DictionaryDetail = Dictionary & { values: unknown[]; source: Origin }
 export type SearchResults = { keys: string[]; dictionaries: string[] }

@@ -20,11 +20,13 @@ export function CopyButton({
   label = 'Copy',
   link = false,
   compact = false,
+  onFailure,
 }: {
   value: string
   label?: string
   link?: boolean
   compact?: boolean
+  onFailure?: () => void
 }) {
   const [status, set] = useState('')
   useEffect(() => {
@@ -44,6 +46,7 @@ export function CopyButton({
           set('Copied')
         } catch {
           set('Copy failed')
+          onFailure?.()
         }
       }}
     >

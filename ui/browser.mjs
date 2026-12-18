@@ -38,8 +38,30 @@ try {
   }
   await button('Use dark theme').click()
   await button('Use light theme').waitFor()
+  const panel = page.getByRole('region', { name: 'Tracking code' })
+  const code = panel.locator('pre').first()
+  await button('Copy tracking code').waitFor()
+  assert.match(await code.innerText(), /analytics\.auth\.login/)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.copied = value
+        },
+      },
+    })
+  })
+  await button('Copy tracking code').click()
+  await panel.getByRole('button', { name: 'Copied' }).waitFor()
+  assert.equal(await page.evaluate(() => window.copied), await code.innerText())
+  await panel.getByRole('tab', { name: 'TypeScript' }).press('ArrowRight')
+  await panel.getByRole('tab', { name: 'Kotlin', selected: true }).waitFor()
+  await button('Copy tracking code').waitFor()
+  assert.match(await code.innerText(), /userId = /)
   await button('Use light theme').click()
   await page.getByLabel('Payload version').selectOption('v1')
+  await panel.getByRole('link', { name: 'View current version' }).waitFor()
+  assert.equal(await button('Copy tracking code').count(), 0)
   await page.getByText('This version is deprecated.').waitFor()
   assert.match(page.url(), /version=v1/)
   await page.getByRole('link', { name: 'auth::partner', exact: true }).click()
@@ -103,6 +125,7 @@ try {
   const count = posts.length
   write(sample.dir, login, 'event: [')
   await page.getByText(/Matching is paused/).waitFor()
+  assert.equal(await button('Copy tracking code').count(), 0)
   assert.equal(await button('Match hit').isDisabled(), true)
   write(sample.dir, login, getCase('recognizedHits').files[login])
   await page.getByText(/Plan changed/).waitFor()
@@ -129,6 +152,7 @@ try {
   await button('Open navigation').click()
   await page.getByRole('dialog').getByRole('link', { name: 'auth::partner' }).click()
   await heading('auth::partner').waitFor()
+  await button('Copy tracking code').waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await button('Try example').click()
   await match()

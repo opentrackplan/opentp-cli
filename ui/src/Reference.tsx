@@ -26,6 +26,7 @@ import {
   type Version,
 } from './api'
 import { CopyButton, Device, Source } from './common'
+import { TrackingCode } from './TrackingCode'
 
 type Try = (trial: Trial) => void
 function Token({ value }: { value: string }) {
@@ -406,6 +407,13 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
       </div>
       <aside className="rail">
         <Sample version={v} onTry={() => onTry({ generation: plan.generation, target, raw: v.example })} />
+        <TrackingCode
+          key={JSON.stringify([plan.generation, e.key, target, v.id])}
+          generation={plan.generation}
+          event={e.key}
+          target={target}
+          version={v}
+        />
         <Pairs plan={plan} detail={e} target={target} version={v} onTry={onTry} />
         <section className="file">
           <h3>

@@ -874,6 +874,83 @@ main {
 .sample-bottom button:hover {
   background: #ffffff17;
 }
+.tracking p,
+.tracking summary {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.tracking a,
+.tracking summary:hover,
+.tracking button:hover {
+  color: var(--accent);
+}
+.tracking summary {
+  gap: 5px;
+}
+.tracking details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.tracking select {
+  font-size: 12px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.languages {
+  display: flex;
+  gap: 17px;
+  border-bottom: 1px solid var(--line);
+}
+.languages button {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--muted);
+  padding: 3px 1px 9px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+.languages [aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.snippet {
+  position: relative;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+.snippet pre {
+  padding: 12px 36px 12px 13px;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.8;
+  tab-size: 2;
+}
+.snippet .copy {
+  position: absolute;
+  right: 7px;
+  top: 9px;
+  padding: 5px;
+}
+.snippet .copy[aria-label='Copied'],
+.snippet .literal {
+  color: var(--green);
+}
+.snippet .symbol {
+  color: var(--violet);
+}
+.snippet .copy[aria-label='Copy failed'] {
+  color: var(--red);
+}
 .pairs p,
 .file code,
 .history p {
