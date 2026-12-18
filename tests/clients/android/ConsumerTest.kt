@@ -8,9 +8,4 @@ class ConsumerTest {
     fun trackerBoundary() {
         File(checkNotNull(System.getenv("OPENTP_CAPTURE"))).writeText(capture())
     }
-
-    @Test
-    fun copiedCalls() {
-        exerciseSnippets()
-    }
 }

@@ -1,5 +1,6 @@
 import type { trackSelfDescribingEvent, trackStructEvent } from "@snowplow/browser-tracker";
 import * as Self from "./self.js";
+import * as Convert from "./convert.js";
 import * as Structured from "./structured.js";
 import * as Generic from "./generic.js";
 import * as Bare from "./bare.js";
@@ -11,6 +12,7 @@ function withSdk(tracker: {
   trackStructEvent: typeof trackStructEvent;
 }) {
   Self.createAnalytics(tracker);
+  Convert.createAnalytics(tracker);
   Structured.createAnalytics(tracker);
 }
 
@@ -52,6 +54,10 @@ for (const analytics of clients) {
   analytics.onboarding.stepView({ stepIndex: 0, isTrial: false, methods: ["google", "email"] });
 }
 if (reads !== 9) throw Error("The app provider must run once per call");
+calls.conversion = [];
+const converted = Convert.createAnalytics({ trackStructEvent: (hit) => calls.conversion.push(hit) });
+converted.auth.login({ authMethod: "email", experimentGroup: "12.5" });
+converted.onboarding.stepView({ stepIndex: 0, isTrial: false, methods: ["phone", "email"] });
 calls.snippets = [];
 {
   const analytics = Self.createAnalytics({ trackSelfDescribingEvent: (hit) => calls.snippets.push(hit) });

@@ -30,7 +30,7 @@ const edge = join(here, "edge");
 function generate(mode, config, target = "android") {
   const pkg = mode === "self" ? "analytics" : mode;
   const module = mode.charAt(0).toUpperCase() + mode.slice(1) + "Client";
-  const vendor = mode === "self" || mode === "structured";
+  const vendor = ["self", "structured", "convert"].includes(mode);
   const file = {
     ts: `${mode}.ts`,
     swift: `Sources/${module}/Analytics.swift`,
@@ -58,6 +58,25 @@ generate("structured", "structured");
 generate("generic", "generic");
 generate("bare", null, "mobile");
 generate("web", "generic", "web");
+
+// Make the plan input optional. The required structured category must still be a
+// non-optional parameter in the module, even when it needs conversion to text.
+const step = "events/onboarding/step_view.yaml";
+write(root, step, read("plan/" + step).replace("required: true", "required: false"));
+write(root, "convert.yaml", read("plan/structured.yaml") + `  targets:
+    android:
+      map:
+        is_trial: atomic.se_label
+        dimension_1: atomic.se_value
+  events:
+    onboarding::step_view:
+      map:
+        event_name: atomic.se_action
+        step_index: atomic.se_category
+        methods: atomic.se_property
+`);
+generate("convert", "convert");
+write(root, step, read("plan/" + step));
 
 const imports = new Set();
 async function snippets(path, target, keys) {

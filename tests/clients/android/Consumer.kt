@@ -2,6 +2,7 @@ package com.example.consumer
 
 import com.example.analytics.Analytics as SelfClient
 import com.example.structured.Analytics as StructuredClient
+import com.example.convert.Analytics as ConvertClient
 import com.example.generic.Analytics as GenericClient
 import com.snowplowanalytics.snowplow.event.Event
 import com.snowplowanalytics.snowplow.event.SelfDescribing
@@ -27,7 +28,7 @@ private fun record(event: Event): Map<String, Any> {
 }
 
 fun capture(): String {
-    val calls = listOf("self", "structured", "generic").associateWith { mutableListOf<Map<String, Any>>() }
+    val calls = listOf("self", "structured", "generic", "conversion").associateWith { mutableListOf<Map<String, Any>>() }
     var locale: String? = "en"
     var reads = 0
     val self = SelfClient(send = { calls.getValue("self").add(record(it)) }) {
@@ -55,6 +56,10 @@ fun capture(): String {
     check(structured.onboarding.stepView(0, false, listOf(StructuredClient.OnboardingStepView.Methods.GOOGLE, StructuredClient.OnboardingStepView.Methods.EMAIL)))
     check(generic.onboarding.stepView(0, false, listOf(GenericClient.OnboardingStepView.Methods.GOOGLE, GenericClient.OnboardingStepView.Methods.EMAIL)))
     check(reads == 9)
+    val converted = ConvertClient(send = { calls.getValue("conversion").add(record(it)) })
+    check(converted.auth.login(ConvertClient.AuthLogin.AuthMethod.EMAIL, "12.5"))
+    check(!converted.auth.login(ConvertClient.AuthLogin.AuthMethod.EMAIL, "n/a"))
+    check(converted.onboarding.stepView(0, false, listOf(ConvertClient.OnboardingStepView.Methods.PHONE, ConvertClient.OnboardingStepView.Methods.EMAIL)))
     val examples = mutableListOf<Map<String, Any>>()
     run {
         val analytics = SelfClient(send = { examples.add(record(it)) })

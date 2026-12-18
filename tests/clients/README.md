@@ -7,9 +7,9 @@ The tests run a local Rust executable with the reference embedded. No collector 
 | [plan](plan/opentp.yaml) | A November plan with an inherited current alias, a dictionary, mobile targets and an optional context |
 | [cases.json](cases.json) | Independent expectations for the same three logical calls in self-describing, structured and generic modes |
 | [edge](edge/opentp.yaml) | A September plan with no binding, escaped strings, reserved words, typed arrays and a deprecated method |
-| [extra.json](extra.json) | Five additional calls copied directly from the reference, with expected wire values |
+| [extra.json](extra.json) | Two structured calls with target and event overrides, plus five calls copied from the reference |
 
-The three consumers use the same `android` target so that records can be compared without relaxing assertions. They also build a web-only module for a negative test. The generic and unbound native modules have no Snowplow dependency. The positive consumers compile across module boundaries. Six negative calls per language check required inputs, domain membership, wrong scalar and array types, fixed fields and target selection. Do not refresh the expected payloads from generated code.
+The three consumers use the same `android` target so that records can be compared without relaxing assertions. The conversion case reverses category and action for one event, promotes an optional input to a required category and checks boolean, array and numeric conversions. Both native clients also reject a non-numeric value without a tracker call. The applications build a web-only module for a negative test. The generic and unbound native modules have no Snowplow dependency. The positive consumers compile across module boundaries. Six negative calls per language check required inputs, domain membership, wrong scalar and array types, fixed fields and target selection. Do not refresh the expected payloads from generated code.
 
 ## Running locally
 

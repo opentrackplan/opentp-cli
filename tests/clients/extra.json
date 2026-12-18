@@ -1,4 +1,8 @@
 {
+  "conversion": [
+    {"category":"login","action":"email","value":12.5},
+    {"category":"0","action":"step_view","label":"false","property":"phone,email"}
+  ],
   "snippets": [
     {"event":{"schema":"iglu:com.example/interaction/jsonschema/1-0-0","data":{"event_name":"login","auth_method":"email"}}},
     {"event":{"schema":"iglu:com.example/interaction/jsonschema/1-0-0","data":{"event_name":"step_view","step_index":0,"is_trial":false}}},

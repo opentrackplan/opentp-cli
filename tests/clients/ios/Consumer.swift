@@ -2,6 +2,7 @@ import Foundation
 @testable import SnowplowTracker
 import SelfClient
 import StructuredClient
+import ConvertClient
 import GenericClient
 import BareClient
 
@@ -53,6 +54,11 @@ func capture() throws -> Data {
     precondition(second.onboarding.stepView(stepIndex: 0, isTrial: false, methods: [.google, .email]))
     precondition(generic.onboarding.stepView(stepIndex: 0, isTrial: false, methods: [.google, .email]))
     precondition(reads == 9)
+    calls["conversion"] = []
+    let converted = ConvertClient.Analytics(send: { calls["conversion"]?.append(record($0)) })
+    precondition(converted.auth.login(authMethod: .email, experimentGroup: "12.5"))
+    precondition(!converted.auth.login(authMethod: .email, experimentGroup: "n/a"))
+    precondition(converted.onboarding.stepView(stepIndex: 0, isTrial: false, methods: [.phone, .email]))
     var examples = [[String: Any]]()
     do {
         let analytics = SelfClient.Analytics(send: { examples.append(record($0)) })
