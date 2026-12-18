@@ -337,6 +337,22 @@ jobs:
         run: ./tests/compat/windows-path.ps1
       # Collect comparative rates without introducing shared-runner timing
       # requirements or adding benchmark time to PRs, main or release tags.
+      - name: Compare startup with the last published Rust release
+        if: startsWith(github.ref, 'refs/heads/ci/')
+        run: |
+          set -euo pipefail
+          previous="$RUNNER_TEMP/previous-$ASSET"
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+            "https://github.com/opentrackplan/opentp-cli/releases/download/v0.14.0/$ASSET" -o "$previous"
+          chmod +x "$previous"
+          node tests/bench/startup.mjs "./$ASSET" "$previous" "$RUNNER_TEMP/startup.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/heads/ci/')
+        with:
+          name: startup-${{ matrix.asset }}
+          path: ${{ runner.temp }}/startup.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Measure release matching on the native target
         if: startsWith(github.ref, 'refs/heads/ci/')
         run: |

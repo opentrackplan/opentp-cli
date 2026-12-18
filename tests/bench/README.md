@@ -22,6 +22,15 @@ Pushes to `ci/*` repeat the release matcher benchmark on all four native
 targets. Each job lists the medians in its summary. The `match-<asset>`
 artifact retains all samples. The `coverage-<asset>` artifact includes
 seven new processes each for `--version` and the small file/stdin fixture.
+For a paired startup measurement, `startup-<asset>` also contains nine
+fresh processes per binary for both `--version` and one-shot `match`.
+The rehearsal verifies the published 0.14.0 Rust executable against
+its pinned SHA-256 before running it with an empty PATH. It alternates
+the execution order and compares the full match report on every run.
+This step only runs on `ci/*`, outside ordinary CI and release builds.
+To reproduce it with a verified release binary already on disk, run
+`node tests/bench/startup.mjs "$bin" "$previous" /tmp/startup.json`.
+
 Use a controlled host for timing decisions. The rehearsal checks workload
 completeness and candidate counts without comparing clocks.
 
