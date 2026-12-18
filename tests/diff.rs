@@ -387,7 +387,7 @@ fn cached_application_pins_need_a_verified_detached_head_and_never_fetch_on_miss
     let pin = "ab".repeat(20);
     let dir = opentp::config::source::cache_dir(&cache, url, &pin);
     let settings =
-        json!({"opentp":"2026-11","cli":">=0.12.2 <0.14","plan":format!("git+{url}#{pin}")});
+        json!({"opentp":"2026-11","cli":">=0.12.2 <0.15","plan":format!("git+{url}#{pin}")});
     fs::write(app.join("opentp.cli.yaml"), settings.to_string()).unwrap();
     let go = |exit: i32| {
         let result = command(app)

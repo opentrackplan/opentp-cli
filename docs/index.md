@@ -8,9 +8,9 @@ sidebar:
 
 # CLI Reference
 
-The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP.
+The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP. [Generate typed clients](/cli/generate#kotlin-and-swift) for TypeScript, Kotlin and Swift and run `opentp generate --check` to check for stale files in CI.
 
-opentp 0.13.0 reads **2026-11** and **2026-09**. Every included document
+opentp 0.14.0 reads **2026-11** and **2026-09**. Every included document
 declares the same `opentp` version as the root. To upgrade a January or
 September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
@@ -79,9 +79,12 @@ opentp generate json --full
 opentp generate json
 opentp generate yaml -o events.yaml
 opentp generate ts --target web -o src/events.gen.ts
+opentp generate kotlin --target android -o src/Analytics.kt
+opentp generate swift --target ios -o Sources/Analytics.swift
 
 # Run the generate.run entries of opentp.cli.yaml
 opentp generate
+opentp generate --check
 
 # Preview the November upgrade on a copy of a January or September plan
 opentp migrate --to 2026-11 --root ./copy --dry-run --json

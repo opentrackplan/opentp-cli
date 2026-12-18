@@ -58,8 +58,8 @@ Options (generate):
                                    (with --full, filter events and retain all covered targets)
   --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
                                    the same field twice matches either value)
-  (-o, --file, --pretty, --target and --taxonomy need a generator name; generate.run entries set
-  their own, inside the directory of opentp.cli.yaml)
+  (-o, --file, --pretty, --full, --package, --target and --taxonomy need a generator name.
+  Named checks require -o. Configured runs use the directory of opentp.cli.yaml.)
 
 Options (match, overlap):
   --json                           Print the result as one JSON document
@@ -115,7 +115,7 @@ Environment:
 
 Exit codes:
   0  Success (warnings do not change the exit code)
-  1  Validation errors, a plan that cannot be loaded completely, or a failed generator;
+  1  Validation errors, an incomplete plan, generator failure or drift in generate --check
      migrate: --check found files to migrate, or the plan cannot be migrated (nothing written)
      match: no unique valid match or failed expectation
      diff: at least one requested policy failed

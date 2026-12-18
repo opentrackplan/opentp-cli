@@ -8,6 +8,24 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.14.0] - 2026-12-18
+
+### Added
+
+- Generate one typed Kotlin or Swift file per target. Use an existing Snowplow tracker for self-describing or structured events, or supply a generic callback. Kotlin packages default to `opentp.generated`.
+- Check every configured output with `opentp generate --check` or a single named output with `--check -o <path>`. The CLI reports missing and outdated files in order without rewriting them.
+- Copy a current TypeScript, Kotlin or Swift call in `opentp serve`. Calls respect selected targets, configured runs, imports and protected fields. Historical payloads link to the current call.
+- Use configured native generators through the read-only MCP `generate` tool.
+
+### Fixed
+
+- A required numeric Snowplow action or category now produces a required TypeScript string, including `"0"`. Generated structured tracking functions pass strict type checking.
+- Code generators and the local reference share the same resolved plan, method names and tracker placement. The existing JSON, YAML and template contracts stay in place.
+
+### Upgrade
+
+- Update plan and application pins together. Newly created migration settings use `cli: ">=0.14 <0.15"`. Existing pins stay under project control. The CLI continues to read `2026-11` and `2026-09`.
+
 ## [0.13.0] - 2026-12-17
 
 ### Breaking changes

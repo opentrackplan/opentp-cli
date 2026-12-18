@@ -15,9 +15,9 @@ The file is optional, and the plan stays meaningful without it: these settings a
 
 The tool file is optional. When present it requires the same `opentp` value
 as the plan, including when `plan:` names a pinned application dependency.
-The optional `cli` range checks the executable independently. CLI 0.13.0
+The optional `cli` range checks the executable independently. CLI 0.14.0
 reads `2026-09` and `2026-11`. For November plans, keep both application and
-plan ranges at `">=0.13 <0.14"` or another range that excludes old readers.
+plan ranges at `">=0.14 <0.15"` or another range that excludes old readers.
 See [November upgrade](/cli/migrate#november-upgrade).
 
 ## Example
@@ -25,7 +25,7 @@ See [November upgrade](/cli/migrate#november-upgrade).
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.13 <0.14"
+cli: ">=0.14 <0.15"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -92,7 +92,7 @@ The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Tho
 | Key | Meaning |
 |---|---|
 | `opentp` | Required. The OpenTrackPlan version of the plan; it must equal `opentp` in `opentp.yaml` |
-| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.13 <0.14"`) |
+| `cli` | The opentp versions that may run this plan, as an npm semver range (`">=0.14 <0.15"`) |
 | `plan` | Only in an application repository: the plan this repository uses (see [Application repositories](#application-repositories)) |
 | `keygen` | Event key generation (see [keygen](#keygen)) |
 | `checks` | Check bindings and the severity of tool rules (see [checks](#checks)) |
@@ -111,10 +111,10 @@ Any other key stops `validate`, `fix`, `generate` and `mcp` with exit code `2` (
 ✗ opentp.cli.yaml: opentp: '2026-01' does not match the plan's opentp '2026-11' (opentp.yaml)
 ```
 
-The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.13 <0.14"`, `"^0.13.0"` or `"0.13.0"`. A version outside that range exits with code `2`.
+The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.14 <0.15"`, `"^0.14.0"` or `"0.14.0"`. A version outside that range exits with code `2`.
 
 ```
-✗ opentp.cli.yaml: cli: this plan needs opentp >=0.13 <0.14, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
+✗ opentp.cli.yaml: cli: this plan needs opentp >=0.14 <0.15, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
 ```
 
 Bump `cli` in the same commit as `OPENTP_VERSION` in CI and install scripts.
@@ -237,7 +237,7 @@ checks:
 | `unknownCheck` | A check id that is not in `spec.checks`, not a built-in check and not bound here |
 | `unmatchedEventPath` | [Skipped YAML files](/cli/validate#skipped-yaml-files) under the events root in `validate`, `fix` and MCP `validate_plan` (since 0.12.1) |
 
-The default path warning needs no settings change. CLI 0.12.0 rejects the new rule name in `opentp.cli.yaml`. Before explicitly setting `checks.severity.unmatchedEventPath`, upgrade all consumers to 0.12.1 or later. November support starts with 0.12.2. Both profiles accept `cli: ">=0.13 <0.14"`.
+The default path warning needs no settings change. CLI 0.12.0 rejects the new rule name in `opentp.cli.yaml`. Before explicitly setting `checks.severity.unmatchedEventPath`, upgrade all consumers to 0.12.1 or later. November support starts with 0.12.2. Both profiles accept `cli: ">=0.14 <0.15"`.
 
 ## tracker
 
@@ -502,7 +502,8 @@ Each `run` entry:
 
 | Key | Meaning |
 |---|---|
-| `generator` | Required. Choose `json`, `yaml`, `template` or `ts` |
+| `generator` | Required. Choose `json`, `yaml`, `template`, `ts`, `kotlin` or `swift` |
+| `package` | Kotlin only. Default `opentp.generated`. Use dot-separated ASCII identifiers. Avoid keywords, all-underscore segments and the reserved `kotlin` and `java` namespaces |
 | `output` | Required. The output file, relative to this file's directory and inside it; directories are created |
 | `file` | The template file of the `template` generator (required there), relative to this file's directory and inside it |
 | `pretty` | `false` removes JSON indentation. The default is `true` |
@@ -510,9 +511,11 @@ Each `run` entry:
 | `target` | Only events whose payload covers this target id (from `spec.events.payload.targets.all`): a selector of the payload names it, even when its `current` or a `$ref` does not resolve. Resolved exports keep just this target. The full view keeps all targets of the selected events |
 | `events` | Only events whose taxonomy matches every listed field: `<field>: <value>` or `<field>: [<value>, ...]`. Fields are taxonomy fields or fragments; values compare by type and value (`2` is not `"2"`) |
 
-`opentp generate` without a name runs every entry and writes each output; `opentp generate <name>` ignores the entries. It checks every entry before it runs any, and reports every problem it finds, each naming its entry and key; any problem stops the command with exit code `2` before anything is written:
+[`opentp generate --check`](/cli/generate#checking-generated-files) compares the declared files and reports drift. Use `--check` only on the command line. The configuration describes what to render.
 
-- an unknown generator (`generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template, ts)`), target id or taxonomy field;
+`opentp generate` without a name runs every entry and writes each output. `opentp generate <name>` ignores the entries. It checks every entry before it runs any, and reports every problem it finds, each naming its entry and key; any problem stops the command with exit code `2` before anything is written:
+
+- an unknown generator (`generate.run[3].generator: unknown generator 'sql' (available: json, yaml, template, ts, kotlin, swift)`), target id or taxonomy field;
 - a `template` entry without `file` (`generate.run[1].file: the template generator needs a template file`), or a `file` that does not exist;
 - an `output` or `file` outside the directory of `opentp.cli.yaml`.
 
@@ -551,11 +554,11 @@ mcp:
 
 ## Upgrading the CLI
 
-In 0.13, review plan and application pins together. A range ending at `<0.13` rejects the new executable. Use `>=0.13 <0.14` for the new commands and the `full` setting. A project that must support both lines can test `>=0.12.2 <0.14` with settings compatible with both readers. The specification header stays unchanged.
+Review plan and application pins together. A range ending at `<0.14` rejects the new executable. Use `>=0.14 <0.15` for native generation, Kotlin packages and output checks. A project that still uses both CLI lines can test `>=0.13 <0.15` while keeping settings compatible with 0.13. The specification header stays unchanged.
 
-[JSON and YAML](/cli/generate#json-and-yaml) now default to current resolved fields. For consumers of `effectivePayload`, change scripts to `opentp generate json --full` or `opentp generate yaml --full` and set `full: true` on configured runs. Review input to downstream tools before switching. Version 0.12 cannot read the new option.
+Since 0.13, [JSON and YAML](/cli/generate#json-and-yaml) default to the resolved plan. For consumers of `effectivePayload`, use `opentp generate json --full` or `opentp generate yaml --full` and set `full: true` on configured runs. Version 0.12 cannot read this option.
 
-Plans already using `opentp: 2026-09` can keep that version. If you have a `cli` pin for 0.11, update it to `cli: ">=0.13 <0.14"` together with your CI version. A plan on `2026-01` needs [migration](/cli/migrate).
+Plans already using `opentp: 2026-09` can keep that version. If you have a `cli` pin for 0.11, update it to `cli: ">=0.14 <0.15"` together with your CI version. A plan on `2026-01` needs [migration](/cli/migrate).
 
 Version 0.12 removes JavaScript plugins. The built-in `pattern` check, `keep` and `trim` transforms, webhooks and `ts` generator remain available. If you used custom JavaScript, replace its behavior before removing the settings.
 
@@ -671,7 +674,7 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.13.0 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.14.0 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
 - **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. If the plan cannot be found or fetched when the server starts, it exits with code `2`.
 

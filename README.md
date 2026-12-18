@@ -39,7 +39,7 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-CLI 0.13.0 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.14.0 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +62,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.13.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.14.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.13.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.14.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -169,7 +169,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.13 <0.14"
+cli: ">=0.14 <0.15"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -234,7 +234,7 @@ opentp migrate --root ./copy --to 2026-11 --check
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.13 <0.14"`,
+Update the plan and application pins, for example `cli: ">=0.14 <0.15"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.
@@ -255,12 +255,25 @@ See [the migration guide](docs/migrate.md).
 | `opentp generate yaml` | Export the same document as YAML |
 | `opentp generate json --full` | Keep the previous authoring view with raw payloads and version history. YAML also accepts `--full` |
 | `opentp generate ts --target <id>` | Self-contained TypeScript module of the target: one typed function per event that calls the tracker |
+| `opentp generate kotlin --target android` | Generate a typed Kotlin client. Use `--package com.example.analytics` to set its package |
+| `opentp generate swift --target ios` | Generate a typed Swift client |
+| `opentp generate --check` | Check all configured outputs without changing them. Add `--check -o <path>` to a named generator for a single file |
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
 | `opentp migrate` | Upgrade `2026-01` to `2026-09` by default. Pass `--to 2026-11` to upgrade January or September. |
 | `opentp mcp` | Serve the plan to AI agents over MCP (stdio, read-only tools) |
 | `opentp import <file>` | Validate YAML documents separated by `---` and write each event to a distinct file. Two documents targeting the same path always fail the batch, even with `--force`. |
 | `opentp --help` | Show help                                           |
 | `opentp --version` | Show version                                        |
+
+### Generate typed tracking calls
+
+```sh
+opentp generate ts --target web -o src/Analytics.ts
+opentp generate kotlin --target android --package com.example.analytics -o app/Analytics.kt
+opentp generate swift --target ios -o Sources/App/Analytics.swift
+```
+
+Use target IDs from your plan. [Generated clients](docs/generate.md#kotlin-and-swift) use the current payload, omit fixed arguments and preserve enumerated values. Pass your Snowplow tracker or a generic callback. In `opentp serve`, open **Tracking code** on an event to copy a call for your target.
 
 ### Review a hit and a change
 
@@ -294,7 +307,7 @@ Logs go to stderr; stdout carries only the report, the `--json` document, the ge
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Success (warnings do not change the exit code) |
-| `1` | A hit failed to match uniquely and validly, an expectation or diff policy failed, validation or generation failed, a plan cannot be loaded completely, migration needs review or `migrate --check` found pending edits |
+| `1` | A hit failed to match uniquely and validly, an expectation or diff policy failed, validation or generation failed, a plan cannot be loaded completely, migration needs review `generate --check` found drift or `migrate --check` found pending edits |
 | `2` | Usage or configuration error: unknown command or option, invalid `OPENTP_LOG_LEVEL`, unknown generator, `opentp.yaml` missing or invalid (including a `2026-01` plan), `opentp.cli.yaml` not usable, `fix` without `keygen` |
 
 ### opentp.cli.yaml
@@ -430,7 +443,7 @@ A webhook may read only the variables listed in `OPENTP_WEBHOOK_ENV` in the envi
 For custom validation, start with [portable checks](docs/rules.md), a built-in check with parameters or a webhook. Combine [key generation steps](docs/transforms.md) into a pipeline. Use [templates](docs/generate.md#template) for custom text output.
 
 For behavior that needs new code, add a check, transform or generator to the [Rust source](CONTRIBUTING.md#code-style-and-extensions) and rebuild with `(cd ui && npm ci --ignore-scripts && npm run build)
-cargo build --release --locked --features embed-ui`. The TypeScript generator remains built in.
+cargo build --release --locked --features embed-ui`. TypeScript, Kotlin and Swift generation ships in the same binary.
 
 Version 0.12 removes JavaScript plugins. See [upgrading the CLI](docs/config.md#upgrading-the-cli) for removed options and settings.
 

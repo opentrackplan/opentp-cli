@@ -21,6 +21,14 @@ The default is `http://127.0.0.1:8080/`. Use `--port 0` to pick an available por
 - Choose a target and version on the event page. Inspect the resolved taxonomy, current and deprecated markers, field requirements, constraints and their source declarations. Open linked dictionaries to inspect values.
 - Copy a link to the current view or navigate through browser history. The URL points to this local server. A new process on another port needs a new URL.
 
+## Tracking code
+
+Select a target on an event page and open **Tracking code**. Use the TypeScript, Kotlin or Swift tabs to copy a call for an initialized `analytics` client. The target stays fixed when you switch languages. Copy Kotlin imports separately into the header of your source file. If clipboard access fails, use the selected text and the system copy shortcut.
+
+The panel uses a matching [generator run](/cli/config#generate) when available. Choose the run index when several configurations apply. Otherwise it labels the default named generator. A unique configured language takes priority over your last tab on this page. Historical versions link to the current payload. A deprecated event still has a method.
+
+The server builds the example locally from effective field constraints and the generated names. It omits protected arguments and withholds the call when a required value is protected or has no safe example. It never runs a webhook, opens a configured template or sends the event. You can still browse fields and try a logical hit if a binding or name conflict prevents code generation.
+
 ## Try a hit
 
 Select **Try a hit** and paste a logical JSON object. Choose a target and optionally restrict the search to current versions. Submit the object explicitly. The Rust service applies the same [match rules](/cli/match) and input limits as the CLI. A selected event provides context. The search still considers every event on the target.
