@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { Fragment, useId, useRef, useState } from 'react'
 import { ChevronRight, CodeXml } from 'lucide-react'
 import { endpoint, eventLink, useRemote, type Language, type Snippet, type Version } from './api'
 import { CopyButton } from './common'
@@ -23,21 +23,32 @@ function Code({ text, label }: { text: string; label: string }) {
     const selection = window.getSelection()
     if (block.current && selection) selection.selectAllChildren(block.current)
   }
-  const tokens = text.split(/("(?:[^"\\]|\\.)*"|\b(?:true|false|-?\d+(?:\.\d+)?)\b|[A-Za-z_]\w*(?=\())/gu)
+  const content = text.startsWith('import ')
+    ? text.split('.').map((word, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              .<wbr />
+            </>
+          )}
+          {word}
+        </Fragment>
+      ))
+    : text
+        .split(/("(?:[^"\\]|\\.)*"|\b(?:true|false|-?\d+(?:\.\d+)?)\b|[A-Za-z_]\w*(?=\())/gu)
+        .map((part, i) =>
+          i % 2 ? (
+            <span key={i} className={part.startsWith('"') ? 'string-token' : 'symbol'}>
+              {part}
+            </span>
+          ) : (
+            part
+          ),
+        )
   return (
     <div className="snippet">
       <pre tabIndex={0}>
-        <code ref={block}>
-          {tokens.map((part, i) =>
-            i % 2 ? (
-              <span key={i} className={part.startsWith('"') ? 'literal' : 'symbol'}>
-                {part}
-              </span>
-            ) : (
-              part
-            ),
-          )}
-        </code>
+        <code ref={block}>{content}</code>
       </pre>
       <CopyButton compact value={text} label={label} onFailure={selectText} />
     </div>

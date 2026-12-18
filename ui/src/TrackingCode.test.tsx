@@ -61,6 +61,8 @@ it('copies exactly one call or its imports, renders text safely and retains keyb
   expect(await navigator.clipboard.readText()).toBe(sample.code)
   expect(screen.getByRole('button', { name: 'Copied' })).toBeVisible()
   await user.click(screen.getByText('Required imports'))
+  expect(container.querySelector('details code')?.textContent).toBe(sample.imports[0])
+  expect(container.querySelector('details wbr')).not.toBeNull()
   await user.click(screen.getByRole('button', { name: 'Copy imports' }))
   expect(await navigator.clipboard.readText()).toBe(sample.imports[0])
   const tab = screen.getByRole('tab', { name: 'Kotlin', selected: true })

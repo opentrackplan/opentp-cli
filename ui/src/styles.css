@@ -892,6 +892,9 @@ main {
 .tracking details[open] > summary > svg {
   transform: rotate(90deg);
 }
+.tracking p code {
+  overflow-wrap: anywhere;
+}
 .tracking select {
   font-size: 12px;
   margin-top: 10px;
@@ -942,7 +945,7 @@ main {
   padding: 5px;
 }
 .snippet .copy[aria-label='Copied'],
-.snippet .literal {
+.snippet .string-token {
   color: var(--green);
 }
 .snippet .symbol {
