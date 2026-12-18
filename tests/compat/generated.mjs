@@ -71,7 +71,7 @@ try {
 
   if (compiler) {
     execFileSync(
-      compiler,
+      compiler.includes("/") || compiler.includes("\\") ? resolve(compiler) : compiler,
       ["--strict", "--noEmit", "--target", "ES2020", "--skipLibCheck", ...files],
       {
         cwd: out,

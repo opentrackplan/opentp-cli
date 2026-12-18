@@ -94,14 +94,14 @@ Run `cargo fmt --all` and Clippy on Rust code. Use Biome for JavaScript test scr
 
 - Add key generation steps to `STEPS`, `check_step` and `apply` in `src/transforms/mod.rs`. Cover parameters, text handling and template use.
 - Add checks to `NAMES` and `builtin` in `src/checks/rules.rs`. Test bindings, failure messages and interaction with portable checks.
-- Add generators to `BUILTINS` and `Context::generate` in `src/generators/mod.rs`. Update command help and review `src/mcp/generate.rs`. Test output paths, stdout, filters, invalid input and MCP output. Compile and execute generated TypeScript when its behavior changes.
+- Add generators to `BUILTINS` and `Context::generate` in `src/generators/mod.rs`. Update command help and review `src/mcp/generate.rs`. Test output paths, stdout, filters, invalid input and MCP output. Compile and execute the [client consumers](tests/clients/README.md) when their behavior changes.
 - Document deliberate changes to supported behavior and cover them in Rust tests or [executable checks](tests/compat/README.md).
 
 ### Continuous Integration
 
 A single frontend job installs locked dependencies, tests the components, checks TypeScript and builds the assets. The release builds verify the same manifest digest, source hashes and asset hashes. Each OS then runs HTTP and Chromium checks against the packaged executable. The Apple Silicon job also exercises Firefox and WebKit.
 
-[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. The Linux job also runs the generated TypeScript modules against test trackers. Pushes to `ci/**` and manual runs exercise packaging without publishing.
+[CI](.github/workflows/ci.yml) checks formatting, Clippy, Rust tests, both MCP revisions, installers and large pipes. It tests all four binaries on their own operating systems. Each binary checks the September schemas, the pinned November spec and the shared corpus. It verifies all four November examples and rehearses both migration paths using the immutable January and September examples. Linux compiles the TypeScript and Android consumers. Apple Silicon compiles the Swift package and runs it on an iOS simulator. Each client exercises actual SDK types, compares hand-written payloads and rejects invalid calls. Packaging checks that all three recordings agree. Pushes to `ci/**` and manual runs exercise packaging without publishing.
 
 The native runners are Ubuntu 26.04 x64, Windows Server 2025 x64 and macOS 26 on both Apple Silicon and Intel. CI verifies the runner architecture before compiling. Update each pinned action to the full commit behind a reviewed release and keep its version comment current.
 

@@ -43,6 +43,10 @@ registry. Use only a trusted binary and test installers in disposable homes.
   events, including missing values and disjoint targets. They also check
   summary counts and the number of comparisons.
 
+## Client generation
+
+[Client tests](../clients/README.md) compile and execute generated calls, test all three tracker modes and compare the SDK records. Run `node tests/clients/snippets.mjs ./target/release/opentp` with the embedded UI to exercise the local example endpoint.
+
 ## Reference UI and inspection
 
 The [analysis tests](../analysis.rs) and [shared cases](../data/analysis.json)

@@ -166,13 +166,52 @@ jobs:
         run: |
           set -euo pipefail
           tag=-
+          if [[ "$GITHUB_REF" == refs/heads/ci/* ]]; then
+            tag="v$(node -p "require('./ui/package.json').version" | tr -d '\r')"
+          fi
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; fi
           node scripts/check-release.mjs "$tag" "./$ASSET" opentp-spec "$SPEC_COMMIT"
       - name: Smoke test the binary, both schema bundles and both migration routes
         run: node scripts/smoke-release.mjs "./$ASSET" opentp-spec/examples "$SPEC_COMMIT"
-      - name: Exercise generated TypeScript with test trackers
+      - name: Check call examples and all client generators
+        run: node tests/clients/snippets.mjs "./$ASSET"
+      - name: Compile strict TypeScript with the browser tracker
         if: runner.os == 'Linux'
-        run: node tests/compat/generated.mjs "./$ASSET" opentp-spec/examples
+        run: |
+          set -euo pipefail
+          npm ci --prefix tests/clients/web --ignore-scripts --no-fund --no-audit
+          tsc=./tests/clients/web/node_modules/.bin/tsc
+          node tests/compat/generated.mjs "./$ASSET" opentp-spec/examples "$tsc"
+          node tests/clients/prepare.mjs "./$ASSET" ts
+          mkdir -p tests/clients/build
+          "$tsc" --strict --module NodeNext --target ES2020 --skipLibCheck tests/clients/web/build/consumer/consumer.ts
+          node tests/clients/web/build/consumer/consumer.js > tests/clients/build/ts.json
+          node tests/clients/verify.mjs ts
+      - name: Compile Kotlin with the Android tracker and run the consumer
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          node tests/clients/prepare.mjs "./$ASSET" kotlin
+          bash tests/clients/android/test.sh
+      - name: Compile Swift with the iOS tracker and run XCTest on the simulator
+        if: matrix.target == 'aarch64-apple-darwin'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_${{ matrix.os == 'macos-15' && '26.3' || '26.6' }}.app/Contents/Developer
+        run: |
+          set -euo pipefail
+          node tests/clients/prepare.mjs "./$ASSET" swift
+          bash tests/clients/ios/test.sh
+      - name: Retain the verified client payloads
+        if: runner.os == 'Linux' || matrix.target == 'aarch64-apple-darwin'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clients-${{ matrix.asset }}
+          path: tests/clients/build/captures/*.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Test on the matching OS
         run: |
           set -euo pipefail
@@ -222,6 +261,23 @@ jobs:
           pattern: rust-opentp*
           path: binaries
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: clients-*
+          path: captures
+          merge-multiple: true
+      - name: Compare all three client recordings
+        working-directory: captures
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          def read(name):
+              return json.loads(pathlib.Path(name + ".json").read_text())
+          canonical = lambda name: json.dumps(read(name), sort_keys=True)
+          if not canonical("ts") == canonical("kotlin") == canonical("swift"):
+              raise SystemExit("Generated clients disagree")
+          print("TypeScript, Kotlin and Swift sent identical records")
+          PY
       - name: Create the installer manifest
         working-directory: binaries
         run: |

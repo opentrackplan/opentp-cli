@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.library' version '8.10.1' apply false
+    id 'org.jetbrains.kotlin.android' version '2.2.0' apply false
+}
+
+subprojects {
+    apply plugin: 'com.android.library'
+    apply plugin: 'org.jetbrains.kotlin.android'
+
+    android {
+        namespace = "com.example.${project.name}"
+        compileSdk = 36
+        defaultConfig { minSdk = 23 }
+        compileOptions {
+            sourceCompatibility = JavaVersion.VERSION_17
+            targetCompatibility = JavaVersion.VERSION_17
+        }
+    }
+
+    kotlin { jvmToolchain(17) }
+}
+
+project(':library') {
+    dependencies {
+        api 'com.snowplowanalytics:snowplow-android-tracker:6.6.2'
+    }
+}
+
+project(':consumer') {
+    dependencies {
+        implementation project(':library')
+        implementation project(':generic')
+        implementation 'org.json:json:20250517'
+        testImplementation 'junit:junit:4.13.2'
+        testImplementation 'org.json:json:20250517'
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "opentp-browser-consumer",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@snowplow/browser-tracker": "4.12.0",
+    "typescript": "5.9.3"
+  }
+}
