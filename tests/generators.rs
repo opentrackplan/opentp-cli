@@ -151,3 +151,81 @@ fn ambiguous_event_names_cannot_replace_generated_code() {
     );
     assert_eq!(fs::read(&file).unwrap(), b"previous");
 }
+
+#[test]
+fn same_view_separates_plan_fields_history_and_tracker_requirements() {
+    let root = Path::new("tests/clients/plan");
+    let plain = generated(root, &["json"]);
+    let doc: Value = serde_json::from_str(&plain).unwrap();
+    let login = &doc["events"][0];
+    assert_eq!(login["taxonomy"], json!({"area":"auth","action":"login"}));
+    assert_eq!(login["payload"]["android"]["version"], "v2");
+    let methods = json!(["email", "phone", "google"]);
+    assert_eq!(
+        login["payload"]["web"]["fields"]["auth_method"]["enum"],
+        methods
+    );
+    assert_eq!(
+        doc["events"][1]["payload"]["ios"]["fields"]["methods"]["items"]["enum"],
+        methods
+    );
+    assert!(doc["events"][1]["payload"].get("web").is_none());
+    for name in ["structured.yaml", "generic.yaml"] {
+        assert_eq!(generated(root, &["json", "--cli-config", name]), plain);
+    }
+    let full: Value =
+        serde_json::from_str(&generated(root, &["json", "--target", "web", "--full"])).unwrap();
+    let all = &full["events"][0];
+    assert_eq!(full["events"].as_array().unwrap().len(), 1);
+    assert_eq!(all["payload"]["all"]["v2"]["$ref"], "v1");
+    assert_eq!(
+        all["effectivePayload"]["ios"]["versions"]["v1"]["deprecated"],
+        true
+    );
+    assert_eq!(
+        all["effectivePayload"]["android"]["fields"]["auth_method"]["dict"],
+        "methods"
+    );
+}
+
+#[test]
+fn structured_required_columns_never_widen_to_undefined() {
+    let tmp = tempfile::tempdir().unwrap();
+    let settings = tmp.path().join("settings.yaml");
+    for (field, opposite) in [("se_category", "se_action"), ("se_action", "se_category")] {
+        let config = include_str!("clients/plan/structured.yaml")
+            .replace("atomic.se_category", &format!("atomic.{opposite}"))
+            .replace(
+                "step_index: atomic.se_action",
+                &format!("step_index: atomic.{field}"),
+            )
+            .replace(
+                "auth_method: atomic.se_action",
+                &format!("auth_method: atomic.{field}"),
+            )
+            .replace(
+                "is_trial: contexts.session.trial",
+                "is_trial: atomic.se_label",
+            );
+        fs::write(&settings, config).unwrap();
+        let code = generated(
+            Path::new("tests/clients/plan"),
+            &[
+                "ts",
+                "--target",
+                "ios",
+                "--cli-config",
+                settings.to_str().unwrap(),
+            ],
+        );
+        assert!(
+            code.contains(&format!("{}: String(params.stepIndex),", &field[3..])),
+            "{code}"
+        );
+        assert!(
+            code.contains(
+                "label: params.isTrial === undefined ? undefined : String(params.isTrial)"
+            )
+        );
+    }
+}

@@ -150,7 +150,8 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
     if version == Some(UNVERSIONED) && p.profile() != crate::Spec::November {
         return Err(no_version());
     }
-    let resolved = e.resolved(&p.config, &p.dicts);
+    let view = p.view().event(e);
+    let resolved = view.resolved;
     let filter = args["target"].as_str();
     if let Some(target) = filter
         && !resolved.targets.contains_key(target)
@@ -169,7 +170,9 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
     }
     let mut without = vec![];
     let mut groups = IndexMap::<String, Value>::new();
-    for (id, t) in &resolved.targets {
+    for target in view.targets() {
+        let id = target.id();
+        let t = target.target;
         if filter.is_some_and(|k| k != id) {
             continue;
         }
@@ -177,19 +180,14 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
             without.push(id);
             continue;
         }
-        let mut wanted = version.unwrap_or(&t.current);
-        if !t.versions.contains_key(wanted)
-            && let Some(alias) = t.aliases.get(wanted)
-        {
-            wanted = alias
-        }
-        let Some(v) = t.versions.get(wanted) else {
+        let Some(shape) = target.version(version.unwrap_or(&t.current)) else {
             without.push(id);
             continue;
         };
+        let wanted = &shape.version.key;
         let mut fields = json!({});
         let mut layers = json!({});
-        for (name, field) in resolver::effective(v, &p.bases[id], &p.dicts) {
+        for (name, field) in shape.fields {
             layers[name] = json!(field.layers());
             fields[name] = field.field.into_owned();
         }

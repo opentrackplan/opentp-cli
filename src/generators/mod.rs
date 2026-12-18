@@ -1,4 +1,5 @@
 //! Generators share event selection and effective payload resolution with validation.
+mod calls;
 mod resolved;
 pub mod select;
 mod template;
@@ -7,8 +8,8 @@ use crate::{
     config::{files, plan::Plan, tracker, validate::validate_config},
     diagnostics::Issue,
     model::{Event, js_order, text},
-    resolver::{effective, layers::target_ids},
-    validation::{fields::deprecated, ignore::schema_errors},
+    resolver::EventView,
+    validation::ignore::schema_errors,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -73,30 +74,30 @@ pub fn run_options(entry: &Value, dir: &Path, output: bool) -> Value {
 }
 
 pub fn payload(plan: &Plan, event: &Event) -> Value {
+    authoring_payload(plan.view().event(event))
+}
+
+fn authoring_payload(event: EventView<'_>) -> Value {
     let mut out = json!({});
-    let resolved = event.resolved(&plan.config, &plan.dicts);
-    for id in target_ids(&plan.config) {
-        let Some(t) = resolved.targets.get(id) else {
-            continue;
-        };
+    for target in event.targets() {
+        let id = target.id();
+        let t = target.target;
         let mut versions = json!({});
-        for (key, v) in t.versions.iter() {
-            let fields = effective(v, &plan.bases[id], &plan.dicts)
+        for shape in target.versions() {
+            let key = &shape.version.key;
+            let fields = shape
+                .fields
                 .into_iter()
                 .map(|(name, item)| (name.to_owned(), item.field.into_owned()))
                 .collect();
             let mut version = json!({});
             version["fields"] = Value::Object(fields);
-            if v.meta.as_ref().is_some_and(deprecated) {
+            if shape.deprecated {
                 version["deprecated"] = json!(true)
             }
             versions[key] = version;
         }
-        let current = if t.versions.contains_key(&t.current) {
-            &t.current
-        } else {
-            t.aliases.get(&t.current).unwrap_or(&t.current)
-        };
+        let current = &t.current;
         let mut item = json!({"fields":{}});
         if let Some(fields) = versions[current].get("fields") {
             item["fields"] = fields.clone()

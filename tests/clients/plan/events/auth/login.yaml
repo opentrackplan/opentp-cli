@@ -1,0 +1,18 @@
+opentp: 2026-11
+event:
+  key: auth::login
+  payload:
+    all:
+      current: stable
+      stable: v2
+      v1:
+        meta:
+          deprecated: {reason: Replaced by v2}
+        schema:
+          event_name: {value: login}
+          auth_method: {required: true, example: email}
+      v2:
+        $ref: v1
+        meta: {changes: Added an optional experiment group}
+        schema:
+          dimension_1: {}

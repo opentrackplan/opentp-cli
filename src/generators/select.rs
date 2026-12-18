@@ -25,7 +25,7 @@ pub fn select<'a>(plan: &'a Plan, filter: &Value) -> Vec<&'a Event> {
         .iter()
         .filter(|e| {
             let targets = if filter["target"].is_string() {
-                &e.resolved(&plan.config, &plan.dicts).covered[..]
+                &plan.view().event(e).resolved.covered[..]
             } else {
                 &[]
             };

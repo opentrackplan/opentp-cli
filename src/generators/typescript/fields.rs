@@ -1,19 +1,8 @@
 use super::{Context, export_name, property_key};
-use crate::model::{Dictionaries, Event, array, display, entries, numbers, text};
+use crate::generators::calls::values;
+use crate::model::{Dictionaries, Event, entries, numbers, text};
 use indexmap::IndexSet;
-use serde_json::{Value, json};
-
-fn values<'a>(def: &'a Value, dicts: &'a Dictionaries) -> Option<&'a [Value]> {
-    let values = array(&def["enum"]);
-    if !values.is_empty() {
-        Some(values)
-    } else {
-        dicts
-            .get(def["dict"].as_str()?)
-            .map(Vec::as_slice)
-            .filter(|v| !v.is_empty())
-    }
-}
+use serde_json::Value;
 
 fn scalar_type(def: &Value, dicts: &Dictionaries) -> String {
     if let Some(allowed) = values(def, dicts) {
@@ -47,48 +36,6 @@ fn field_type(def: &Value, dicts: &Dictionaries) -> String {
     }
 }
 
-pub(super) fn convert(
-    expr: String,
-    def: &Value,
-    number: bool,
-    dicts: &Dictionaries,
-) -> Result<String, String> {
-    if let Some(v) = def.get("value") {
-        if !number {
-            return Ok(json!(display(v)).to_string());
-        }
-        let n = match v {
-            Value::Null | Value::Bool(false) => 0.0,
-            Value::Bool(true) => 1.0,
-            _ => numbers::parse(&display(v)).unwrap_or(f64::NAN),
-        };
-        if !n.is_finite() {
-            return Err(format!(
-                "The fixed value {v} of atomic.se_value is no number"
-            ));
-        }
-        return Ok(numbers::decimal(n));
-    }
-    let ty = &def["type"];
-    let (typed, cast) = if number {
-        (
-            ty == "integer"
-                || ty == "number"
-                || values(def, dicts).is_some_and(|v| v.iter().all(Value::is_number)),
-            "Number",
-        )
-    } else {
-        (
-            ty == "string" || values(def, dicts).is_some_and(|v| v.iter().all(Value::is_string)),
-            "String",
-        )
-    };
-    Ok(if typed {
-        expr
-    } else {
-        format!("{expr} === undefined ? undefined : {cast}({expr})")
-    })
-}
 pub(crate) fn param_name(field: &str, def: &Value) -> String {
     export_name(text(&def["name"]))
         .or_else(|| export_name(field))

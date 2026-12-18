@@ -1,9 +1,6 @@
 //! Current schemas for embedding. Templates continue to receive the authoring view.
 use super::Context;
-use crate::{
-    model::{entries, js_order},
-    resolver::Shape,
-};
+use crate::model::{entries, js_order};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -23,18 +20,12 @@ impl Context<'_> {
                 }
             }
             let mut payload = json!({});
-            let resolved = event.resolved(&p.config, &p.dicts);
-            for name in p.bases.keys() {
+            for target in p.view().event(event).targets() {
+                let name = target.id();
                 if self.options["target"].as_str().is_some_and(|id| id != name) {
                     continue;
                 }
-                let Some(t) = resolved.targets.get(name) else {
-                    continue;
-                };
-                let current = t.versions.get(&t.current).ok_or_else(|| {
-                    format!("Unresolved current version for {} on {name}", event.key)
-                })?;
-                let shape = Shape::new(p, t, current);
+                let shape = target.current()?;
                 let mut fields = json!({});
                 for (&key, f) in &shape.fields {
                     let field = shape.projected(&f.field, p);

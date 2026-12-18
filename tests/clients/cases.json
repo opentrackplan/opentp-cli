@@ -1,0 +1,49 @@
+[
+  {
+    "id": "login",
+    "key": "auth::login",
+    "version": "v2",
+    "targets": ["web", "android", "ios"],
+    "params": {"authMethod": "email", "experimentGroup": "blue"},
+    "app": {"locale": "en"},
+    "logical": {"event_name": "login", "auth_method": "email", "dimension_1": "blue", "locale": "en"},
+    "self": {
+      "event": {"schema": "iglu:com.example/interaction/jsonschema/1-0-0", "data": {"event_name": "login", "auth_method": "email"}},
+      "context": [{"schema": "iglu:com.example/session/jsonschema/1-0-0", "data": {"locale": "en", "experiment": "blue"}}]
+    },
+    "structured": {
+      "category": "login",
+      "action": "email",
+      "context": [{"schema": "iglu:com.example/session/jsonschema/1-0-0", "data": {"locale": "en", "experiment": "blue"}}]
+    },
+    "generic": {"key": "auth::login", "payload": {"event_name": "login", "auth_method": "email", "session": {"locale": "en", "experiment": "blue"}}}
+  },
+  {
+    "id": "no-context",
+    "key": "auth::login",
+    "version": "v2",
+    "targets": ["web", "android", "ios"],
+    "params": {"authMethod": "phone"},
+    "app": {},
+    "logical": {"event_name": "login", "auth_method": "phone"},
+    "self": {"event": {"schema": "iglu:com.example/interaction/jsonschema/1-0-0", "data": {"event_name": "login", "auth_method": "phone"}}},
+    "structured": {"category": "login", "action": "phone"},
+    "generic": {"key": "auth::login", "payload": {"event_name": "login", "auth_method": "phone"}}
+  },
+  {
+    "id": "mobile",
+    "key": "onboarding::step_view",
+    "version": null,
+    "targets": ["android", "ios"],
+    "params": {"stepIndex": 0, "isTrial": false, "methods": ["google", "email"]},
+    "app": {},
+    "logical": {"event_name": "step_view", "step_index": 0, "is_trial": false, "methods": ["google", "email"]},
+    "self": {"event": {"schema": "iglu:com.example/interaction/jsonschema/1-0-0", "data": {"event_name": "step_view", "step_index": 0, "is_trial": false, "methods": ["google", "email"]}}},
+    "structured": {
+      "category": "step_view",
+      "action": "0",
+      "context": [{"schema": "iglu:com.example/session/jsonschema/1-0-0", "data": {"trial": false, "methods": ["google", "email"]}}]
+    },
+    "generic": {"key": "onboarding::step_view", "payload": {"event_name": "step_view", "step_index": 0, "is_trial": false, "methods": ["google", "email"]}}
+  }
+]

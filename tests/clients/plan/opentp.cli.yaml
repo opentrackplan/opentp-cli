@@ -1,0 +1,20 @@
+opentp: 2026-11
+tracker:
+  type: snowplow
+  event: iglu:com.example/interaction/jsonschema/1-0-0
+  contexts:
+    session: iglu:com.example/session/jsonschema/1-0-0
+  map:
+    platform: atomic.platform
+    locale: contexts.session.locale
+    dimension_1: contexts.session.experiment
+  setBy:
+    tracker: [platform]
+    app: [locale]
+generate:
+  run:
+    - {generator: json, output: out/events.json}
+    - {generator: yaml, output: out/events.yaml}
+    - {generator: ts, target: web, output: out/Analytics.ts}
+    - {generator: kotlin, target: android, output: out/Analytics.kt}
+    - {generator: swift, target: ios, output: out/Analytics.swift}

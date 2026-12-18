@@ -1,0 +1,18 @@
+opentp: 2026-11
+tracker:
+  type: snowplow
+  structured: true
+  contexts:
+    session: iglu:com.example/session/jsonschema/1-0-0
+  map:
+    event_name: atomic.se_category
+    auth_method: atomic.se_action
+    step_index: atomic.se_action
+    is_trial: contexts.session.trial
+    methods: contexts.session.methods
+    platform: atomic.platform
+    locale: contexts.session.locale
+    dimension_1: contexts.session.experiment
+  setBy:
+    tracker: [platform]
+    app: [locale]

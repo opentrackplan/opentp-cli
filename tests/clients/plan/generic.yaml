@@ -1,0 +1,9 @@
+opentp: 2026-11
+tracker:
+  type: generic
+  map:
+    locale: session.locale
+    dimension_1: session.experiment
+  setBy:
+    tracker: [platform]
+    app: [locale]

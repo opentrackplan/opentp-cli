@@ -5,44 +5,19 @@ mod fields;
 mod names;
 mod tree;
 
-use super::{Context, payload};
-use crate::{
-    model::{Event, display, entries, text},
-    resolver::layers::target_ids,
+use super::{
+    Context,
+    calls::{CallPlan, Mode},
 };
+use crate::model::{Event, display, entries, text};
 use fields::member;
 pub(crate) use fields::param_name;
 use indexmap::IndexMap;
 use names::capitalize;
 pub use names::{export_name, property_key};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 use tree::Analytics;
-
-fn pick_target<'a>(ctx: &'a Context) -> Result<&'a str, String> {
-    let all = target_ids(&ctx.plan.config);
-    let list = if all.is_empty() {
-        "none".to_owned()
-    } else {
-        all.iter().copied().collect::<Vec<_>>().join(", ")
-    };
-    if let Some(want) = ctx.options.get("target") {
-        if let Some(name) = want.as_str().filter(|s| all.contains(s)) {
-            return Ok(name);
-        }
-        return Err(format!(
-            "Unknown target '{}' (targets: {list})",
-            display(want)
-        ));
-    }
-    match all.len() {
-        0 => Err("The plan has no targets (spec.events.payload.targets.all)".into()),
-        1 => Ok(all[0]),
-        _ => Err(format!(
-            "The plan has several targets: choose one with --target ({list})"
-        )),
-    }
-}
 
 struct Rendered<'a> {
     event: &'a Event,
@@ -142,41 +117,16 @@ export function createAnalytics(tracker: Tracker{app}) {{
     }
 }
 pub fn generate(ctx: &Context) -> Result<String, String> {
-    let target = pick_target(ctx)?;
-    let base = &ctx.plan.bases[target].fields;
-    let fallback;
-    let binding = if let Some(b) = ctx.tracker.get(target) {
-        b
-    } else {
-        let mut fields = json!({});
-        for key in base.keys() {
-            fields[key] = json!({"path":key,"segments":[key]})
-        }
-        fallback = json!({"type":"generic","contexts":{},"fields":fields});
-        &fallback
-    };
-    let generic = binding["type"] == "generic";
-    let structured = binding["structured"] == true;
-    if !generic && binding["type"] != "snowplow" {
-        return Err(format!(
-            "Tracker type {} is not supported by the ts generator yet (supported: snowplow, generic)",
-            text(&binding["type"])
-        ));
-    }
-    if !generic && !structured && binding.get("event").is_none() {
-        return Err("A Snowplow binding needs tracker.event (self-describing events) or tracker.structured: true (structured events) in opentp.cli.yaml".into());
-    }
+    let calls = CallPlan::new(ctx, "ts")?;
+    let target = calls.target;
+    let binding = calls.binding;
+    let generic = calls.mode == Mode::Generic;
+    let structured = calls.mode == Mode::Structured;
     let mut selected = vec![];
     let mut names = HashMap::new();
     let mut errors = vec![];
-    for &event in ctx.events {
-        if !event
-            .resolved(&ctx.plan.config, &ctx.plan.dicts)
-            .targets
-            .contains_key(target)
-        {
-            continue;
-        }
+    for method in &calls.methods {
+        let event = method.event;
         let Some(name) = export_name(&event.key) else {
             errors.push(format!(
                 "Event '{}': the key has no letter or digit to name its function",
@@ -193,7 +143,7 @@ pub fn generate(ctx: &Context) -> Result<String, String> {
             continue;
         }
         names.insert(name.clone(), &event.key);
-        selected.push((event, name))
+        selected.push((method, name))
     }
     if !errors.is_empty() {
         return Err(errors.join("; "));
@@ -201,14 +151,7 @@ pub fn generate(ctx: &Context) -> Result<String, String> {
     let mut app = IndexMap::new();
     let mut app_names = HashMap::new();
     let mut members = vec![];
-    for (field, entry) in entries(&binding["fields"]) {
-        if entry["setBy"] != "app" || (!generic && entry["segments"][0] == "atomic") {
-            continue;
-        }
-        let def = base
-            .get(field)
-            .map(|item| &item.field)
-            .unwrap_or(&Value::Null);
+    for &(field, def) in &calls.app {
         let name = param_name(field, def);
         if let Some(other) = app_names.insert(name.clone(), field) {
             return Err(format!(
@@ -216,7 +159,7 @@ pub fn generate(ctx: &Context) -> Result<String, String> {
             ));
         }
         members.push(member(&name, def, false, ctx));
-        app.insert(field.as_str(), name);
+        app.insert(field, name);
     }
     let app_type = if members.is_empty() {
         String::new()
@@ -243,7 +186,7 @@ export type AppFields = {{
     };
     let rendered = selected
         .into_iter()
-        .map(|(event, name)| module.render_event(event, &payload(ctx.plan, event)[target], &name))
+        .map(|(event, name)| module.render_event(event, &name))
         .collect::<Result<Vec<_>, _>>()?;
     module.render(app_type, &rendered)
 }

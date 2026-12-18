@@ -1,136 +1,80 @@
 use super::{
     Module, Rendered,
-    fields::{convert, event_doc, member, param_name},
+    fields::{event_doc, member, param_name},
     names::{capitalize, constant_key},
     tree::Tree,
 };
 use crate::{
-    model::{Event, entries, strings, text},
-    validation::fields::presence,
+    generators::calls::{Cast, Destination, Method, Source},
+    model::numbers,
 };
 use indexmap::IndexMap;
-use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use serde_json::json;
+use std::collections::HashMap;
 
-fn column_name(column: &str) -> Option<&'static str> {
-    match column {
-        "se_category" => Some("category"),
-        "se_action" => Some("action"),
-        "se_label" => Some("label"),
-        "se_property" => Some("property"),
-        "se_value" => Some("value"),
-        _ => None,
-    }
-}
 impl Module<'_> {
     pub(super) fn render_event<'e>(
         &self,
-        event: &'e Event,
-        eff: &Value,
+        method: &Method<'e>,
         name: &str,
     ) -> Result<Rendered<'e>, String> {
         let ctx = self.context;
-        let binding = self.binding;
+        let event = method.event;
         let key = &event.key;
         let at = format!("Event '{key}' on target {}", self.target);
-        let placed = &binding["events"][key];
-        let deprecated = eff["current"]
-            .as_str()
-            .is_some_and(|k| eff["versions"][k]["deprecated"] == true);
         let mut params = vec![];
         let mut names = HashMap::new();
         let mut data = Tree::default();
         let mut contexts: IndexMap<&str, Tree> = IndexMap::new();
         let mut columns = IndexMap::new();
-        let mut present = HashSet::new();
         let mut uses_app = false;
         let mut optional = true;
-        for (field, def) in entries(&eff["fields"]) {
-            let entry = placed
-                .get(field)
-                .or_else(|| binding["fields"].get(field))
-                .ok_or_else(|| format!("{at}: field '{field}' has no tracker path"))?;
-            if entry["setBy"] == "tracker" {
-                continue;
-            }
-            let path: Vec<_> = strings(&entry["segments"]).collect();
-            let root = path.first().copied().unwrap_or_default();
-            let second = path.get(1).copied().unwrap_or("undefined");
-            let required = def["required"] == true
-                || presence(def, !deprecated).is_some()
-                || (self.structured
-                    && root == "atomic"
-                    && matches!(second, "se_category" | "se_action"));
-            let expr = if entry["setBy"] == "app" {
-                let Some(app) = self.app.get(field.as_str()) else {
-                    continue;
-                };
-                uses_app = true;
-                format!("app.{app}")
-            } else if let Some(value) = def.get("value") {
-                crate::model::numbers::literal(value)
-            } else {
-                let param = param_name(field, def);
-                if let Some(other) = names.insert(param.clone(), field) {
-                    return Err(format!(
-                        "Event '{key}': fields '{other}' and '{field}' are both the param '{param}'"
-                    ));
+        for placement in &method.fields {
+            let field = placement.key;
+            let def = &placement.def;
+            let required = placement.required;
+            let expr = match &placement.source {
+                Source::App => {
+                    uses_app = true;
+                    format!("app.{}", self.app[field])
                 }
-                optional &= !required;
-                params.push(member(&param, def, required, ctx));
-                format!("params.{param}")
+                Source::Fixed(value) => numbers::literal(value),
+                Source::Param => {
+                    let param = param_name(field, def);
+                    if let Some(other) = names.insert(param.clone(), field) {
+                        return Err(format!(
+                            "Event '{key}': fields '{other}' and '{field}' are both the param '{param}'"
+                        ));
+                    }
+                    optional &= !required;
+                    params.push(member(&param, def, required, ctx));
+                    format!("params.{param}")
+                }
             };
-            if self.generic {
-                data.place(&path, expr, &at)?;
-                continue;
-            }
-            match root {
-                "atomic" => {
-                    let Some(column) = column_name(second).filter(|_| self.structured) else {
-                        return Err(format!(
-                            "{at}: field '{field}' travels in atomic.{second}, which a tracking call cannot set per event (mark it setBy in the tracker binding of opentp.cli.yaml)"
-                        ));
+            match &placement.dest {
+                Destination::Data(path) => data.place(path, expr, &at)?,
+                Destination::Entity(alias, path) => {
+                    contexts.entry(alias).or_default().place(path, expr, &at)?
+                }
+                Destination::Column(column) => {
+                    let converted = match placement.cast {
+                        Cast::Identity => expr,
+                        _ if matches!(placement.source, Source::Fixed(_)) => expr,
+                        cast => {
+                            let name = if cast == Cast::Number {
+                                "Number"
+                            } else {
+                                "String"
+                            };
+                            if required {
+                                format!("{name}({expr})")
+                            } else {
+                                format!("{expr} === undefined ? undefined : {name}({expr})")
+                            }
+                        }
                     };
-                    if required {
-                        present.insert(second);
-                    }
-                    columns.insert(
-                        column,
-                        convert(expr, def, column == "value", &ctx.plan.dicts)?,
-                    );
+                    columns.insert(column, converted);
                 }
-                "contexts" => contexts.entry(second).or_default().place(
-                    path.get(2..).unwrap_or_default(),
-                    expr,
-                    &at,
-                )?,
-                "event" => {
-                    if self.structured {
-                        return Err(format!(
-                            "{at}: field '{field}' travels in event.*, which structured events (tracker.structured) do not have"
-                        ));
-                    }
-                    data.place(&path[1..], expr, &at)?
-                }
-                _ => {
-                    return Err(format!(
-                        "{at}: field '{field}' has an unknown Snowplow path '{}'",
-                        text(&entry["path"])
-                    ));
-                }
-            }
-        }
-        if self.structured {
-            let missing: Vec<_> = ["se_category", "se_action"]
-                .into_iter()
-                .filter(|col| !present.contains(col))
-                .map(|col| format!("atomic.{col}"))
-                .collect();
-            if !missing.is_empty() {
-                return Err(format!(
-                    "{at}: a structured Snowplow event (tracker.structured) needs a field always sent to {}",
-                    missing.join(" and ")
-                ));
             }
         }
         let name = capitalize(name);

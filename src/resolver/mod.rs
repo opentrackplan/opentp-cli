@@ -3,6 +3,7 @@
 pub mod layers;
 pub mod origin;
 mod shape;
+mod view;
 use crate::{
     diagnostics::Issue,
     model::{Dictionaries, entries, strings},
@@ -17,6 +18,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
+pub use view::{EventView, PlanView, TargetView};
 
 pub const UNVERSIONED: &str = "__unversioned__";
 

@@ -1,0 +1,4 @@
+opentp: 2026-11
+dict:
+  type: string
+  values: [email, phone, google]

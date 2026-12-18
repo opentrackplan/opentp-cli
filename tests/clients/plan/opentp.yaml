@@ -1,0 +1,31 @@
+opentp: 2026-11
+info:
+  title: Three clients
+  version: "1.0.0"
+spec:
+  paths:
+    events:
+      root: /events
+      template: "{area}/{action}.yaml"
+    dictionaries:
+      root: /dictionaries
+  events:
+    taxonomy:
+      area: {title: Area, type: string, required: true}
+      action: {title: Action, type: string, required: true}
+    payload:
+      targets:
+        all: [web, android, ios]
+        mobile: [android, ios]
+      schema:
+        auth_method: {type: string, title: Login method, dict: methods}
+        dimension_1: {type: string, name: experimentGroup}
+        step_index: {type: integer, minimum: 0}
+        is_trial: {type: boolean}
+        methods: {type: array, items: {type: string, dict: methods}}
+  targets:
+    all:
+      schema:
+        event_name: {type: string, policy: fixed}
+        platform: {type: string}
+        locale: {type: string}

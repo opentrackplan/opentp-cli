@@ -10,7 +10,7 @@ use crate::{
     matching,
     model::{Event, array, display, entries, numbers, text},
     resolver::{
-        Shape,
+        EventView,
         origin::{self, Source},
     },
     snapshot::{Snapshot, Store},
@@ -25,12 +25,9 @@ fn select(v: &Value, keys: &[&str]) -> Value {
             .collect(),
     )
 }
-fn summary(p: &Plan, e: &Event) -> Value {
-    let targets = e
-        .resolved(&p.config, &p.dicts)
-        .targets
-        .keys()
-        .collect::<Vec<_>>();
+fn summary(p: &Plan, view: EventView) -> Value {
+    let e = view.event;
+    let targets = view.targets().map(|t| t.id()).collect::<Vec<_>>();
     let aliases = array(&e.raw()["aliases"])
         .iter()
         .filter_map(|v| v["key"].as_str())
@@ -56,7 +53,7 @@ fn plan(s: &Snapshot) -> Value {
         "info":select(&p.config["info"],&["title","description","version"]),
         "opentp":p.config["opentp"],"cli":crate::VERSION,"targets":p.bases.keys().collect::<Vec<_>>(),
         "taxonomy":entries(p.defs()).map(|(k,f)|json!({"name":k,"title":f["title"]})).collect::<Vec<_>>(),
-        "warnings":warnings,"events":p.events.iter().map(|e|summary(p,e)).collect::<Vec<_>>(),
+        "warnings":warnings,"events":p.view().events().map(|e|summary(p,e)).collect::<Vec<_>>(),
         "dictionaries":dicts
     })
 }
@@ -87,12 +84,15 @@ fn example_text(example: &Value) -> String {
     }
 }
 fn event(p: &Plan, e: &Event) -> Value {
-    let mut out = summary(p, e);
+    let view = p.view().event(e);
+    let mut out = summary(p, view);
     let mut payload = vec![];
-    for (name, t) in &e.resolved(&p.config, &p.dicts).targets {
+    for target in view.targets() {
+        let t = target.target;
+        let name = target.id();
         let mut versions = vec![];
-        for v in t.versions.values() {
-            let shape = Shape::new(p, t, v);
+        for shape in target.versions() {
+            let v = shape.version;
             let mut fields = vec![];
             let mut example = json!({});
             let mut withheld = false;
