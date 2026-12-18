@@ -1,51 +1,25 @@
 use super::{Context, Rendered, fields::event_doc, property_key};
 use indexmap::{IndexMap, map::Entry};
 
-#[derive(Default)]
-pub(super) struct Tree(IndexMap<String, Node>);
-enum Node {
-    Expr(String),
-    Object(Tree),
-}
-impl Tree {
-    pub fn place(&mut self, segments: &[&str], expr: String, at: &str) -> Result<(), String> {
-        let Some((head, tail)) = segments.split_first() else {
-            return Ok(());
-        };
-        let entry = self.0.entry((*head).to_owned());
-        if tail.is_empty() {
-            match entry {
-                Entry::Vacant(slot) => {
-                    slot.insert(Node::Expr(expr));
-                    Ok(())
-                }
-                Entry::Occupied(_) => Err(format!("{at}: two fields at the same path")),
-            }
-        } else {
-            match entry.or_insert_with(|| Node::Object(Self::default())) {
-                Node::Expr(_) => Err(format!("{at}: a field path lies inside another")),
-                Node::Object(child) => child.place(tail, expr, at),
-            }
-        }
+use crate::generators::layout::{Node, Object};
+
+pub(super) fn render(tree: &Object, values: &[String], indent: &str) -> String {
+    if tree.is_empty() {
+        return "{}".into();
     }
-    pub fn render(&self, indent: &str) -> String {
-        if self.0.is_empty() {
-            return "{}".into();
+    let mut out = "{\n".to_owned();
+    let inner = format!("{indent}  ");
+    for (key, value) in tree {
+        out.push_str(&inner);
+        out.push_str(&property_key(key, true));
+        out.push_str(": ");
+        match value {
+            Node::Object(child) => out.push_str(&render(child, values, &inner)),
+            Node::Field(index) => out.push_str(&values[*index]),
         }
-        let mut out = "{\n".to_owned();
-        let inner = format!("{indent}  ");
-        for (key, value) in &self.0 {
-            out.push_str(&inner);
-            out.push_str(&property_key(key, true));
-            out.push_str(": ");
-            match value {
-                Node::Object(tree) => out.push_str(&tree.render(&inner)),
-                Node::Expr(expr) => out.push_str(expr),
-            }
-            out.push_str(",\n");
-        }
-        out + indent + "}"
+        out.push_str(",\n");
     }
+    out + indent + "}"
 }
 
 #[derive(Default)]

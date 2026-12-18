@@ -51,8 +51,13 @@ struct Comparison {
 }
 
 impl Comparison {
-    fn check(&mut self, path: &Path, expected: &[u8], log: Log) -> Result<(), String> {
-        let name = files::quoted(path);
+    fn check(&mut self, path: &Path, base: &Path, expected: &[u8], log: Log) -> Result<(), String> {
+        let display = path
+            .strip_prefix(base)
+            .ok()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(path);
+        let name = files::quoted(display);
         let status =
             match compare(path, expected).map_err(|e| format!("Cannot compare {name}: {e}"))? {
                 None => {
@@ -212,6 +217,11 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
         log.error(format!("Generation aborted: the tracking plan could not be loaded (run 'opentp validate') errorCount={} eventCount={}",errors.len(),plan.events.len()));
         return Ok(1);
     }
+    let dir = plan
+        .settings_path
+        .as_deref()
+        .and_then(|p| p.parent())
+        .unwrap_or(&plan.root);
     let mut comparison = Comparison::default();
     for run in runs {
         let events = select::select(&plan, &run.filter);
@@ -236,15 +246,11 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
             for file in output.files {
                 let path = files::absolute(&o.root.join(&file.path));
                 if run.index.is_some() && file.path == text(&run.options["output"]) {
-                    let dir = plan
-                        .settings_path
-                        .as_deref()
-                        .and_then(|p| p.parent())
-                        .unwrap_or(&plan.root);
                     select::contained(dir, text(&run.filter["output"]))?;
                 }
                 if o.check {
-                    comparison.check(&path, file.content.as_bytes(), log)?;
+                    let base = if run.index.is_some() { dir } else { &o.root };
+                    comparison.check(&path, base, file.content.as_bytes(), log)?;
                     continue;
                 }
                 if let Some(dir) = path.parent() {

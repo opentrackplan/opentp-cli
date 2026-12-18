@@ -1,14 +1,13 @@
 use super::{
     Labels, Module, Rendered,
     fields::{event_doc, member},
-    names::{capitalize, constant_key},
-    tree::Tree,
+    names::{capitalize, constant_key, property_access},
+    tree::render,
 };
 use crate::{
-    generators::calls::{Cast, Destination, Method, Source},
+    generators::calls::{Cast, Method, Source},
     model::numbers,
 };
-use indexmap::IndexMap;
 use serde_json::json;
 
 impl Module<'_> {
@@ -20,12 +19,10 @@ impl Module<'_> {
         let ctx = self.context;
         let event = method.event;
         let key = &event.key;
-        let at = format!("Event '{key}' on target {}", self.target);
         let mut params = vec![];
-
-        let mut data = Tree::default();
-        let mut contexts: IndexMap<&str, Tree> = IndexMap::new();
-        let mut columns = IndexMap::new();
+        let mut values = Vec::with_capacity(method.fields.len());
+        let layout = &method.layout;
+        let contexts = &layout.contexts;
         let mut uses_app = false;
         let mut optional = true;
         for placement in &method.fields {
@@ -35,41 +32,32 @@ impl Module<'_> {
             let expr = match &placement.source {
                 Source::App => {
                     uses_app = true;
-                    format!("app.{}", self.app[field])
+                    format!("app{}", property_access(&self.app[field]))
                 }
                 Source::Fixed(value) => numbers::literal(value),
                 Source::Param => {
                     let param = &labels.params[field];
                     optional &= !required;
                     params.push(member(param, def, required, ctx));
-                    format!("params.{param}")
+                    format!("params{}", property_access(param))
                 }
             };
-            match &placement.dest {
-                Destination::Data(path) => data.place(path, expr, &at)?,
-                Destination::Entity(alias, path) => {
-                    contexts.entry(alias).or_default().place(path, expr, &at)?
-                }
-                Destination::Column(column) => {
-                    let converted = match placement.cast {
-                        Cast::Identity => expr,
-                        _ if matches!(placement.source, Source::Fixed(_)) => expr,
-                        cast => {
-                            let name = if cast == Cast::Number {
-                                "Number"
-                            } else {
-                                "String"
-                            };
-                            if required {
-                                format!("{name}({expr})")
-                            } else {
-                                format!("{expr} === undefined ? undefined : {name}({expr})")
-                            }
-                        }
+            values.push(match placement.cast {
+                Cast::Identity => expr,
+                _ if matches!(placement.source, Source::Fixed(_)) => expr,
+                cast => {
+                    let name = if cast == Cast::Number {
+                        "Number"
+                    } else {
+                        "String"
                     };
-                    columns.insert(column, converted);
+                    if required {
+                        format!("{name}({expr})")
+                    } else {
+                        format!("{expr} === undefined ? undefined : {name}({expr})")
+                    }
                 }
-            }
+            });
         }
         let name = capitalize(&labels.name);
         let function = format!("track{name}");
@@ -101,7 +89,7 @@ impl Module<'_> {
                     format!(
                         "    {{ schema: CONTEXTS{}, data: {} }},",
                         constant_key(alias),
-                        tree.render("    ")
+                        render(tree, &values, "    ")
                     )
                 })
                 .collect::<Vec<_>>()
@@ -112,19 +100,20 @@ impl Module<'_> {
             format!(
                 "  tracker.send({}, compact({}) ?? {{}});",
                 json!(key),
-                data.render("  ")
+                render(&layout.data, &values, "  ")
             )
         } else if self.structured {
-            let members = columns
-                .into_iter()
-                .map(|(prop, value)| format!("    {prop}: {value},"))
+            let members = layout
+                .columns
+                .iter()
+                .map(|(prop, index)| format!("    {prop}: {},", values[*index]))
                 .collect::<Vec<_>>()
                 .join("\n");
             format!("  tracker.trackStructEvent(structured({{\n{members}\n  }}, {context_arg}));")
         } else {
             format!(
                 "  tracker.trackSelfDescribingEvent(selfDescribing({}, {context_arg}));",
-                data.render("  ")
+                render(&layout.data, &values, "  ")
             )
         };
         code.push_str(&event_doc(event, ctx, ""));

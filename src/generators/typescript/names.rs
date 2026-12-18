@@ -33,6 +33,14 @@ pub(super) fn method_segments(key: &str) -> Result<Vec<String>, String> {
         })
         .collect()
 }
+pub(super) fn property_access(s: &str) -> String {
+    let prop = property_key(s, false);
+    if prop == s {
+        format!(".{s}")
+    } else {
+        format!("[{prop}]")
+    }
+}
 pub(super) fn constant_key(s: &str) -> String {
     if s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '$')
         && s.chars()

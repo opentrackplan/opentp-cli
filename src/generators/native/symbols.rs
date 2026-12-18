@@ -10,7 +10,7 @@ use crate::{
 };
 use indexmap::IndexMap;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 const SWIFT_KEYWORDS: &str = "associatedtype class deinit enum extension fileprivate func import init inout internal let open operator private precedencegroup protocol public rethrows static struct subscript typealias var break case catch continue default defer do else fallthrough for guard if in repeat return switch where while as Any false is nil self Self super throw throws true try actor async await some any macro package borrowing consuming sending";
 
@@ -59,7 +59,7 @@ fn enum_case(lang: Language, value: &Value) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Kind {
     Text,
     Integer,
@@ -82,6 +82,11 @@ impl Kind {
     }
 }
 
+type Cases = Rc<[(String, Value)]>;
+// Scope this cache to a single language and plan revision. A shared dictionary
+// keeps its wire values and labels even when the enclosing enum name changes.
+type DictionariesUsed = HashMap<(String, Kind), Cases>;
+
 pub(in crate::generators) struct Param {
     pub name: String,
     pub ty: String,
@@ -89,7 +94,7 @@ pub(in crate::generators) struct Param {
     pub array: bool,
     pub(super) kind: Kind,
     pub domain: String,
-    pub cases: Vec<(String, Value)>,
+    pub cases: Cases,
 }
 
 impl Param {
@@ -100,6 +105,7 @@ impl Param {
         required: bool,
         scope: &str,
         dicts: &Dictionaries,
+        cache: &mut DictionariesUsed,
     ) -> Result<Self, String> {
         let base = stem(text(&def["name"]))
             .or_else(|| stem(key))
@@ -118,25 +124,38 @@ impl Param {
             _ if !allowed.is_empty() && allowed.iter().all(Value::is_number) => Kind::Number,
             _ => Kind::Scalar,
         };
-        let mut cases = Vec::new();
-        if !(kind == Kind::Bool
-            && allowed.contains(&Value::Bool(true))
-            && allowed.contains(&Value::Bool(false)))
-        {
-            let mut seen = HashMap::new();
-            for value in allowed {
-                let label = enum_case(lang, value);
-                if let Some(first) = seen.insert(label.clone(), value) {
-                    if value == first {
-                        continue;
+        let dictionary = scalar["dict"]
+            .as_str()
+            .filter(|_| scalar.get("enum").is_none())
+            .map(|id| (id.to_owned(), kind));
+        let cases = if let Some(previous) = dictionary.as_ref().and_then(|id| cache.get(id)) {
+            Rc::clone(previous)
+        } else {
+            let mut cases = Vec::new();
+            if !(kind == Kind::Bool
+                && allowed.contains(&Value::Bool(true))
+                && allowed.contains(&Value::Bool(false)))
+            {
+                let mut seen = HashMap::new();
+                for value in allowed {
+                    let label = enum_case(lang, value);
+                    if let Some(first) = seen.insert(label.clone(), value) {
+                        if value == first {
+                            continue;
+                        }
+                        return Err(format!(
+                            "field '{key}' has conflicting enum cases {first} and {value} named '{label}'"
+                        ));
                     }
-                    return Err(format!(
-                        "field '{key}' has conflicting enum cases {first} and {value} named '{label}'"
-                    ));
+                    cases.push((label, value.clone()));
                 }
-                cases.push((label, value.clone()));
             }
-        }
+            let cases = Cases::from(cases);
+            if let Some(id) = dictionary {
+                cache.insert(id, Rc::clone(&cases));
+            }
+            cases
+        };
         let mut domain = capitalize(&base);
         if matches!(
             domain.as_str(),
@@ -273,13 +292,14 @@ fn parameters<'p>(
     lang: Language,
     scope: &str,
     dicts: &Dictionaries,
+    cache: &mut DictionariesUsed,
     fields: impl Iterator<Item = (&'p str, &'p Value, bool)>,
 ) -> Result<Params, String> {
     let mut names = HashMap::new();
     let mut domains = HashMap::new();
     let mut params = Params::new();
     for (field, def, required) in fields {
-        let p = Param::new(lang, field, def, required, scope, dicts)?;
+        let p = Param::new(lang, field, def, required, scope, dicts, cache)?;
         if let Some(previous) = names.insert(p.name.clone(), field) {
             return Err(format!(
                 "fields '{previous}' and '{field}' map to '{}'",
@@ -301,10 +321,12 @@ fn parameters<'p>(
 
 impl Api {
     pub fn new(lang: Language, calls: &CallPlan, dicts: &Dictionaries) -> Result<Self, String> {
+        let mut cache = DictionariesUsed::new();
         let app = parameters(
             lang,
             "AppFields",
             dicts,
+            &mut cache,
             calls.app.iter().map(|&(key, def)| (key, def, false)),
         )?;
         let mut api = Self {
@@ -345,7 +367,7 @@ impl Api {
             children: IndexMap::new(),
             methods: vec![],
         });
-        for (i, Method { event, fields }) in calls.methods.iter().enumerate() {
+        for (i, Method { event, fields, .. }) in calls.methods.iter().enumerate() {
             let key = &event.key;
             let at = format!("Event '{key}' on target {}", calls.target);
             let name = stem(key).ok_or_else(|| format!("{at}: no usable method name"))?;
@@ -414,6 +436,7 @@ impl Api {
                 lang,
                 &scope,
                 dicts,
+                &mut cache,
                 fields
                     .iter()
                     .filter(|f| matches!(f.source, Source::Param))

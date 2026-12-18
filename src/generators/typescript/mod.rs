@@ -146,7 +146,7 @@ pub(super) fn symbols<'a>(calls: &CallPlan<'a>) -> Result<Api<'a>, String> {
             ));
             continue;
         };
-        if let Some(other) = names.get(&name) {
+        if let Some(other) = names.insert(capitalize(&name), &event.key) {
             errors.push(format!(
                 "Events '{other}' and '{}' are both the function 'track{}'",
                 event.key,
@@ -154,7 +154,6 @@ pub(super) fn symbols<'a>(calls: &CallPlan<'a>) -> Result<Api<'a>, String> {
             ));
             continue;
         }
-        names.insert(name.clone(), &event.key);
         let path = names::method_segments(&event.key)?;
         for end in 1..=path.len() {
             let prefix = &path[..end];

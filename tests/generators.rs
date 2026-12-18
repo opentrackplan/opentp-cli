@@ -332,6 +332,7 @@ generate:
     fs::write(output.join("four.ts"), "private").unwrap();
     let log = status(dir, &check, 1);
     assert!(log.contains("1 current, 2 outdated, 1 missing"), "{log}");
+    assert!(!log.contains("nested"), "{log}");
     let names = ["one.json", "two.txt", "three.yaml", "four.ts"];
     assert!(names.iter().map(|name| log.find(name).unwrap()).is_sorted());
     assert!(!output.join("two.txt").exists());
@@ -342,7 +343,13 @@ generate:
     assert!(!dir.join("out").exists());
     fs::write(&settings, runs.replace("out/four.ts", "out/./one.json")).unwrap();
     assert!(status(dir, &check, 2).contains("Duplicate"));
-    for unsafe_path in ["../outside", ".git/data"] {
+    for unsafe_path in [
+        "../outside",
+        ".git/data",
+        "/etc/test",
+        "C:/outside",
+        "//host/share/output",
+    ] {
         fs::write(&settings, runs.replace("out/three.yaml", unsafe_path)).unwrap();
         status(dir, &check, 2);
     }
@@ -666,4 +673,105 @@ fn unsupported_trackers_and_incomplete_bindings_fail_closed() {
         }
         assert!(generated(dir, &["json"]).contains("auth::login"));
     }
+}
+
+fn edge_fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("events/shop")).unwrap();
+    for file in ["opentp.yaml", "events/shop/when.yaml"] {
+        fs::copy(
+            Path::new("tests/clients/edge").join(file),
+            dir.path().join(file),
+        )
+        .unwrap();
+    }
+    dir
+}
+
+#[test]
+fn every_client_rejects_duplicate_and_overlapping_destinations_in_either_order() {
+    // The September profile can load a binding that is ambiguous at emission.
+    let tmp = edge_fixture();
+    let dir = tmp.path();
+    for (a, b) in [
+        ("nested", "nested.value"),
+        ("nested.value", "nested"),
+        ("nested", "nested"),
+    ] {
+        fs::write(dir.join("opentp.cli.yaml"), format!(
+            "opentp: 2026-09\ntracker:\n  type: generic\n  map:\n    step: {a}\n    class: {b}\n"
+        )).unwrap();
+        for lang in ["ts", "kotlin", "swift"] {
+            let log = status(dir, &[lang, "-o", "unsafe"], 1);
+            for required in [
+                "shop::when",
+                "mobile",
+                "step",
+                "class",
+                "conflicting tracker paths",
+            ] {
+                assert!(log.contains(required), "{lang}: {log}");
+            }
+            assert!(!dir.join("unsafe").exists());
+        }
+    }
+}
+
+#[test]
+fn clients_keep_a_literal_dot_in_one_segment_and_escape_documentation() {
+    let tmp = edge_fixture();
+    let dir = tmp.path();
+    let plan = dir.join("opentp.yaml");
+    let event = dir.join("events/shop/when.yaml");
+    for file in [&plan, &event] {
+        let data = fs::read_to_string(file)
+            .unwrap()
+            .replace("first-time:", "page.url:")
+            .replace("shop::when", "shop*/when");
+        fs::write(file, data).unwrap();
+    }
+    for lang in ["ts", "kotlin", "swift"] {
+        let source = generated(dir, &[lang]);
+        assert!(source.contains("\"page.url\""), "{lang}: {source}");
+        assert!(!source.lines().any(|s| {
+            s.trim_start_matches([' ', '*'])
+                .trim_start()
+                .starts_with("`shop*/when")
+        }));
+    }
+    for file in [&plan, &event] {
+        let data = fs::read_to_string(file)
+            .unwrap()
+            .replace("page.url:", "'!!':");
+        fs::write(file, data).unwrap();
+    }
+    assert!(generated(dir, &["ts"]).contains(r#"params["!!"]"#));
+}
+
+#[test]
+fn checking_a_large_template_reads_the_last_byte_and_reports_later_render_errors() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let large = "☃".repeat(90_000);
+    fs::write(dir.join("long.txt"), &large).unwrap();
+    let path = dir.join("opentp.cli.yaml");
+    let runs = "opentp: 2026-11\ngenerate:\n  run:\n    - {generator: template, file: long.txt, output: out.txt}\n    - {generator: kotlin, target: android, output: app.kt}\n";
+    fs::write(&path, runs).unwrap();
+    status(dir, &[], 0);
+    status(dir, &["--check"], 0);
+    let out = dir.join("out.txt");
+    let mut bytes = fs::read(&out).unwrap();
+    assert!(bytes.len() >= large.len());
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&out, &bytes).unwrap();
+    assert!(status(dir, &["--check"], 1).contains("OUTDATED"));
+    fs::write(path, format!("{runs}tracker: {{type: amplitude}}\n")).unwrap();
+    let log = status(dir, &["--check"], 1);
+    assert!(
+        log.contains("OUTDATED")
+            && log.contains("generate.run[1]")
+            && !log.contains("Checked 2 outputs"),
+        "{log}"
+    );
+    assert_eq!(fs::read(out).unwrap(), bytes);
 }

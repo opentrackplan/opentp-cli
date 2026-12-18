@@ -90,7 +90,7 @@ pub(super) fn member(name: &str, def: &Value, required: bool, ctx: &Context) -> 
 }
 
 pub(super) fn event_doc(event: &Event, ctx: &Context, indent: &str) -> String {
-    let mut lines = vec![format!("`{}`", event.key)];
+    let mut lines = vec![format!("`{}`", comment_lines(&event.key).join(" "))];
     let defs = ctx.plan.defs();
     for (name, value) in entries(&event.taxonomy).filter(|(_, v)| !v.is_null() && *v != "") {
         if lines.len() == 1 {

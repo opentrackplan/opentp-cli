@@ -1,5 +1,5 @@
 //! One target's current methods, with no language-specific expressions.
-use super::Context;
+use super::{Context, layout::Layout};
 use crate::{
     model::{Dictionaries, Event, array, display, entries, numbers, strings, text},
     resolver::{Shape, layers::target_ids},
@@ -82,6 +82,7 @@ pub(super) struct Placement<'a> {
 pub(super) struct Method<'a> {
     pub event: &'a Event,
     pub fields: Vec<Placement<'a>>,
+    pub layout: Layout<'a>,
 }
 
 pub(super) struct CallPlan<'a> {
@@ -181,7 +182,13 @@ impl<'a> CallPlan<'a> {
         for &event in ctx.events {
             if let Some(view) = ctx.plan.view().event(event).target(target) {
                 let fields = plan.place(event, view.current()?, &ctx.plan.dicts)?;
-                plan.methods.push(Method { event, fields });
+                let layout = Layout::new(&fields)
+                    .map_err(|why| format!("Event '{}' on target {target}: {why}", event.key))?;
+                plan.methods.push(Method {
+                    event,
+                    fields,
+                    layout,
+                });
             }
         }
         Ok(plan)
@@ -244,7 +251,7 @@ impl<'a> CallPlan<'a> {
             let source = if app {
                 Source::App
             } else if let Some(v) = def.get("value") {
-                Source::Fixed(fixed(v, &dest)?)
+                Source::Fixed(fixed(v, &dest).map_err(|why| format!("{at}: field '{key}': {why}"))?)
             } else {
                 Source::Param
             };

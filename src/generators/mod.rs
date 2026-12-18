@@ -1,6 +1,7 @@
 //! Generators share event selection and effective payload resolution with validation.
 mod calls;
 pub(crate) mod example;
+mod layout;
 mod names;
 mod native;
 mod resolved;

@@ -322,7 +322,7 @@ fn render_method(
         )
         .unwrap(),
     }
-    let mut entities = IndexMap::new();
+    let entities = &method.layout.contexts;
     let mut body = String::new();
     let mut app = false;
     for f in &method.fields {
@@ -340,8 +340,7 @@ fn render_method(
             Destination::Data(p) => ("__data".to_owned(), p.as_slice()),
             Destination::Column(c) => ("__data".to_owned(), std::slice::from_ref(c)),
             Destination::Entity(alias, p) => {
-                let n = entities.len();
-                let index = entities.entry(*alias).or_insert(n);
+                let index = entities.get_index_of(*alias).expect("planned context");
                 (format!("__entity{index}"), p.as_slice())
             }
         };
@@ -372,12 +371,12 @@ fn render_method(
     };
     object("__data");
     let mut contexts = vec![];
-    for (alias, index) in entities {
+    for (index, alias) in entities.keys().enumerate() {
         let var = format!("__entity{index}");
         object(&var);
         let schema = string(
             lang,
-            calls.binding["contexts"][alias]
+            calls.binding["contexts"][*alias]
                 .as_str()
                 .ok_or_else(|| format!("Missing schema for context '{alias}'"))?,
         );

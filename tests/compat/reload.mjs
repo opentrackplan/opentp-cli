@@ -92,6 +92,29 @@ try {
     child.stdin.end();
     assert.equal(await done, 0);
     assert.deepEqual(tree(cache), baseline);
+    // A check consumes the same cached pin as generation. It must not repair a stale
+    // output, rewrite a checkout, or silently reuse the last available revision.
+    const generate = (code, ...args) => {
+      const result = spawnSync(resolve(process.argv[2]), ["generate", "json", "-o", "events.json", ...args], {
+        cwd: app,
+        env: { ...env, OPENTP_CACHE_DIR: cache, PATH: "" },
+        timeout: 30000,
+        encoding: "utf8",
+      });
+      if (result.error) throw result.error;
+      assert.equal(result.status, code, result.stderr);
+      assert.equal(result.stdout, "");
+      return result.stderr;
+    };
+    generate(0);
+    for (const [tag, code] of [["one", 0], ["second", 1], ["uncached", 2], ["one", 0]]) {
+      pin(tag);
+      const before = tree(app);
+      const log = generate(code, "--check");
+      assert.match(log, [/OK/, /OUTDATED/, /git is needed/][code]);
+      assert.deepEqual(tree(app), before);
+      assert.deepEqual(tree(cache), baseline);
+    }
     // An uncached pin needs Git. A file in the application checkout must not
     // be considered an executable when the process has no search path.
     pin("uncached");
@@ -106,7 +129,7 @@ try {
     assert.equal(missing.status, 2, missing.stderr);
     assert.match(missing.stderr, /git is needed .*not found on PATH/);
     assert.deepEqual(tree(cache), baseline);
-    console.log("MCP ref, index and validation reload verified");
+    console.log("MCP ref, index, validation reload and pinned generate --check verified");
   } finally {
     clearTimeout(timer);
     child.kill();

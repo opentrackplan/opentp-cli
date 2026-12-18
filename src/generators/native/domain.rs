@@ -99,14 +99,14 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
                 "public enum class {ty}(internal val rawValue: {scalar}) {{"
             )
             .unwrap();
-            for (name, value) in &param.cases {
+            for (name, value) in param.cases.iter() {
                 writeln!(out, "    {name}({}),", literal(lang, value, kind)?).unwrap();
             }
             out.push('}');
         }
         (Kotlin, true) => {
             writeln!(out,"public class {ty} private constructor(internal val rawValue: {scalar}) {{\n    public companion object {{").unwrap();
-            for (name, value) in &param.cases {
+            for (name, value) in param.cases.iter() {
                 writeln!(
                     out,
                     "        public val {name}: {ty} get() = {ty}({})",
@@ -118,7 +118,7 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
         }
         (Swift, false) => {
             writeln!(out, "public enum {ty} {{").unwrap();
-            for (name, _) in &param.cases {
+            for (name, _) in param.cases.iter() {
                 writeln!(out, "    case {name}").unwrap();
             }
             writeln!(
@@ -126,7 +126,7 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
                 "    fileprivate var rawValue: {scalar} {{\n        switch self {{"
             )
             .unwrap();
-            for (name, value) in &param.cases {
+            for (name, value) in param.cases.iter() {
                 writeln!(
                     out,
                     "        case .{name}: return {}",
@@ -138,7 +138,7 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
         }
         (Swift, true) => {
             writeln!(out,"public struct {ty} {{\n    fileprivate let rawValue: {scalar}\n    private init(_ value: {scalar}) {{ rawValue = value }}").unwrap();
-            for (name, value) in &param.cases {
+            for (name, value) in param.cases.iter() {
                 writeln!(
                     out,
                     "    public static var {name}: {ty} {{ {ty}({}) }}",
