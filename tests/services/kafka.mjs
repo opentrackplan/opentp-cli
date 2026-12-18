@@ -139,6 +139,10 @@ async function start(directory = 'logs') {
       'transaction.state.log.min.isr=1',
       'transaction.state.log.num.partitions=1',
       'auto.create.topics.enable=false',
+      // Only this disposable broker listens on loopback. Its controller and
+      // fixture writer use the local listener. SCRAM readers need topic ACLs.
+      'authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer',
+      'super.users=User:ANONYMOUS',
       'log.retention.bytes=64000000',
       'log.segment.bytes=8388608',
       'ssl.keystore.type=PKCS12',
@@ -222,6 +226,12 @@ function profiles() {
       usernameEnv: 'READER_USER',
       passwordEnv: 'READER_TOKEN',
     })
+  add('denied', 'bytes', sasl, 'sasl_tls', {
+    caFile: cert,
+    mechanism: 'scram_sha_512',
+    usernameEnv: 'READER_USER',
+    passwordEnv: 'READER_TOKEN',
+  })
   configure(sources, connections)
 }
 const scan = (name, ...args) => ['--source', name, '--from', 'earliest', ...args]
@@ -268,6 +278,12 @@ async function finite() {
     console.log(source, 'verified', workers, 'workers')
   }
   for (const source of ['untrusted', 'wronghost', 'missing']) await run(scan(source), 2)
+  for (const args of [scan('denied'), ['--source', 'denied', '--follow']]) {
+    const denied = await run(args, 2)
+    assert.match(denied.err, /Kafka access denied/)
+    assert.equal(denied.result, undefined)
+  }
+  console.log('The authenticated metadata-only reader was denied access to message values')
   await run(scan('scram256'), 2, { READER_TOKEN: 'wrong' })
   await run(scan('scram512'), 2, { READER_TOKEN: '' })
   const explicit = await run([
@@ -283,6 +299,34 @@ async function finite() {
   assert.equal(explicit.result.traffic.records, 2)
   assert.equal(explicit.result.source.partitions[0].next, '3')
   await run(['--source', 'events', '--partitions', '0', '--from', '0=0', '--until', '0=1234'], 2)
+}
+
+async function revokeRead() {
+  const child = command(['--source', 'scram512', '--follow', '--from', 'latest'])
+  const finish = once(child, 'close')
+  const timer = setTimeout(() => child.kill('SIGKILL'), 40000)
+  let stderr = ''
+  child.stderr.on('data', (data) => (stderr += data))
+  const reports = []
+  try {
+    for await (const line of createInterface({ input: child.stdout })) {
+      reports.push(JSON.parse(clean(line)))
+      if (reports.length === 1) {
+        assert.equal(reports[0].run.state, 'running')
+        await controlWriter('revoke')
+      }
+    }
+    const [exit] = await finish
+    assert.equal(exit, 2, clean(stderr))
+    assert.match(clean(stderr), /Kafka access denied/)
+    assert.equal(reports.at(-1).run.state, 'failed')
+    assert.equal(reports.at(-1).run.complete, false)
+    assert.ok(reports.every((r) => r.traffic.records === 0))
+    console.log('Revoking read access on an idle subscription stopped the reader explicitly')
+  } finally {
+    clearTimeout(timer)
+    await stop(child, finish)
+  }
 }
 
 async function resume() {
@@ -493,6 +537,7 @@ try {
   await start()
   profiles()
   await finite()
+  await revokeRead()
   await resume()
   await follow()
   await liveUi()

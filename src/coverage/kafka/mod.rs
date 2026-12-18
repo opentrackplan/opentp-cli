@@ -15,6 +15,7 @@ use super::{
 use checkpoint::{Checkpoint, Saved, digest};
 use krafka::{
     Kafka, TopicInfo,
+    admin::{AclOperation, DescribeTopicsOptions},
     consumer::{AutoOffsetReset, Consumer, IsolationLevel, TopicPartition},
 };
 use position::{Cut, Offsets, Range};
@@ -113,10 +114,37 @@ impl Reader {
         if self.local && meta.brokers.iter().any(|b| !loopback(b.host())) {
             return Err("A plaintext broker advertised a non-loopback address".into());
         }
-        meta.topics
+        // A metadata-only principal can list committed offsets even when
+        // Fetch is denied. Krafka backs off on that partition instead of
+        // returning an error from poll. Check the named topic at startup
+        // and on refresh, including a live reader waiting at the high end.
+        let description = self
+            .client
+            .admin()
+            .describe_topic(
+                &self.topic,
+                DescribeTopicsOptions::default().include_authorized_operations(true),
+            )
+            .await
+            .map_err(problem)?;
+        if description
+            .authorized_operations
+            .is_some_and(|ops| !ops.contains(AclOperation::Read))
+        {
+            return Err("Kafka access denied. Topic read permission is required".into());
+        }
+        let info = meta
+            .topics
             .into_iter()
             .find(|t| t.name == self.topic)
-            .ok_or_else(|| "Kafka topic not found".into())
+            .ok_or("Kafka topic not found")?;
+        if description.topic_id != [0; 16]
+            && info.topic_id != [0; 16]
+            && description.topic_id != info.topic_id
+        {
+            return Err("Kafka topic identity changed during discovery".into());
+        }
+        Ok(info)
     }
 
     async fn offsets(&self, ids: &BTreeSet<i32>, ts: i64) -> Result<Offsets, String> {

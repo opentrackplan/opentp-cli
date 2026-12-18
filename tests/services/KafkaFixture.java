@@ -7,6 +7,8 @@ import org.apache.kafka.clients.admin.*;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.acl.*;
+import org.apache.kafka.common.resource.*;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 
 public final class KafkaFixture {
@@ -17,6 +19,12 @@ public final class KafkaFixture {
     static final byte[] MARKER = "SYNTHETIC_KAFKA_HEADER".getBytes(StandardCharsets.UTF_8);
     static Properties config = new Properties();
     static byte[][] values;
+
+    static AclBinding permit(String topic, AclOperation operation) {
+        return new AclBinding(
+            new ResourcePattern(ResourceType.TOPIC, topic, PatternType.LITERAL),
+            new AccessControlEntry("User:tester", "*", operation, AclPermissionType.ALLOW));
+    }
 
     static KafkaProducer<byte[], byte[]> producer(boolean transaction, String codec) {
         var settings = new Properties();
@@ -75,6 +83,13 @@ public final class KafkaFixture {
                 new NewTopic(TIME,2,(short)1),new NewTopic(LIVE,2,(short)1),
                 new NewTopic(PACKED,2,(short)1),new NewTopic(CRASH,4,(short)1),new NewTopic(BAD,1,(short)1).configs(Map.of("max.message.bytes","2500000")));
             admin.createTopics(topics).all().get();
+            // The same SCRAM principal can read events and see the metadata
+            // of silver.bytes. Fetching bytes is deliberately unauthorized.
+            admin.createAcls(List.of(
+                permit(TOPIC, AclOperation.READ),
+                permit(TOPIC, AclOperation.DESCRIBE),
+                permit(BAD, AclOperation.DESCRIBE)
+            )).all().get();
             try(var p=producer(false, "zstd"); var tx=producer(true, "lz4")) {
                 long t=System.currentTimeMillis()-10000;
                 // Exercise several compressed batches and keep partition three empty.
@@ -128,6 +143,9 @@ public final class KafkaFixture {
                             p.flush();
                         }
                         case "compressed" -> compressedBatches();
+                        case "revoke" -> admin.deleteAcls(List.of(
+                            permit(TOPIC, AclOperation.READ).toFilter()
+                        )).all().get();
                         case "extend" -> admin.createPartitions(Map.of(LIVE,NewPartitions.increaseTo(3))).all().get();
                         case "trim" -> admin.deleteRecords(Map.of(FIRST,RecordsToDelete.beforeOffset(2))).all().get();
                         case "replace" -> {

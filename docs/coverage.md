@@ -137,7 +137,7 @@ Use a read-only account with access limited to the required metadata and data. P
 
 ## Kafka ranges
 
-The CLI reads JSON message values using manual assignment and `read_committed` isolation. It never joins an application group, commits its offsets or requests topic creation. Null values count as malformed tombstones. Keys, headers and duplicate message identifiers do not determine recognition. The reader accepts uncompressed, gzip, LZ4, Snappy and Zstandard batches.
+The CLI reads JSON message values using manual assignment and `read_committed` isolation. It checks topic read permission at startup and on metadata refresh when the broker reports authorized operations. Metadata visibility alone does not grant read permission. It never joins an application group, commits its offsets or requests topic creation. Null values count as malformed tombstones. Keys, headers and duplicate message identifiers do not determine recognition. The reader accepts uncompressed, gzip, LZ4, Snappy and Zstandard batches.
 
 ```sh
 opentp coverage --source kafka --from earliest

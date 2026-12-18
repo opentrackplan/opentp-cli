@@ -23,6 +23,9 @@ node ui/coverage-browser.mjs "$bin"
   aborted transactions, tail gaps, retention, time bounds, a disconnected
   reader, crash recovery and a live two-client session. The last check
   inspects existing group offsets and topic names.
+  The authenticated reader has read access on one topic and metadata
+  access only on another. Reading the second must fail before counting hits.
+  Removing the first permission must also stop the live, idle subscription.
   Windows replaces a topic by starting a fresh store under the same cluster ID.
   Set `OPENTP_TEST_RESTART=1` to exercise that path on other platforms.
 - `warehouse.mjs` starts a loopback ClickHouse server in a temporary directory.
