@@ -124,3 +124,17 @@ it('drops a pending request when switching targets', async () => {
   await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveTextContent('newClient()'))
   expect(screen.getByRole('tabpanel')).not.toHaveTextContent('AuthMethod.EMAIL')
 })
+
+it('lists the missing public inputs as text without a copy action', async () => {
+  stub(() => ({
+    ...sample,
+    status: 'noSafeExample',
+    fields: ['dimension_1', '<img src=x>'],
+  }))
+  const { container } = render(<TrackingCode {...props} />)
+  expect(await screen.findByRole('status')).toHaveTextContent('dimension_1')
+  expect(screen.getByRole('status')).toHaveTextContent('<img src=x>')
+  expect(container.querySelector('img')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Copy tracking code' })).toBeNull()
+  expect(screen.getByRole('tabpanel')).not.toHaveTextContent('AuthMethod.EMAIL')
+})

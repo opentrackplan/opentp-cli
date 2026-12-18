@@ -24,7 +24,7 @@ fn passes(checks: &Checks, def: &Value, value: &Value) -> bool {
     }) && checks.run(value, &def["checks"], &Value::Null).is_empty()
 }
 
-fn candidates(def: &Value, p: &Plan) -> Vec<Value> {
+fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
     let mut result = Vec::new();
     if let Some(v) = def.get("example") {
         result.push(v.clone());
@@ -48,7 +48,19 @@ fn candidates(def: &Value, p: &Plan) -> Vec<Value> {
             if count == 0 {
                 result.push(json!([]));
             } else if count <= 8 && def["items"]["type"] != "array" {
-                let items = candidates(&def["items"], p);
+                let item = &def["items"];
+                let mut items = Vec::new();
+                for candidate in candidates(item, p, checks) {
+                    if !items.contains(&candidate)
+                        && examples(&candidate, item, &p.dicts).is_empty()
+                        && passes(checks, item, &candidate)
+                    {
+                        items.push(candidate);
+                        if items.len() == count as usize || def["uniqueItems"] != true {
+                            break;
+                        }
+                    }
+                }
                 if let Some(first) = items.first() {
                     let items = if def["uniqueItems"] == true {
                         items.into_iter().take(count as usize).collect()
@@ -72,10 +84,11 @@ fn candidates(def: &Value, p: &Plan) -> Vec<Value> {
 
 fn example(p: &Plan, checks: &Checks, f: &Placement) -> Option<Value> {
     let def = &f.def;
-    let mut options = candidates(def, p);
-    if !f.required {
-        options.truncate(usize::from(def.get("example").is_some()));
-    }
+    let options = if f.required {
+        candidates(def, p, checks)
+    } else {
+        def.get("example").cloned().into_iter().collect()
+    };
     options.into_iter().find(|v| {
         if matches!(f.dest, Destination::Column("category" | "action"))
             && crate::model::display(v).is_empty()
@@ -110,6 +123,7 @@ pub(crate) fn render(ctx: &Context, key: &str, language: &str) -> Result<Value, 
         false,
     );
     let mut args = IndexMap::new();
+    let mut missing = Vec::new();
     for field in &method.fields {
         if !matches!(field.source, Source::Param) {
             continue;
@@ -122,9 +136,15 @@ pub(crate) fn render(ctx: &Context, key: &str, language: &str) -> Result<Value, 
         }
         if let Some(sample) = example(p, &checks, field) {
             args.insert(field.key, sample);
-        } else if field.required {
-            return Err("noSafeExample");
+        } else if field.required && missing.len() < 8 {
+            if field.key.len() > 256 {
+                return Err("tooLarge");
+            }
+            missing.push(field.key);
         }
+    }
+    if !missing.is_empty() {
+        return Ok(json!({"status":"noSafeExample", "fields":missing}));
     }
     let (imports, code) = if language == "ts" {
         let api = typescript::symbols(&calls).map_err(|_| "invalidSymbols")?;

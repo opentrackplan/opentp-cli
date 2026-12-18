@@ -27,7 +27,7 @@ Select a target on an event page and open **Tracking code**. Use the TypeScript,
 
 The panel uses a matching [generator run](/cli/config#generate) when available. Choose the run index when several configurations apply. Otherwise it labels the default named generator. A unique configured language takes priority over your last tab on this page. Historical versions link to the current payload. A deprecated event still has a method.
 
-The server builds the example locally from effective field constraints and the generated names. It omits protected arguments and withholds the call when a required value is protected or has no safe example. It never runs a webhook, opens a configured template or sends the event. You can still browse fields and try a logical hit if a binding or name conflict prevents code generation.
+The server builds the example locally from effective field constraints and the generated names. It omits protected arguments and withholds the call when a required value is protected or has no safe example. When no safe example exists, the panel lists up to eight affected field names. It never names a protected argument in that list. It never runs a webhook, opens a configured template or sends the event. You can still browse fields and try a logical hit if a binding or name conflict prevents code generation.
 
 ## Try a hit
 

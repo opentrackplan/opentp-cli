@@ -112,7 +112,7 @@ try {
   for (const language of ["ts", "kotlin", "swift"]) {
     const withheld = await example({ language });
     assert.equal(withheld.status, "protectedInput");
-    assert.ok(!("code" in withheld || "imports" in withheld));
+    assert.ok(!("code" in withheld || "imports" in withheld || "fields" in withheld));
   }
   write(root, file, login);
   write(root, "opentp.yaml", plan.replace("type: array, items", "type: array, pii: {kind: id}, items"));
@@ -130,13 +130,20 @@ try {
     (await example({ key: "onboarding::step_view", language: "ts" })).code,
     /methods: \["\w+",\s*"\w+"\]/,
   );
+  write(root, "opentp.yaml", plan.replace("items: {type: string, dict: methods}", "items: {type: string, minLength: 3}"));
+  const arrayCall = await example({ key: "onboarding::step_view", language: "ts" });
+  assert.match(arrayCall.code, /methods: \["example",\s*"xxx"\]/);
+  write(root, "opentp.yaml", plan);
   write(root, mobile, step);
   write(
     root,
     file,
     login.replace("dimension_1: {}", () => "dimension_1: {required: true, pattern: '^ZZZ$'}"),
   );
-  assert.equal((await example()).status, "noSafeExample");
+  const missing = await example();
+  assert.equal(missing.status, "noSafeExample");
+  assert.deepEqual(missing.fields, ["dimension_1"]);
+  assert.ok(!("code" in missing || "imports" in missing));
   write(
     root,
     "opentp.cli.yaml",

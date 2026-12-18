@@ -10,7 +10,7 @@ const explanation = {
   unsupportedBinding: 'This client cannot use the configured tracker.',
   invalidSymbols: 'Resolve the generated name conflicts to see a call.',
   protectedInput: 'A required argument is protected. Supply it in your application.',
-  noSafeExample: 'A required argument needs a valid example in the plan.',
+  noSafeExample: 'Add a valid example for each required field shown here.',
   tooLarge: 'This call is too large to preview.',
 }
 
@@ -125,7 +125,11 @@ function ClientCall({ event, target, generation, version }: Props) {
               </select>
             )}
             {data.status !== 'ready' ? (
-              <p role="status">{explanation[data.status]}</p>
+              <p role="status">
+                {explanation[data.status]}
+                {data.status === 'noSafeExample' &&
+                  data.fields.map((field) => <code key={field}> {field}</code>)}
+              </p>
             ) : (
               <>
                 <Code key={data.code} text={data.code} label="Copy tracking code" />

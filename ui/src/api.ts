@@ -58,14 +58,9 @@ export type Snippet = {
   runs: number[]
 } & (
   | { status: 'ready'; code: string; imports: string[] }
+  | { status: 'noSafeExample'; fields: string[] }
   | {
-      status:
-        | 'chooseRun'
-        | 'unsupportedBinding'
-        | 'invalidSymbols'
-        | 'protectedInput'
-        | 'noSafeExample'
-        | 'tooLarge'
+      status: 'chooseRun' | 'unsupportedBinding' | 'invalidSymbols' | 'protectedInput' | 'tooLarge'
     }
 )
 export type Detail = Entry & { payload: { target: string; versions: Version[] }[] }

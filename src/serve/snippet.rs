@@ -98,8 +98,10 @@ pub(super) fn snippet(s: &Snapshot, q: &Query) -> Result<Value> {
     };
     match example::render(&ctx, &e.key, lang) {
         Ok(value) => {
-            for k in ["status", "imports", "code"] {
-                result[k] = value[k].clone()
+            for k in ["status", "imports", "code", "fields"] {
+                if let Some(item) = value.get(k) {
+                    result[k] = item.clone();
+                }
             }
         }
         Err(reason) => result["status"] = reason.into(),
