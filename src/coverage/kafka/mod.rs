@@ -17,11 +17,12 @@ use krafka::{
     Kafka, TopicInfo,
     admin::{AclOperation, DescribeTopicsOptions},
     consumer::{AutoOffsetReset, Consumer, IsolationLevel, TopicPartition},
+    error::ErrorCode,
 };
 use position::{Cut, Offsets, Range};
 use serde_json::json;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     time::{Duration, Instant},
 };
 use workers::Workers;
@@ -63,6 +64,39 @@ fn problem(e: krafka::KrafkaError) -> String {
         "Kafka request failed. Check broker settings, TLS, topic and retained offsets"
     }
     .into()
+}
+
+/// A missing leader or a stale epoch can be temporary. Other errors,
+/// including denied access and invalid offsets, must surface immediately.
+fn offset_vector(
+    mut answers: HashMap<(String, i32), krafka::Result<i64>>,
+    topic: &str,
+    ids: &BTreeSet<i32>,
+    ts: i64,
+    may_retry: bool,
+) -> Result<Option<Offsets>, String> {
+    let mut vector = Offsets::new();
+    for &id in ids {
+        match answers.remove(&(topic.to_owned(), id)) {
+            Some(Ok(offset)) if offset >= 0 || (ts >= 0 && offset == -1) => {
+                vector.insert(id, offset);
+            }
+            Some(Ok(_)) => return Err("Invalid Kafka offset response".into()),
+            Some(Err(krafka::KrafkaError::Broker {
+                code:
+                    ErrorCode::FencedLeaderEpoch
+                    | ErrorCode::UnknownLeaderEpoch
+                    | ErrorCode::NotLeaderForPartition
+                    | ErrorCode::LeaderNotAvailable,
+                ..
+            }))
+            | None
+                if may_retry => {}
+            Some(Err(e)) => return Err(problem(e)),
+            None => return Err("Missing Kafka offset response".into()),
+        }
+    }
+    Ok((vector.len() == ids.len()).then_some(vector))
 }
 
 struct Reader {
@@ -147,21 +181,38 @@ impl Reader {
         Ok(info)
     }
 
-    async fn offsets(&self, ids: &BTreeSet<i32>, ts: i64) -> Result<Offsets, String> {
+    async fn offsets(
+        &self,
+        ids: &BTreeSet<i32>,
+        ts: i64,
+        scope: &TopicInfo,
+    ) -> Result<Offsets, String> {
         let partitions: Vec<_> = ids.iter().map(|&id| (self.topic.as_str(), id)).collect();
-        let mut offsets = self.consumer.offsets_for_times(&partitions, ts).await;
-        ids.iter()
-            .map(|&id| {
-                let offset = offsets
-                    .remove(&(self.topic.clone(), id))
-                    .ok_or("Missing Kafka offset response")?
-                    .map_err(problem)?;
-                if offset < 0 && (ts < 0 || offset != -1) {
-                    return Err("Invalid Kafka offset response".into());
-                }
-                Ok((id, offset))
-            })
-            .collect()
+        let mut retries = 0;
+        loop {
+            let answers = self.consumer.offsets_for_times(&partitions, ts).await;
+            let may_retry = retries < 3 && scope.topic_id != [0; 16];
+            if let Some(offsets) = offset_vector(answers, &self.topic, ids, ts, may_retry)? {
+                return Ok(offsets);
+            }
+            // A partition may be listed just before its leader can answer
+            // ListOffsets. Discard the whole partial vector. Never change
+            // the selected topic, partition set or applied cursor to retry.
+            retries += 1;
+            tokio::time::sleep(Duration::from_millis(100 * retries)).await;
+            let fresh = self.metadata().await?;
+            if fresh.topic_id != scope.topic_id
+                || fresh.partitions.len() != scope.partitions.len()
+                || scope
+                    .partitions
+                    .keys()
+                    .any(|id| !fresh.partitions.contains_key(id))
+            {
+                return Err(
+                    "Kafka topic identity or partition set changed during offset discovery".into(),
+                );
+            }
+        }
     }
 
     async fn continuity(&self, cut: &Cut, metadata: &TopicInfo) -> Result<(), String> {
@@ -235,9 +286,9 @@ impl Reader {
         } else {
             String::new()
         };
-        let low = self.offsets(&ids, -2).await?;
+        let low = self.offsets(&ids, -2, &metadata).await?;
         // ListOffsets honors the consumer's read_committed isolation level.
-        let high = self.offsets(&ids, -1).await?;
+        let high = self.offsets(&ids, -1, &metadata).await?;
         let mut cut = if let Some(saved) = saved {
             if saved.identity != identity || !saved.cut.partitions.keys().eq(ids.iter()) {
                 return Err("Coverage checkpoint belongs to a different plan, source, route, range mode or window".into());
@@ -277,7 +328,7 @@ impl Reader {
             saved.cut
         } else {
             let time = match range.lower {
-                Some(ts) => Some(self.offsets(&ids, ts).await?),
+                Some(ts) => Some(self.offsets(&ids, ts, &metadata).await?),
                 None => None,
             };
             let mut cut = Cut::new(range);
@@ -336,8 +387,8 @@ impl Reader {
             s.source_info["partitionsAdded"] = json!(true);
         }
         self.continuity(&scan.cut, &metadata).await?;
-        let low = self.offsets(&scan.ids, -2).await?;
-        let high = self.offsets(&scan.ids, -1).await?;
+        let low = self.offsets(&scan.ids, -2, &metadata).await?;
+        let high = self.offsets(&scan.ids, -1, &metadata).await?;
         for (&id, p) in &mut scan.cut.partitions {
             p.validate(id, low[&id], high[&id])?;
             p.low = low[&id];

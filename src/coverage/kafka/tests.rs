@@ -356,3 +356,48 @@ fn checkpoint_is_exclusive_atomic_private_and_detects_tampering() {
         assert!(Checkpoint::open(&dir.path().join("candidate")).is_err());
     }
 }
+
+#[test]
+fn offset_discovery_retries_only_whole_vectors_with_transient_leaders() {
+    fn response(code: ErrorCode) -> krafka::Result<i64> {
+        Err(krafka::KrafkaError::broker(code, "PRIVATE_SERVER_MESSAGE"))
+    }
+    let ids = BTreeSet::from([0, 1]);
+    let read = |a, b, retry| {
+        let answers = HashMap::from([(("t".into(), 0), a), (("t".into(), 1), b)]);
+        offset_vector(answers, "t", &ids, -1, retry)
+    };
+    for code in [
+        ErrorCode::FencedLeaderEpoch,
+        ErrorCode::UnknownLeaderEpoch,
+        ErrorCode::NotLeaderForPartition,
+        ErrorCode::LeaderNotAvailable,
+    ] {
+        assert_eq!(read(Ok(7), response(code), true).unwrap(), None);
+        let failure = read(Ok(7), response(code), false).unwrap_err();
+        assert!(!failure.contains("PRIVATE_SERVER_MESSAGE"));
+        let denied = read(
+            response(code),
+            response(ErrorCode::TopicAuthorizationFailed),
+            true,
+        );
+        assert!(denied.unwrap_err().contains("access denied"));
+    }
+    let partial = HashMap::from([(("t".into(), 0), Ok(9))]);
+    assert!(
+        offset_vector(partial.clone(), "t", &ids, -2, true)
+            .unwrap()
+            .is_none()
+    );
+    assert!(offset_vector(partial, "t", &ids, -2, false).is_err());
+    assert!(read(Ok(-1), Ok(8), true).is_err());
+    assert_eq!(
+        read(Ok(11), Ok(8), true).unwrap(),
+        Some(Offsets::from([(0, 11), (1, 8)]))
+    );
+    let by_time = HashMap::from([(("t".into(), 0), Ok(-1)), (("t".into(), 1), Ok(9))]);
+    assert_eq!(
+        offset_vector(by_time, "t", &ids, 123, true).unwrap(),
+        Some(Offsets::from([(0, -1), (1, 9)]))
+    );
+}
