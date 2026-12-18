@@ -10,7 +10,7 @@ sidebar:
 
 The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP. [Generate typed clients](/cli/generate#kotlin-and-swift) for TypeScript, Kotlin and Swift and run `opentp generate --check` to check for stale files in CI.
 
-opentp 0.14.0 reads **2026-11** and **2026-09**. Every included document
+opentp 0.15.0 reads **2026-11** and **2026-09**. Every included document
 declares the same `opentp` version as the root. To upgrade a January or
 September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
@@ -45,6 +45,7 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
 | [`match`](/cli/match) | Identify a hit and validate all recognized versions |
+| [`coverage`](/cli/coverage) | Compare processed JSONL, Kafka or ClickHouse hits to the current plan |
 | [`overlap`](/cli/overlap) | Explain shared hits across event pairs and show examples |
 | [`diff`](/cli/diff) | Compare the plan with a Git revision or directory and optionally enforce policies |
 | [`serve`](/cli/serve) | Browse the local reference, search and try a hit |
@@ -70,6 +71,7 @@ opentp fix
 
 # Review the plan
 opentp match hit.json --target web --json
+opentp coverage silver.jsonl --target web --json
 opentp overlap --target web --current-only
 opentp diff --fail-on breaking,new-overlap
 opentp serve --port 0

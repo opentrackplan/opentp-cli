@@ -27,6 +27,7 @@ import {
 } from './api'
 import { CopyButton, Device, Source } from './common'
 import { TrackingCode } from './TrackingCode'
+import { EventCoverage } from './Coverage'
 
 type Try = (trial: Trial) => void
 function Token({ value }: { value: string }) {
@@ -325,6 +326,14 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
           {status && <span className={'badge ' + status}>{status}</span>}
         </div>
         {description != null && <p className="lead">{label(description)}</p>}
+        {plan.coverageEnabled && (
+          <EventCoverage
+            key={JSON.stringify([plan.generation, e.key, target])}
+            generation={plan.generation}
+            event={e.key}
+            target={target}
+          />
+        )}
         {e.aliases.length > 0 && (
           <div className="constraint">
             <span>Aliases</span>

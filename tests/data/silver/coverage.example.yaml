@@ -1,0 +1,10 @@
+opentp: 2026-11
+coverage:
+  source: sample
+  target:
+    field: platform
+    map: {web: web, android: android, ios: ios}
+  sources:
+    sample:
+      type: jsonl
+      file: ./silver.jsonl

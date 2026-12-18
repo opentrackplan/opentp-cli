@@ -1,0 +1,7 @@
+opentp: 2026-11
+event:
+  key: catalog::search
+  payload:
+    android:
+      schema:
+        event_name: {value: search}

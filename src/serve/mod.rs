@@ -1,6 +1,7 @@
 //! Single loopback listener. A short lock protects the plan generation and
 //! indexes. Never hold it while waiting for a client to read or write bytes.
 mod api;
+mod coverage;
 mod http;
 mod snippet;
 
@@ -22,7 +23,7 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 struct Permit(Arc<AtomicUsize>);
 impl Drop for Permit {
@@ -55,9 +56,19 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
     let flag = running.clone();
     ctrlc::set_handler(move || flag.store(false, Ordering::Relaxed)).map_err(|e| e.to_string())?;
     let active = Arc::new(AtomicUsize::new(0));
+    let monitor = coverage::Monitor::start(o, store.pinned());
+    let mut revision = Instant::now();
     let shared = Arc::new(Mutex::new(store));
     eprintln!("OpenTrackPlan reference at http://{host}/");
     while running.load(Ordering::Relaxed) {
+        // Stop an old reader even if no browser is currently connected.
+        if let Some(view) = &monitor
+            && revision.elapsed() >= Duration::from_secs(1)
+            && let Ok(mut store) = shared.try_lock()
+        {
+            view.check(store.current().ok().map(|s| s.generation));
+            revision = Instant::now();
+        }
         match listener.accept() {
             Ok((socket, peer)) => {
                 if !peer.ip().is_loopback() || active.load(Ordering::Relaxed) >= 32 {
@@ -65,10 +76,10 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
                 }
                 active.fetch_add(1, Ordering::Relaxed);
                 let permit = Permit(active.clone());
-                let (state, name) = (shared.clone(), host.clone());
+                let (state, name, view) = (shared.clone(), host.clone(), monitor.clone());
                 let _ = thread::Builder::new().spawn(move || {
                     let _permit = permit;
-                    let _ = http::handle(socket, &name, &state);
+                    let _ = http::handle(socket, &name, &state, view.as_deref());
                 });
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(5)),
@@ -78,6 +89,9 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
                 return Ok(1);
             }
         }
+    }
+    if let Some(monitor) = monitor {
+        monitor.stop();
     }
     Ok(0)
 }

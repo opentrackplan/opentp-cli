@@ -1,0 +1,9 @@
+opentp: 2026-11
+event:
+  key: checkout::express
+  payload:
+    web:
+      schema:
+        event_name: {value: pay}
+        kind: {value: express}
+        receipt: {required: true}

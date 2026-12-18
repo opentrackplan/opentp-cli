@@ -1,0 +1,9 @@
+opentp: 2026-11
+event:
+  key: legacy::ping
+  lifecycle:
+    status: deprecated
+  payload:
+    web:
+      schema:
+        event_name: {value: ping}

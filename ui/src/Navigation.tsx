@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
+  ChartNoAxesCombined,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -24,7 +25,13 @@ import {
 } from './api'
 import { Modal, Problems } from './common'
 
-type NavProps = { plan: Plan; active: string; dictionary: string | null; close: () => void }
+type NavProps = {
+  plan: Plan
+  coverage?: boolean
+  active: string
+  dictionary: string | null
+  close: () => void
+}
 type Tree = { children: Map<string, Tree>; entries: Entry[]; count: number }
 const branch = (): Tree => ({ children: new Map(), entries: [], count: 0 })
 function treeOf(entries: Entry[]) {
@@ -99,7 +106,7 @@ function TreeItems({
   )
 }
 
-export function Navigation({ plan, active, dictionary, close }: NavProps) {
+export function Navigation({ plan, active, dictionary, close, coverage }: NavProps) {
   const [target, setTarget] = useState('')
   const [status, setStatus] = useState('')
   const statuses = [...new Set(plan.events.map((e) => e.lifecycle.status || 'Unspecified'))]
@@ -124,10 +131,21 @@ export function Navigation({ plan, active, dictionary, close }: NavProps) {
       parent = parent.parentElement?.closest('details') || null
     }
     row?.scrollIntoView?.({ block: 'nearest' })
-  }, [active, dictionary])
+  }, [active, dictionary, coverage])
   return (
     <nav ref={nav} aria-label="Plan navigation" className="navigation">
       <div className="nav-scroll">
+        {plan.coverageEnabled && (
+          <a
+            className="nav-row coverage-link"
+            href="#coverage"
+            aria-current={coverage ? 'page' : undefined}
+            onClick={close}
+          >
+            <ChartNoAxesCombined size={17} />
+            Coverage
+          </a>
+        )}
         <div className="nav-title">
           <Layers3 size={16} />
           Events<span>{rows.length}</span>

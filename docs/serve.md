@@ -45,6 +45,21 @@ The server listens only on IPv4 loopback. Open the exact printed URL. The servic
 
 Like `match` and `overlap`, `serve` never runs webhooks, fetches Git dependencies or executes generation settings. An application repository can use a directory or a previously cached pin. Run the normal application workflow to populate an absent cache first.
 
+## Observed coverage
+
+Enable a [named source](/cli/coverage#named-sources) explicitly. A file or ClickHouse query runs once. Kafka follows the live stream. The optional rolling window applies to Kafka.
+
+```sh
+opentp serve --coverage sample
+opentp serve --coverage kafka --connections ~/.config/opentp/connections.yaml --window 15m
+```
+
+Open **Coverage** in the navigation. The totals cover the selected source. Filter deployments by target, search or evidence, then expand a row to compare valid versions, recognition times, credit and observed overlaps. Each event page shows the same evidence for its selected target. A rolling interval uses completed processing-time buckets. Lifetime totals remain available.
+
+One reader serves every tab. The browser requests aggregate snapshots and pages of up to 100 deployments from the local server. It never receives source credentials, broker addresses or raw hits. Other local programs can read these aggregates too. Run the server on a trusted machine.
+
+A source failure leaves the plan reference available. Plan or settings edits stop the reader and invalidate its data. Restart `serve` to connect to the new revision. Reloading a browser tab never starts a new reader. Without `--coverage` the coverage endpoints are disabled.
+
 ## Building from source
 
 A development build without UI assets prints build instructions. From the CLI checkout with Node.js 24 and the pinned Rust toolchain, run the following commands.

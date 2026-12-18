@@ -12,6 +12,7 @@ export type Entry = {
 export type Dictionary = { name: string; type: string; count: number }
 export type Problem = { file: string; path: string; rule?: string }
 export type Plan = {
+  coverageEnabled?: boolean
   generation: number
   info: { title: string; description?: string; version: string }
   opentp: string

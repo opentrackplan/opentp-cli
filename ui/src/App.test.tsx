@@ -10,7 +10,7 @@ const plan: Plan = {
   info: { title: 'Review', version: '1' },
   generation: 11,
   opentp: '2026-11',
-  cli: '0.14.0',
+  cli: '0.15.0',
   targets: ['web', 'ios'],
   taxonomy: [],
   warnings: [],

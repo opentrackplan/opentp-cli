@@ -47,6 +47,13 @@ registry. Use only a trusted binary and test installers in disposable homes.
 
 [Client tests](../clients/README.md) compile and execute generated calls, test all three tracker modes and compare the SDK records. Run `node tests/clients/snippets.mjs ./target/release/opentp` with the embedded UI to exercise the local example endpoint.
 
+## Coverage
+
+Run `node tests/services/native.mjs ./target/release/opentp` to verify startup, linkage,
+and file and stdin results on the synthetic [silver fixture](../data/silver/).
+See [real service tests](../services/README.md) for the disposable broker and database,
+and [benchmarks](../bench/README.md) for the seeded matcher and load generator.
+
 ## Reference UI and inspection
 
 The [analysis tests](../analysis.rs) and [shared cases](../data/analysis.json)
@@ -63,6 +70,7 @@ bin=./target/release/opentp
 node tests/compat/serve.mjs "$bin"
 node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs "$bin"
+node ui/coverage-browser.mjs "$bin"
 ```
 
 The HTTP checks run the CLI with an empty PATH, compare all assets and the

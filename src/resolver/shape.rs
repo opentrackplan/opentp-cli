@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 #[cfg(test)]
 thread_local! {
-    static VISITS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static VISITS: std::cell::RefCell<Option<Vec<(String, String)>>> = const { std::cell::RefCell::new(None) };
 }
 
 pub struct Shape<'a> {
@@ -21,7 +21,11 @@ pub struct Shape<'a> {
 impl<'a> Shape<'a> {
     pub fn new(plan: &'a Plan, target: &'a Target, version: &'a Version) -> Self {
         #[cfg(test)]
-        VISITS.with_borrow_mut(|v| v.push((target.target.clone(), version.key.clone())));
+        VISITS.with_borrow_mut(|v| {
+            if let Some(v) = v {
+                v.push((target.target.clone(), version.key.clone()));
+            }
+        });
         Self {
             version,
             target,
@@ -77,7 +81,7 @@ fn client_runs_only_materialize_selected_current_payloads_after_validation() {
     let (mut store, groups) = Store::start(&options, Log::new("fatal", false).unwrap()).unwrap();
     let snapshot = store.current().unwrap();
     for (run, target) in [(2, "web"), (3, "android"), (4, "ios")] {
-        VISITS.with_borrow_mut(Vec::clear);
+        VISITS.with_borrow_mut(|v| *v = Some(Vec::new()));
         let result = snapshot
             .call(
                 groups,
@@ -86,6 +90,11 @@ fn client_runs_only_materialize_selected_current_payloads_after_validation() {
             )
             .unwrap();
         assert_eq!(result["eventCount"], 1);
-        VISITS.with_borrow(|items| assert_eq!(items, &[(target.to_string(), "v2".to_string())]));
+        VISITS.with_borrow_mut(|items| {
+            assert_eq!(
+                items.take().unwrap(),
+                [(target.to_string(), "v2".to_string())]
+            )
+        });
     }
 }

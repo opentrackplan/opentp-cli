@@ -177,21 +177,29 @@ pub(super) fn request(
     path: &str,
     q: &Query,
     body: &[u8],
+    monitor: Option<&super::coverage::Monitor>,
 ) -> Result<(u16, Value)> {
-    if !matches!(
-        path,
-        "/api/status"
-            | "/api/plan"
-            | "/api/event"
-            | "/api/snippet"
-            | "/api/dictionary"
-            | "/api/search"
-            | "/api/overlap"
-            | "/api/match"
-    ) {
+    let is_coverage = matches!(path, "/api/coverage" | "/api/coverage/events") && monitor.is_some();
+    if !is_coverage
+        && !matches!(
+            path,
+            "/api/status"
+                | "/api/plan"
+                | "/api/event"
+                | "/api/snippet"
+                | "/api/dictionary"
+                | "/api/search"
+                | "/api/overlap"
+                | "/api/match"
+        )
+    {
         return Err((404, "Unknown endpoint"));
     }
-    let Ok(s) = store.current() else {
+    let snapshot = store.current();
+    if let Some(m) = monitor {
+        m.check(snapshot.as_ref().ok().map(|s| s.generation));
+    }
+    let Ok(s) = snapshot else {
         return Ok((
             422,
             json!({"error":"Cannot load opentp.yaml or the CLI configuration. Run opentp validate for details, then save your changes."}),
@@ -226,7 +234,14 @@ pub(super) fn request(
     }
     let mut data = match path {
         "/api/status" => json!({"bundle":bundle::DIGEST}),
-        "/api/plan" => plan(s),
+        "/api/plan" => {
+            let mut out = plan(s);
+            if monitor.is_some() {
+                out["coverageEnabled"] = json!(true);
+            }
+            out
+        }
+        "/api/coverage" | "/api/coverage/events" => monitor.unwrap().request(s, path, q)?,
         "/api/snippet" => super::snippet::snippet(s, q)?,
         "/api/event" => {
             let (e, _) = get("key")

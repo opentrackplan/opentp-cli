@@ -24,8 +24,8 @@ export function fixture(id = "recognizedHits") {
   for (const [file, doc] of Object.entries(getCase(id).files)) write(dir, file, doc);
   return { dir, dispose: () => rmSync(dir, { recursive: true, force: true }) };
 }
-export async function serve(binary, root) {
-  const child = spawn(resolve(binary), ["serve", "--port", "0", "--root", resolve(root)], {
+export async function serve(binary, root, extra = []) {
+  const child = spawn(resolve(binary), ["serve", "--port", "0", "--root", resolve(root), ...extra], {
     stdio: ["ignore", "pipe", "pipe"],
     env: cliEnv,
   });

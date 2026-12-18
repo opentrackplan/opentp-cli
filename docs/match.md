@@ -7,6 +7,8 @@ description: Find every event and version that recognizes one logical analytics 
 
 Use `match` to answer two questions about **one hit**. Which event keys could this be? Does the payload satisfy the fields of each recognized version?
 
+For a stream of processed hits, [coverage](/cli/coverage) uses this same evaluator and reports aggregate counts. Both commands select candidates by identity constraints, then check every possible version. The index never assumes a field named `event_name`. Optional identities, historical versions and events without identity constraints all participate.
+
 From the [getting started](/cli/getting-started) plan, run the following command.
 
 ```sh

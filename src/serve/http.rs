@@ -1,4 +1,4 @@
-use super::{api, bundle};
+use super::{api, bundle, coverage::Monitor};
 use crate::{matching::input::MAX_BYTES, model::numbers, snapshot::Store};
 use serde_json::{Value, json};
 use std::{
@@ -30,7 +30,12 @@ impl Response {
         }
     }
 }
-pub(super) fn handle(mut socket: TcpStream, host: &str, state: &Mutex<Store>) -> io::Result<()> {
+pub(super) fn handle(
+    mut socket: TcpStream,
+    host: &str,
+    state: &Mutex<Store>,
+    monitor: Option<&Monitor>,
+) -> io::Result<()> {
     // BSD sockets can inherit O_NONBLOCK from the listener. Each client
     // has its own worker, so wait for fragmented requests up to the timeout.
     socket.set_nonblocking(false)?;
@@ -43,7 +48,7 @@ pub(super) fn handle(mut socket: TcpStream, host: &str, state: &Mutex<Store>) ->
     if socket.peek(&mut [0u8; 1])? == 0 {
         return Ok(());
     }
-    let res = read(&mut socket, host, state)
+    let res = read(&mut socket, host, state, monitor)
         .unwrap_or_else(|(status, message)| Response::json(status, json!({"error":message})));
     let reason = match res.status {
         200 => "OK",
@@ -91,7 +96,12 @@ fn query(q: &str) -> Result<Query> {
     }
     Ok(output)
 }
-fn read(stream: &mut TcpStream, host: &str, state: &Mutex<Store>) -> Result<Response> {
+fn read(
+    stream: &mut TcpStream,
+    host: &str,
+    state: &Mutex<Store>,
+    monitor: Option<&Monitor>,
+) -> Result<Response> {
     let start = Instant::now();
     let mut bytes = Vec::new();
     let mut buf = [0; 4096];
@@ -207,6 +217,7 @@ fn read(stream: &mut TcpStream, host: &str, state: &Mutex<Store>) -> Result<Resp
         body.extend_from_slice(&buf[..n]);
     }
     let mut store = state.lock().map_err(|_| (503, "Plan unavailable"))?;
-    let (status, result) = api::request(&mut store, path, &q, &body)?;
+    let (status, result) = api::request(&mut store, path, &q, &body, monitor)?;
+    drop(store);
     Ok(Response::json(status, result))
 }

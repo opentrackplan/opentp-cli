@@ -1,0 +1,9 @@
+opentp: 2026-11
+event:
+  key: onboarding::step_view
+  payload:
+    mobile:
+      schema:
+        event_name: {value: step_view}
+        step_index: {required: true}
+        is_trial: {}

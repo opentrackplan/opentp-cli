@@ -7,7 +7,7 @@ use crate::{
     SEPTEMBER_VERSION, SPEC_VERSION, VERSION,
     diagnostics::{Log, stdout},
 };
-pub use args::{Command, Options};
+pub use args::{Command, CoverageOptions, Options};
 
 const HELP: &str = concat!(include_str!("help.txt"), "\n");
 
@@ -56,6 +56,7 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
             "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nAlso reads: {SEPTEMBER_VERSION}\n"
         ))?,
         Command::Validate | Command::Fix => return validate(options, log),
+        Command::Coverage => return crate::coverage::run(options, log),
         Command::Match => return crate::matching::run(options, log),
         Command::Overlap => return crate::inspection::run(options, log),
         Command::Diff => return crate::diff::run(options, log),

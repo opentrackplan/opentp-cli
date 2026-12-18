@@ -27,6 +27,7 @@ releases/
 
 # Testing
 coverage/
+!src/coverage/
 .nyc_output/
 
 # TypeScript

@@ -61,6 +61,9 @@ pub fn check_shape(document: &crate::parser::Document, label: &str) -> Result<()
     }
     let errors = problems(&document.value);
     if errors.is_empty() {
+        if let Some(v) = document.value.get("coverage") {
+            crate::coverage::config::check(v).map_err(|e| format!("{label}: {e}"))?;
+        }
         Ok(())
     } else {
         Err(lines(errors.iter().map(|e| format!("{label}: {e}"))))

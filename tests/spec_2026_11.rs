@@ -304,7 +304,7 @@ fn explicit_upgrade_preserves_headers_source_and_exclusions() {
     write(
         root,
         "opentp.cli.yml",
-        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.15\"\n",
+        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.16\"\n",
     );
     write(root, "events/lost.yml", [0xff, 0x1]);
     let unchanged = migrate(root, &["--check"], 0);
@@ -425,7 +425,7 @@ fn january_uses_one_review_and_matches_the_staged_route() {
             .all(|w| w["path"] != "cli")
     );
     let direct = fs::read_to_string(root.join(setting)).unwrap();
-    assert!(direct.contains("cli: \">=0.14 <0.15\""));
+    assert!(direct.contains("cli: \">=0.15 <0.16\""));
     assert_eq!(snapshot(root), snapshot(other.path()));
     assert_eq!(
         run(root, &["generate", "json"], 0)["info"]["version"],
@@ -911,11 +911,11 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
     let settings = "tools/selected.yaml";
     let args = ["--to", NOV, "--cli-config", settings];
     for (pin, warn) in [
-        (">=0.12 <0.15", true),
+        (">=0.12 <0.16", true),
         ("*", true),
-        ("0.11.0 || ^0.14.0", true),
+        ("0.11.0 || ^0.15.0", true),
         (">0.12.1", false),
-        (">=0.12.2 <0.15", false),
+        (">=0.12.2 <0.16", false),
         (opentp::VERSION, false),
         ("", false),
     ] {
@@ -936,7 +936,7 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
                 let w = &r["warnings"][0];
                 assert_eq!(w["file"], settings);
                 assert_eq!(w["path"], "cli");
-                for part in [pin, "0.12.2", ">=0.14 <0.15", NOV] {
+                for part in [pin, "0.12.2", ">=0.15 <0.16", NOV] {
                     assert!(text(&w["message"]).contains(part), "{w}");
                 }
             }
@@ -970,7 +970,7 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
 
 #[test]
 fn incompatible_plan_and_application_pins_fail_before_any_write() {
-    for pin in ["0.12.1", ">=0.12.2 <0.13", ">=0.15"] {
+    for pin in ["0.12.1", ">=0.12.2 <0.13", ">=0.14 <0.15", ">=0.16"] {
         let dir = september("baseline");
         let root = dir.path();
         write(
@@ -1001,9 +1001,9 @@ fn incompatible_plan_and_application_pins_fail_before_any_write() {
         let root = dir.path();
         let app = root.join("app");
         for (plan_pin, app_pin, status) in [
-            (pin, ">=0.12.2 <0.15", 2),
-            (">=0.12.2 <0.15", pin, 2),
-            (">=0.12 <0.15", ">=0.12.2 <0.15", 0),
+            (pin, ">=0.12.2 <0.16", 2),
+            (">=0.12.2 <0.16", pin, 2),
+            (">=0.12 <0.16", ">=0.12.2 <0.16", 0),
         ] {
             write(
                 root,

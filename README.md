@@ -39,7 +39,7 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-CLI 0.14.0 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.15.0 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +62,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.14.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.15.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.14.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.15.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -169,7 +169,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.14 <0.15"
+cli: ">=0.15 <0.16"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -234,12 +234,34 @@ opentp migrate --root ./copy --to 2026-11 --check
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.14 <0.15"`,
+Update the plan and application pins, for example `cli: ">=0.15 <0.16"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.
 A repository that stays on `2026-01` can keep `OPENTP_VERSION=0.9.1`.
 See [the migration guide](docs/migrate.md).
+
+## Observe processed events
+
+Point the CLI at a file or pipe of logical payloads with fields at the top level.
+One valid, uniquely identified current hit covers that event on its target.
+See the [coverage guide](docs/coverage.md) for source setup and a [worked example](tests/data/silver).
+
+```sh
+opentp coverage silver.jsonl --target web
+cat silver.jsonl | opentp coverage - --target web --json
+
+# With named sources and local connection profiles
+opentp coverage --source kafka --since 2h
+opentp coverage --source kafka --follow --window 15m
+opentp coverage --source clickhouse --since 7d
+opentp serve --coverage kafka
+```
+
+The single executable includes both readers. Kafka reads committed data without
+joining an application group. ClickHouse runs a bounded projection. Keep server
+addresses and credential references in an operator-managed file outside the plan.
+Plain `opentp serve` continues to work offline.
 
 ## CLI Commands
 
@@ -248,6 +270,7 @@ See [the migration guide](docs/migrate.md).
 | `opentp validate` | Validate the plan (the default command) |
 | `opentp fix` | Rewrite `event.key` from `keygen` in `opentp.cli.yaml` (only the key's text changes; comments and formatting stay), then validate |
 | [`opentp match hit.json --target web`](docs/match.md) | Recognize one logical JSON hit and validate every matching version |
+| [`opentp coverage silver.jsonl --target web`](docs/coverage.md) | Measure current event coverage and explain historical, ambiguous and invalid traffic from JSONL, Kafka or ClickHouse |
 | [`opentp overlap`](docs/overlap.md) | Inspect every intersecting event pair and replay recognition examples |
 | [`opentp diff`](docs/diff.md) | Compare working files with a local commit or another plan and optionally fail CI |
 | [`opentp serve`](docs/serve.md) | Browse the plan, search and test a hit in a local read-only reference |

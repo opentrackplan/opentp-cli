@@ -238,6 +238,33 @@ impl Participant {
     }
 }
 
+/// Both postings are sorted by canonical participant order. Merge without
+/// allocating or visiting an event twice when its versions disagree.
+#[derive(Default)]
+struct ProbeIds<'a> {
+    allowed: &'a [usize],
+    free: &'a [usize],
+}
+impl Iterator for ProbeIds<'_> {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        let next = match (self.allowed.first(), self.free.first()) {
+            (Some(a), Some(b)) => *a.min(b),
+            (Some(a), None) | (None, Some(a)) => *a,
+            _ => return None,
+        };
+        // One event can occur on both sides through two different versions.
+        if self.allowed.first() == Some(&next) {
+            self.allowed = &self.allowed[1..];
+        }
+        if self.free.first() == Some(&next) {
+            self.free = &self.free[1..];
+        }
+        Some(next)
+    }
+}
+
 #[derive(Default)]
 struct Posting {
     values: HashMap<String, Vec<usize>>,
@@ -246,6 +273,8 @@ struct Posting {
 }
 #[derive(Default)]
 struct TargetIndex {
+    identity: HashSet<String>,
+    probes: Vec<String>,
     participants: Vec<usize>,
     by_field: HashMap<String, Posting>,
 }
@@ -273,6 +302,7 @@ impl TargetIndex {
         }
         // Index only useful partitions. A field that almost nobody defines
         // would require a large complement list and cannot narrow most queries.
+        out.identity = out.by_field.keys().cloned().collect();
         let min = out.participants.len().div_ceil(8);
         out.by_field.retain(|_, post| post.defined >= min);
         for (field, post) in &mut out.by_field {
@@ -285,8 +315,56 @@ impl TargetIndex {
                 }
             }
         }
+        // Probe only the most selective fields. A field without a posting
+        // still participates in the full predicate check below.
+        let mut rank: Vec<_> = out
+            .by_field
+            .iter()
+            .map(|(name, post)| {
+                let avg = post
+                    .values
+                    .values()
+                    .map(Vec::len)
+                    .sum::<usize>()
+                    .div_ceil(post.values.len().max(1));
+                (post.free.len() + avg, name)
+            })
+            .collect();
+        rank.sort_unstable();
+        out.probes = rank.into_iter().take(4).map(|(_, f)| f.clone()).collect();
         out
     }
+
+    fn lookup(&self, tokens: &HashMap<&str, String>, exhaustive: bool) -> ProbeIds<'_> {
+        let mut ids = ProbeIds {
+            allowed: &self.participants,
+            free: &[],
+        };
+        if exhaustive {
+            return ids;
+        }
+        let mut size = ids.allowed.len();
+        for field in &self.probes {
+            let post = &self.by_field[field];
+            let token = tokens.get(field.as_str()).map_or(ABSENT, String::as_str);
+            let bucket = post.values.get(token).map_or(&[][..], Vec::as_slice);
+            // Any recognizing version either accepts this typed token or
+            // leaves the field free. Each union is a safe superset.
+            let bound = bucket.len() + post.free.len();
+            if bound < size {
+                ids = ProbeIds {
+                    allowed: bucket,
+                    free: &post.free,
+                };
+                size = bound;
+                if bound == 0 {
+                    break;
+                }
+            }
+        }
+        ids
+    }
+
     fn candidates(&self, p: &Predicate, start: usize, out: &mut Vec<usize>) {
         let mut best = None;
         let mut size = self.participants.len();
@@ -531,14 +609,46 @@ impl OverlapIndex {
             targets: bases.keys().cloned().collect(),
         }
     }
-    pub(crate) fn terms(&self, target: &str) -> impl Iterator<Item = (&str, &VersionPredicate)> {
+    pub(crate) fn point<'s, 'h>(
+        &'s self,
+        target: &str,
+        hit: &'h Value,
+        exhaustive: bool,
+    ) -> (
+        HashMap<&'h str, String>,
+        impl Iterator<Item = (&'s str, &'s VersionPredicate)> + use<'s>,
+    ) {
         let index = self.targets.iter().position(|name| name == target);
-        self.events.iter().flat_map(move |e| {
-            index
-                .into_iter()
-                .flat_map(move |t| e.targets[t].iter().map(move |term| (e.key(), term)))
-        })
+        let mut tokens = HashMap::new();
+        let mut ids = ProbeIds::default();
+        if let Some(t) = index {
+            let ix = &self.indexes[t];
+            // Avoid formatting unused collector IDs, timestamps and contexts.
+            if ix.identity.len() < hit.as_object().map_or(0, |v| v.len()) {
+                for name in &ix.identity {
+                    if let Some((key, value)) = hit.as_object().and_then(|v| v.get_key_value(name))
+                    {
+                        tokens.insert(key.as_str(), value_token(value));
+                    }
+                }
+            } else {
+                for (key, value) in crate::model::entries(hit) {
+                    if ix.identity.contains(key) {
+                        tokens.insert(key.as_str(), value_token(value));
+                    }
+                }
+            }
+            ids = ix.lookup(&tokens, exhaustive);
+        }
+        let terms = ids.flat_map(move |id| {
+            let event = &self.events[id];
+            event.targets[index.expect("participant has a target")]
+                .iter()
+                .map(move |term| (event.key(), term))
+        });
+        (tokens, terms)
     }
+
     fn candidates(&self, event: &Participant, start: usize, out: &mut Vec<usize>) {
         out.clear();
         for (t, index) in self.indexes.iter().enumerate() {

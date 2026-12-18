@@ -1,19 +1,20 @@
 //! Recognition is the OR of version predicates. Validate every recognized
 //! version independently, even when a different key already has a valid hit.
 pub mod input;
+pub(crate) mod prepared;
+#[cfg(test)]
+mod tests;
+mod validate;
+pub(crate) use validate::Verdict;
 
 use crate::{
-    checks::{Checks, Kind},
     cli::Options,
     config::plan::Plan,
     diagnostics::{Log, count, report, stdout},
-    model::{array, entries, text},
-    resolver::Shape,
+    model::{entries, text},
+    resolver::{Shape, Target},
     snapshot::Snapshot,
-    validation::{
-        fields::bounded_problems,
-        overlap::{Predicate, value_token},
-    },
+    validation::overlap::{Predicate, VersionPredicate, value_token},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -48,38 +49,6 @@ pub struct Row {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
 }
-impl Row {
-    fn record(&mut self, skipped: bool, issue: Value) {
-        let list = if skipped {
-            &mut self.skipped_checks
-        } else {
-            &mut self.issues
-        };
-        if list.len() < ISSUE_LIMIT {
-            list.push(issue);
-        } else {
-            self.truncated = true;
-        }
-    }
-    fn checks(&mut self, checks: &Checks<'_>, value: &Value, field: &Value, segments: &Value) {
-        for (id, params) in entries(&field["checks"]) {
-            if params == false {
-                continue;
-            }
-            if matches!(checks.kind(id), Kind::Unknown | Kind::Reserved) || checks.is_webhook(id) {
-                self.record(true, json!({"id":id,"segments":segments}));
-            } else if !checks
-                .run(value, &json!({(id):params}), &Value::Null)
-                .is_empty()
-            {
-                // Rule messages can contain submitted values. Never forward them.
-                self.record(false, json!({"code":"check","id":id,"segments":segments}));
-            }
-        }
-    }
-}
-
-/// Caller has established membership, including any fixed value or allowed set.
 pub(crate) fn validate(
     plan: &Plan,
     key: &str,
@@ -87,61 +56,7 @@ pub(crate) fn validate(
     predicate: &Predicate,
     hit: &Value,
 ) -> Row {
-    let checks = Checks::new(
-        &plan.spec()["checks"],
-        &plan.settings["checks"]["bindings"],
-        false,
-    );
-    let mut row = Row {
-        key: key.into(),
-        version: shape.id().map(str::to_owned),
-        current: shape.current(),
-        deprecated: shape.deprecated,
-        unconstrained: predicate.constrained.is_empty(),
-        extra_count: entries(hit)
-            .filter(|(k, _)| !shape.fields.contains_key(k.as_str()))
-            .count(),
-        ..Row::default()
-    };
-    for (&name, item) in &shape.fields {
-        let field = &item.field;
-        let v = &hit[name];
-        if v.is_null() {
-            if shape.required(field) {
-                row.record(false, json!({"code":"required","segments":[name]}));
-            }
-            continue;
-        }
-        for problem in bounded_problems(v, field, &plan.dicts, ISSUE_LIMIT + 1 - row.issues.len()) {
-            let mut segments = vec![json!(name)];
-            if let Some(i) = problem
-                .suffix
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .and_then(|s| s.parse::<usize>().ok())
-            {
-                segments.push(json!(i));
-            }
-            row.record(false, json!({"code":problem.code,"segments":segments}));
-            if row.issues.len() == ISSUE_LIMIT && row.truncated {
-                break;
-            }
-        }
-        row.checks(&checks, v, field, &json!([name]));
-        if field["items"]["checks"].is_object() {
-            for (i, item) in array(v).iter().enumerate().filter(|(_, v)| !v.is_null()) {
-                row.checks(&checks, item, &field["items"], &json!([name, i]));
-            }
-        }
-    }
-    row.validation = if !row.issues.is_empty() {
-        "invalid"
-    } else if !row.skipped_checks.is_empty() {
-        "incomplete"
-    } else {
-        "valid"
-    };
-    row
+    validate::detailed(plan, key, shape, predicate, hit).0
 }
 
 #[derive(Serialize)]
@@ -162,6 +77,98 @@ pub struct Report {
     hint: Option<&'static str>,
 }
 
+#[derive(Clone, Copy, Default)]
+struct Selection<'a> {
+    current_only: bool,
+    expected: Option<&'a str>,
+    details: bool,
+    exhaustive: bool,
+}
+
+#[derive(Default)]
+struct ResultSet {
+    recognized: usize,
+    valid: usize,
+    current_valid: bool,
+    incomplete: bool,
+    expected_recognized: bool,
+    expected_valid: bool,
+    expectation_issues: Vec<Value>,
+    envelope: bool,
+}
+impl ResultSet {
+    fn outcome(&self) -> &'static str {
+        match self.recognized {
+            0 => "unmatched",
+            1 if self.valid > 0 => "matched",
+            1 if self.incomplete => "incomplete",
+            1 => "invalid",
+            _ => "ambiguous",
+        }
+    }
+}
+
+/// Both collectors visit the same ordered versions. A hit can pass several
+/// versions of a key, so count transitions between keys instead of rows.
+fn visit<'s>(
+    s: &'s Snapshot,
+    target: &str,
+    hit: &Value,
+    mode: Selection<'_>,
+    mut collect: impl FnMut(&'s str, &'s Target, &'s VersionPredicate) -> Verdict,
+) -> ResultSet {
+    let mut result = ResultSet::default();
+    let mut last_key = None;
+    let mut last_valid = None;
+    let nested: HashSet<_> = if mode.details {
+        entries(hit)
+            .flat_map(|(_, item)| entries(item).map(|(k, _)| k.as_str()))
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    // These two diagnostics depend on rejected versions as well.
+    let exhaustive = mode.exhaustive || mode.expected.is_some() || !nested.is_empty();
+    let (tokens, candidates) = s.overlap().point(target, hit, exhaustive);
+    for (key, term) in candidates {
+        let expected = mode.expected == Some(key);
+        let mismatch = term.predicate.mismatch(&tokens);
+        if mismatch.is_some() && !expected && (nested.is_empty() || result.envelope) {
+            continue;
+        }
+        let event = s.by_key(key).expect("validated event");
+        let t = &event.resolved(&s.plan.config, &s.plan.dicts).targets[target];
+        if mode.current_only && t.current != term.version {
+            continue;
+        }
+        if !result.envelope {
+            result.envelope = nested.iter().any(|k| term.predicate.fields.contains(*k));
+        }
+        if let Some(field) = mismatch {
+            if expected {
+                result.expectation_issues.push(json!({"version":t.versioned.then_some(&term.version),"code":"identity","segments":[field]}));
+            }
+            continue;
+        }
+        let verdict = collect(key, t, term);
+        if last_key != Some(key) {
+            result.recognized += 1;
+            last_key = Some(key);
+        }
+        result.expected_recognized |= expected;
+        if verdict == Verdict::Valid {
+            if last_valid != Some(key) {
+                result.valid += 1;
+                last_valid = Some(key);
+            }
+            result.current_valid |= t.current == term.version;
+            result.expected_valid |= expected;
+        }
+        result.incomplete |= verdict == Verdict::Incomplete;
+    }
+    result
+}
+
 pub fn evaluate(
     s: &Snapshot,
     target: &str,
@@ -169,67 +176,49 @@ pub fn evaluate(
     current_only: bool,
     expected: Option<&str>,
 ) -> Report {
-    let p = &s.plan;
-    let tokens = tokens(hit);
+    detailed(
+        s,
+        target,
+        hit,
+        Selection {
+            current_only,
+            expected,
+            details: true,
+            exhaustive: false,
+        },
+    )
+}
+
+fn detailed(s: &Snapshot, target: &str, hit: &Value, mode: Selection<'_>) -> Report {
     let mut matches = vec![];
-    let mut expectation_issues = vec![];
-    let mut recognized = HashSet::new();
-    let mut valid = HashSet::new();
-    let mut current_valid = false;
-    let mut incomplete = false;
-    let nested: HashSet<_> = entries(hit)
-        .flat_map(|(_, item)| entries(item).map(|(k, _)| k.as_str()))
-        .collect();
-    let mut envelope = false;
-    for (key, term) in s.overlap().terms(target) {
-        let event = s.by_key(key).expect("validated event");
-        let t = &event.resolved(&p.config, &p.dicts).targets[target];
-        if current_only && t.current != term.version {
-            continue;
-        }
-        if !nested.is_empty() && !envelope {
-            envelope = nested.iter().any(|k| term.predicate.fields.contains(*k));
-        }
-        if let Some(field) = term.predicate.mismatch(&tokens) {
-            if expected == Some(key) {
-                expectation_issues.push(json!({"version":t.versioned.then_some(&term.version),"code":"identity","segments":[field]}));
-            }
-            continue;
-        }
-        let shape = Shape::new(p, t, &t.versions[&term.version]);
-        let row = validate(p, key, &shape, &term.predicate, hit);
-        recognized.insert(key);
-        if row.validation == "valid" {
-            valid.insert(key);
-            current_valid |= row.current;
-        }
-        incomplete |= row.validation == "incomplete";
+    let mut result = visit(s, target, hit, mode, |key, t, term| {
+        let shape = Shape::new(&s.plan, t, &t.versions[&term.version]);
+        let (row, verdict) = validate::detailed(&s.plan, key, &shape, &term.predicate, hit);
         matches.push(row);
-    }
-    let outcome = match recognized.len() {
-        0 => "unmatched",
-        1 if !valid.is_empty() => "matched",
-        1 if incomplete => "incomplete",
-        1 => "invalid",
-        _ => "ambiguous",
-    };
-    let expectation_met = expected.map(|key| outcome == "matched" && valid.contains(key));
-    if expected.is_some_and(|k| recognized.contains(k)) {
-        expectation_issues.clear();
-    } else if expected.is_some() && expectation_issues.is_empty() {
-        expectation_issues.push(json!({"code":"uncoveredTarget","segments":[]}));
+        verdict
+    });
+    let outcome = result.outcome();
+    let expectation_met = mode
+        .expected
+        .map(|_| outcome == "matched" && result.expected_valid);
+    if result.expected_recognized {
+        result.expectation_issues.clear();
+    } else if mode.expected.is_some() && result.expectation_issues.is_empty() {
+        result
+            .expectation_issues
+            .push(json!({"code":"uncoveredTarget","segments":[]}));
     }
     Report {
         target: target.into(),
-        current_only,
+        current_only: mode.current_only,
         outcome,
-        recognized_keys: recognized.len(),
-        valid_keys: valid.len(),
-        historical_only: !valid.is_empty() && !current_valid,
+        recognized_keys: result.recognized,
+        valid_keys: result.valid,
+        historical_only: result.valid > 0 && !result.current_valid,
         matches,
         expectation_met,
-        expectation_issues,
-        hint: envelope.then_some(
+        expectation_issues: result.expectation_issues,
+        hint: result.envelope.then_some(
             "Nested fields resemble plan fields. Supply the logical object without a tracker envelope.",
         ),
     }

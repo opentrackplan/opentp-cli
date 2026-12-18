@@ -23,7 +23,7 @@
 #
 # Examples:
 #   irm https://opentp.dev/install.ps1 | iex
-#   $env:OPENTP_VERSION = "0.14.0"; irm https://opentp.dev/install.ps1 | iex
+#   $env:OPENTP_VERSION = "0.15.0"; irm https://opentp.dev/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
 

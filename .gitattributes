@@ -17,3 +17,6 @@ Cargo.toml text eol=lf
 Cargo.lock text eol=lf
 install/install.sh text eol=lf
 ui/** text eol=lf
+tests/data/silver/** text eol=lf
+tests/services/** text eol=lf
+tests/bench/** text eol=lf

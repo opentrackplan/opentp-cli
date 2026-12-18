@@ -1,0 +1,33 @@
+opentp: 2026-11
+info:
+  title: Silver coverage
+  version: "1.0"
+spec:
+  paths:
+    events:
+      root: /events
+      template: "{area}/{action}.yaml"
+    dictionaries:
+      root: /dictionaries
+  events:
+    taxonomy:
+      area: {title: Area, type: string, required: true}
+      action: {title: Action, type: string, required: true}
+    payload:
+      targets:
+        all: [web, android, ios]
+        mobile: [android, ios]
+      schema:
+        method: {type: string, dict: methods}
+        user_id: {type: string, minLength: 1}
+        session_id: {type: string, minLength: 1}
+        step_index: {type: integer, minimum: 0}
+        is_trial: {type: boolean}
+        kind: {type: string}
+        receipt: {type: string}
+        account: {type: string, checks: {external-proof: true}}
+  targets:
+    all:
+      schema:
+        event_name: {type: string, policy: fixed}
+        platform: {type: string}

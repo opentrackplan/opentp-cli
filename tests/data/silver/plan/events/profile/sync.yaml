@@ -1,0 +1,8 @@
+opentp: 2026-11
+event:
+  key: profile::sync
+  payload:
+    ios:
+      schema:
+        event_name: {value: sync}
+        account: {required: true}

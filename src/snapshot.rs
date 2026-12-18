@@ -10,10 +10,10 @@ use crate::{
     validation::{Validator, overlap::OverlapIndex},
 };
 use std::{
-    cell::OnceCell,
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
     time::SystemTime,
 };
 
@@ -27,9 +27,9 @@ pub struct Snapshot {
     offline: bool,
     keys: HashMap<String, usize>,
     aliases: HashMap<String, usize>,
-    search: OnceCell<TrigramIndex>,
-    validation: OnceCell<Vec<Issue>>,
-    overlap: OnceCell<OverlapIndex>,
+    search: OnceLock<TrigramIndex>,
+    validation: OnceLock<Vec<Issue>>,
+    overlap: OnceLock<OverlapIndex>,
 }
 impl Snapshot {
     fn new(
@@ -78,9 +78,9 @@ impl Snapshot {
             offline,
             keys,
             aliases,
-            search: OnceCell::new(),
-            validation: OnceCell::new(),
-            overlap: OnceCell::new(),
+            search: OnceLock::new(),
+            validation: OnceLock::new(),
+            overlap: OnceLock::new(),
         })
     }
     pub fn inspect(options: &Options, log: Log) -> Result<Self, String> {
@@ -235,7 +235,7 @@ pub struct Store {
     root: PathBuf,
     explicit: Option<PathBuf>,
     fail_on: Vec<String>,
-    snapshot: Option<(Signature, Snapshot)>,
+    snapshot: Option<(Signature, Arc<Snapshot>)>,
     generation: u64,
 }
 impl Store {
@@ -261,7 +261,10 @@ impl Store {
         }
     }
     pub(crate) fn installed(&self) -> Option<&Snapshot> {
-        self.snapshot.as_ref().map(|(_, snap)| snap)
+        self.snapshot.as_ref().map(|(_, snap)| snap.as_ref())
+    }
+    pub(crate) fn pinned(&self) -> Option<Arc<Snapshot>> {
+        self.snapshot.as_ref().map(|(_, snap)| snap.clone())
     }
     fn signature(&self, plan: &Plan) -> Result<Signature, String> {
         let mut state = Signature::new();
@@ -315,7 +318,7 @@ impl Store {
             return Err("Plan changed while reading. Retry the request.".into());
         }
         self.generation = snap.generation;
-        self.snapshot = Some((signature, snap));
+        self.snapshot = Some((signature, Arc::new(snap)));
         Ok(())
     }
     fn reload(&mut self) -> Result<(), String> {

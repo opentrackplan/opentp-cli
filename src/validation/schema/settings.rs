@@ -185,6 +185,10 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
         }
         if let Some(keys) = &rule.property_names {
             if keys.pattern.is_some() && !valid_id(name) {
+                if at == "coverage.sources" {
+                    out.push("coverage.sources: Source names must start with a letter and use only letters, digits, '_', '.' or '-'".into());
+                    continue;
+                }
                 out.push(format!("{at_child}: Invalid check id: it must start with a letter and contain only letters, digits, '_', '.' or '-'"));
                 continue;
             }

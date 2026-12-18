@@ -34,6 +34,7 @@ impl Spec {
 pub mod checks;
 pub mod cli;
 pub mod config;
+mod coverage;
 pub mod diagnostics;
 mod diff;
 pub mod generators;

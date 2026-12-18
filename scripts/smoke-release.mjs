@@ -150,7 +150,7 @@ function upgradeExample(root, tag, name) {
     );
     if (created) {
       const key = Object.keys(stagedFiles).find((path) => path.endsWith("opentp.cli.yaml"));
-      assert.ok(stagedFiles[key].includes('cli: ">=0.14 <0.15"'));
+      assert.ok(stagedFiles[key].includes('cli: ">=0.15 <0.16"'));
     }
     assert.deepEqual(after, stagedFiles);
   } else {

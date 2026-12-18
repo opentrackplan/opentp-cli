@@ -8,6 +8,7 @@ pub enum Command {
     Fix,
     Generate,
     Match,
+    Coverage,
     Overlap,
     Diff,
     Serve,
@@ -18,9 +19,26 @@ pub enum Command {
     Version,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Debug, Default)]
+pub struct CoverageOptions {
+    pub input: Option<PathBuf>,
+    pub source: Option<String>,
+    pub connections: Option<PathBuf>,
+    pub since: Option<String>,
+    pub from: Option<String>,
+    pub until: Option<String>,
+    pub partitions: Option<String>,
+    pub checkpoint: Option<PathBuf>,
+    pub follow: bool,
+    pub window: Option<String>,
+    pub limit: Option<u64>,
+    pub workers: Option<usize>,
+}
+
+#[derive(Clone, Default, Debug)]
 pub struct Options {
     pub command: Command,
+    pub coverage: CoverageOptions,
     pub root: PathBuf,
     pub cli_config: Option<PathBuf>,
     pub verbose: bool,
@@ -67,6 +85,17 @@ const NAMED: &[&str] = &[
     "no-pretty",
 ];
 const STRINGS: &[&str] = &[
+    "coverage",
+    "source",
+    "connections",
+    "since",
+    "from",
+    "until",
+    "partitions",
+    "checkpoint",
+    "window",
+    "limit",
+    "workers",
     "base",
     "base-dir",
     "expect",
@@ -84,6 +113,7 @@ const STRINGS: &[&str] = &[
     "taxonomy",
 ];
 const SWITCHES: &[&str] = &[
+    "follow",
     "json",
     "full",
     "current-only",
@@ -209,6 +239,7 @@ impl Options {
             "fix" => Command::Fix,
             "generate" => Command::Generate,
             "match" => Command::Match,
+            "coverage" => Command::Coverage,
             "overlap" => Command::Overlap,
             "diff" => Command::Diff,
             "serve" => Command::Serve,
@@ -253,7 +284,11 @@ impl Options {
             let flag = name.as_str();
             if matches!(
                 command,
-                Command::Match | Command::Overlap | Command::Diff | Command::Serve
+                Command::Match
+                    | Command::Overlap
+                    | Command::Diff
+                    | Command::Serve
+                    | Command::Coverage
             ) && flag != "fail-on"
                 && !seen.insert(name.clone())
             {
@@ -264,13 +299,16 @@ impl Options {
                 "cli-config" => command != Command::Diff,
                 "target" => matches!(
                     command,
-                    Command::Match | Command::Overlap | Command::Generate
+                    Command::Match | Command::Overlap | Command::Generate | Command::Coverage
                 ),
                 "current-only" => matches!(command, Command::Match | Command::Overlap),
                 "event" => command == Command::Overlap,
                 "expect" => command == Command::Match,
                 "base" | "base-dir" | "format" => command == Command::Diff,
-                "port" => command == Command::Serve,
+                "port" | "coverage" => command == Command::Serve,
+                "connections" | "window" => matches!(command, Command::Serve | Command::Coverage),
+                "source" | "since" | "from" | "until" | "partitions" | "checkpoint" | "follow"
+                | "limit" | "workers" => command == Command::Coverage,
                 "fix" => matches!(command, Command::Validate | Command::Fix),
                 "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
                 "check" => matches!(command, Command::Migrate | Command::Generate),
@@ -305,6 +343,31 @@ impl Options {
                 "event" => o.event = Some(v),
                 "base" => o.base = Some(v),
                 "base-dir" => o.base_dir = Some(v.into()),
+                "coverage" | "source" => o.coverage.source = Some(v),
+                "connections" => o.coverage.connections = Some(v.into()),
+                "since" => o.coverage.since = Some(v),
+                "from" => o.coverage.from = Some(v),
+                "until" => o.coverage.until = Some(v),
+                "partitions" => o.coverage.partitions = Some(v),
+                "checkpoint" => o.coverage.checkpoint = Some(v.into()),
+                "window" => o.coverage.window = Some(v),
+                "follow" => o.coverage.follow = true,
+                "limit" => {
+                    o.coverage.limit = Some(
+                        v.parse()
+                            .ok()
+                            .filter(|n| (1..=9_007_199_254_740_991).contains(n))
+                            .ok_or("--limit must be a positive safe integer")?,
+                    )
+                }
+                "workers" => {
+                    o.coverage.workers = Some(
+                        v.parse()
+                            .ok()
+                            .filter(|n| (1..=32).contains(n))
+                            .ok_or("--workers must be from 1 to 32")?,
+                    )
+                }
                 "port" => {
                     o.port = Some(
                         v.parse()
@@ -383,6 +446,18 @@ impl Options {
                 if o.full && !matches!(o.generator.as_deref(), Some("json" | "yaml")) {
                     return Err("--full requires generate json or generate yaml".into());
                 }
+            }
+            Command::Coverage => {
+                o.coverage.input = words.next().map(PathBuf::from);
+                if o.coverage.input.is_some() && o.coverage.source.is_some() {
+                    return Err("Use a file, '-' or --source, only one at a time".into());
+                }
+            }
+            Command::Serve
+                if o.coverage.source.is_none()
+                    && (o.coverage.connections.is_some() || o.coverage.window.is_some()) =>
+            {
+                return Err("Use --coverage NAME with coverage options".into());
             }
             Command::Match => {
                 o.hit = Some(

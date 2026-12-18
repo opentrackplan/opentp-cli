@@ -1,0 +1,37 @@
+{
+  "traffic": {
+    "records": 16,
+    "malformed": 1,
+    "unrouted": 2,
+    "evaluated": 13,
+    "matched": 8,
+    "invalid": 2,
+    "incomplete": 1,
+    "ambiguous": 1,
+    "unmatched": 1,
+    "matchedCurrent": 6,
+    "matchedHistoricalOnly": 2,
+    "eligibleCurrent": 5
+  },
+  "coverage": {
+    "events": {"covered": 3, "eligible": 6},
+    "pairs": {"covered": 4, "eligible": 9},
+    "byTarget": [
+      {"target": "android", "covered": 1, "eligible": 3, "evaluated": 5},
+      {"target": "ios", "covered": 1, "eligible": 3, "evaluated": 3},
+      {"target": "web", "covered": 2, "eligible": 3, "evaluated": 5}
+    ]
+  },
+  "coveredPairs": [
+    ["auth::login", "android"],
+    ["auth::login", "web"],
+    ["checkout::pay", "web"],
+    ["onboarding::step_view", "ios"]
+  ],
+  "unseenPairs": [
+    ["catalog::search", "android"]
+  ],
+  "observedOverlaps": [
+    {"target": "web", "keys": ["checkout::express", "checkout::pay"], "hits": 1}
+  ]
+}

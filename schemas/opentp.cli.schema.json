@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://opentp.dev/schemas/cli/opentp.cli.schema.json",
   "title": "opentp.cli.yaml",
-  "description": "Settings of the OpenTrackPlan reference CLI (opentp): key generation, check bindings, generator runs, MCP tools. Not part of the OpenTrackPlan format.",
+  "description": "Settings of the OpenTrackPlan reference CLI (opentp): key generation, check bindings, generator runs, coverage sources, MCP tools. Not part of the OpenTrackPlan format.",
   "type": "object",
   "properties": {
     "opentp": {
@@ -11,7 +11,7 @@
       "description": "Must equal the plan's opentp"
     },
     "cli": {
-      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.14 <0.15' for OpenTrackPlan 2026-11",
+      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.15 <0.16' for OpenTrackPlan 2026-11",
       "type": "string",
       "minLength": 1
     },
@@ -19,6 +19,144 @@
       "description": "Application repository mode (no opentp.yaml next to this file): the tracking plan, a directory relative to this file or a git URL with a tag or commit SHA (git+ssh://, git+https:// or git+file://, e.g. git+ssh://git@example.com/acme/tracking-plan.git#v1.0.0)",
       "type": "string",
       "minLength": 1
+    },
+    "coverage": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "map": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "map"
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "jsonl"
+                  },
+                  "file": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "file"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "kafka"
+                  },
+                  "connection": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "topic": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "start": {
+                    "enum": [
+                      "latest",
+                      "earliest"
+                    ]
+                  },
+                  "since": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "connection",
+                  "topic"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "clickhouse"
+                  },
+                  "connection": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "database": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "table": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "columns": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "since": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "connection",
+                  "database",
+                  "table",
+                  "timestamp",
+                  "columns"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "Read processed hits with coverage or an explicitly enabled local reference. Connections stay in a private file outside the plan."
     },
     "keygen": {
       "type": "object",

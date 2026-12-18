@@ -5,6 +5,7 @@ import { Logo, Modal, Problems } from './common'
 import { Navigation, SearchPanel } from './Navigation'
 import { DictionaryView, Reference } from './Reference'
 import TryHit from './TryHit'
+import { Coverage } from './Coverage'
 
 export default function App() {
   const { plan, error } = usePlan()
@@ -16,6 +17,7 @@ export default function App() {
   const main = useRef<HTMLElement>(null)
   const active = route.get('event') ?? plan?.events[0]?.key ?? ''
   const dictionary = route.get('dictionary') ?? (!active ? plan?.dictionaries[0]?.name : null) ?? null
+  const showCoverage = !!plan?.coverageEnabled && route.has('coverage')
   const selectedTarget = route.get('target')
   const target =
     selectedTarget && plan?.targets.includes(selectedTarget)
@@ -44,11 +46,17 @@ export default function App() {
   }, [plan, trial])
   useEffect(() => {
     if (main.current) main.current.scrollTop = 0
-    document.title = `${dictionary || active || 'Reference'} · OpenTrackPlan`
-  }, [active, dictionary])
+    document.title = `${showCoverage ? 'Coverage' : dictionary || active || 'Reference'} · OpenTrackPlan`
+  }, [active, dictionary, showCoverage])
   const closeNav = () => setMenu(false)
   const nav = plan && (
-    <Navigation plan={plan} active={dictionary ? '' : active} dictionary={dictionary} close={closeNav} />
+    <Navigation
+      plan={plan}
+      coverage={showCoverage}
+      active={dictionary || showCoverage ? '' : active}
+      dictionary={dictionary}
+      close={closeNav}
+    />
   )
   return (
     <>
@@ -118,6 +126,8 @@ export default function App() {
             <p className="empty" role="status">
               Loading reference…
             </p>
+          ) : showCoverage ? (
+            <Coverage key={plan.generation} plan={plan} />
           ) : dictionary ? (
             <DictionaryView key={dictionary} name={dictionary} plan={plan} />
           ) : active ? (

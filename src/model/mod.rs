@@ -107,7 +107,7 @@ pub struct Event {
     pub taxonomy: Value,
     pub walk: Walk,
     pub structure: Vec<Issue>,
-    pub resolved: std::cell::OnceCell<crate::resolver::Resolved>,
+    pub resolved: std::sync::OnceLock<crate::resolver::Resolved>,
 }
 impl Event {
     pub fn resolved<'a>(

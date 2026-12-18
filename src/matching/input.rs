@@ -30,41 +30,26 @@ pub fn parse(input: &[u8]) -> Result<Value, String> {
         return Err("A hit must be one JSON object".into());
     }
 
-    // Syntax is valid. Inspect the original tokens before using the map
-    // (which would keep the last duplicate) or any rounded JSON number.
-    let mut levels: Vec<HashSet<String>> = vec![];
+    let mut keys = 0usize;
     let mut literals = Vec::new();
+    let mut depth = 0;
     let mut i = 0;
+    // serde_json has checked syntax. Colons outside strings count every
+    // object member, including those overwritten by an escaped duplicate.
     while i < input.len() {
         let start = i;
         let byte = input[i];
         i += 1;
         match byte {
             b'{' | b'[' => {
-                if levels.len() >= MAX_DEPTH {
-                    return Err("JSON hit exceeds 64 levels".into());
+                if depth >= MAX_DEPTH {
+                    return invalid(&input[..start], "JSON hit exceeds 64 levels");
                 }
-                levels.push(HashSet::new());
+                depth += 1;
             }
-            b'}' | b']' => {
-                levels.pop();
-            }
-            b'"' => {
-                while input[i] != b'"' {
-                    if input[i] == b'\\' {
-                        i += 1;
-                    }
-                    i += 1;
-                }
-                i += 1;
-                if input[i..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b':') {
-                    let key: String =
-                        serde_json::from_slice(&input[start..i]).expect("validated JSON key");
-                    if !levels.last_mut().expect("object").insert(key) {
-                        return Err("Duplicate field in JSON hit".into());
-                    }
-                }
-            }
+            b'}' | b']' => depth -= 1,
+            b':' => keys += 1,
+            b'"' => i = skip_string(input, i),
             b'-' | b'0'..=b'9' => {
                 while i < input.len()
                     && matches!(input[i], b'0'..=b'9' | b'-' | b'+' | b'e' | b'E' | b'.')
@@ -74,8 +59,9 @@ pub fn parse(input: &[u8]) -> Result<Value, String> {
                 let raw = std::str::from_utf8(&input[start..i]).expect("ASCII number");
                 let n = raw.parse::<f64>().map_err(|_| "Invalid JSON number")?;
                 if !n.is_finite() || !numbers::round_trips(raw, n) {
-                    return Err(
-                        "JSON number loses precision. Send exact identifiers as strings.".into(),
+                    return invalid(
+                        &input[..start],
+                        "JSON number loses precision. Send exact identifiers as strings.",
                     );
                 }
                 literals.push(n);
@@ -83,23 +69,91 @@ pub fn parse(input: &[u8]) -> Result<Value, String> {
             _ => (),
         }
     }
-    // serde_json is built with preserve_order. Once duplicates have been
-    // rejected, numeric leaves follow exactly the original document order.
-    fn normalize(v: &mut Value, numbers: &mut impl Iterator<Item = f64>) {
+
+    // With preserve_order and no duplicates, numeric leaves follow document
+    // order. Removing a duplicate can only reduce the total key count and
+    // remove leaves. Discard that entire object before returning the hit.
+    fn normalize(v: &mut Value, numbers: &mut impl Iterator<Item = f64>) -> usize {
         match v {
-            Value::Number(_) => *v = numbers::number(numbers.next().expect("number token")),
-            Value::Object(o) => o.values_mut().for_each(|x| normalize(x, numbers)),
-            Value::Array(a) => a.iter_mut().for_each(|x| normalize(x, numbers)),
+            Value::Number(_) => {
+                *v = numbers::number(numbers.next().expect("number token"));
+                0
+            }
+            Value::Object(o) => {
+                o.len() + o.values_mut().map(|x| normalize(x, numbers)).sum::<usize>()
+            }
+            Value::Array(a) => a.iter_mut().map(|x| normalize(x, numbers)).sum(),
+            _ => 0,
+        }
+    }
+    if normalize(&mut hit, &mut literals.into_iter()) != keys {
+        return Err(DUPLICATE.into());
+    }
+    Ok(hit)
+}
+
+const DUPLICATE: &str = "Duplicate field in JSON hit";
+
+fn skip_string(input: &[u8], mut i: usize) -> usize {
+    while input[i] != b'"' {
+        i += if input[i] == b'\\' { 2 } else { 1 };
+    }
+    i + 1
+}
+
+/// Preserve the original first-error diagnostic for multiply invalid
+/// objects. Only this cold path needs to decode individual keys again.
+#[cold]
+fn invalid(prefix: &[u8], message: &str) -> Result<Value, String> {
+    let mut levels: Vec<HashSet<String>> = Vec::new();
+    let mut i = 0;
+    while i < prefix.len() {
+        let start = i;
+        let byte = prefix[i];
+        i += 1;
+        match byte {
+            b'{' | b'[' => levels.push(HashSet::new()),
+            b'}' | b']' => {
+                levels.pop();
+            }
+            b'"' => {
+                i = skip_string(prefix, i);
+                if prefix[i..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b':') {
+                    let key: String =
+                        serde_json::from_slice(&prefix[start..i]).expect("validated JSON key");
+                    if !levels.last_mut().expect("object").insert(key) {
+                        return Err(DUPLICATE.into());
+                    }
+                }
+            }
             _ => (),
         }
     }
-    normalize(&mut hit, &mut literals.into_iter());
-    Ok(hit)
+    Err(message.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn original_members_and_first_error_survive_escaped_keys_and_overwrites() {
+        for s in [
+            r#"{"x":[1,{"n":1}],"x":2}"#,
+            r#"{"x":0,"x":{"n":1,"a":2,"b":3}}"#,
+            r#"{"x":1,"y":{"x":2,"\u0078":3}}"#,
+            r#"{"x":1,"x":9007199254740993}"#,
+            r#"{"x":1,"x":{"a":1.00000000000000001}}"#,
+        ] {
+            assert_eq!(parse(s.as_bytes()).unwrap_err(), DUPLICATE);
+        }
+        let value = parse(br#"{"a":[{"x":1},{"x":2}],"a:b":"a\"b:3:","n":1.5}"#).unwrap();
+        assert_eq!(value["n"], 1.5);
+        assert!(
+            parse(br#"{"x":9007199254740993,"x":null}"#)
+                .unwrap_err()
+                .contains("precision")
+        );
+    }
     #[test]
     fn exact_boundaries_and_original_tokens() {
         for s in [

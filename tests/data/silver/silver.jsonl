@@ -1,0 +1,16 @@
+{"platform":"android","event_name":"login","method":"email","user_id":"user-a","session_id":"session-a","event_id":"repeat","collector_tstamp":"2026-12-18T12:00:00Z"}
+{"platform":"android","event_name":"login","method":"email","user_id":"user-b"}
+{"platform":"ios","event_name":"login","method":"phone","user_id":"user-c"}
+{"platform":"web","event_name":"login","method":"sms","user_id":"user-d","session_id":"session-d"}
+{"platform":"ios","event_name":"step_view","step_index":0,"is_trial":false}
+{"platform":"android","event_name":"step_view","step_index":"0"}
+{"platform":"web","event_name":"pay","kind":"express"}
+{"platform":"web","event_name":"pay","kind":"normal"}
+{"platform":"ios","event_name":"sync","account":"NEVER_RETURN_THIS"}
+{"platform":"android","event_name":"step_view","step_index":null}
+{"platform":"desktop","event_name":"login","method":"email","user_id":"user-e"}
+{"event_name":"pay","kind":"normal"}
+{"platform":"web","platform":"ios","event_name":"ping"}
+{"platform":"web","event_name":"ping"}
+{"platform":"web","event_name":"login","method":"google","user_id":"user-f","session_id":"session-f"}
+{"platform":"android","event_name":"login","method":"email","user_id":"user-a","session_id":"session-a","event_id":"repeat","collector_tstamp":"2026-12-18T12:00:00Z"}

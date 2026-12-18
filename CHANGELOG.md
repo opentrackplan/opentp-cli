@@ -8,6 +8,23 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.15.0] - 2026-12-18
+
+### Added
+
+- Measure coverage from processed JSONL files or stdin with `opentp coverage`. Select a concrete target or route by a top-level field. Inspect active events and deployments, uncovered reasons, compatible versions and observed overlaps in text or versioned JSON.
+- Read committed Kafka values without joining an application consumer group. Select a time range or partition offsets, follow live traffic, keep a rolling window and resume from a local checkpoint with applied positions and counts.
+- Read a finite ClickHouse projection over UTC timestamps. Network readers use operator-managed profiles, verified TLS for remote systems and explicit topic or table allowlists.
+- Explore the same evidence in the embedded reference with `opentp serve --coverage NAME`. Search, filter by target, inspect version compatibility and open intersecting events. Ordinary `serve` remains offline.
+
+### Changed
+
+- The Rust matcher now narrows candidate versions with a shared identity index. CLI, local HTTP and aggregate reads keep the same recognition and validation rules. The coverage reader reuses prepared shapes across hits.
+
+### Upgrade
+
+- Both `2026-11` and `2026-09` remain supported. Review application and plan pins ending at `<0.15`. New migration settings use `cli: ">=0.15 <0.16"`. A 0.14 reader rejects the new `coverage` section. Add it after upgrading the tools that read your settings.
+
 ## [0.14.0] - 2026-12-18
 
 ### Added
