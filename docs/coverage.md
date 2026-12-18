@@ -183,8 +183,10 @@ Use `--json` for a single `reportVersion: 1` document. With `--follow --json` ea
 | Exit | Meaning |
 | --- | --- |
 | `0` | Exhausted the verified range, or reached the requested sample limit |
-| `2` | Invalid options, plan, configuration, source or checkpoint |
+| `2` | Invalid options, plan or configuration, or a failure reading the source, saving progress or writing output |
 | `130` | Interrupted by the operator |
+
+Ctrl+C stops intake and requests a final snapshot. An ordinary slow output reader can take as long as it needs. Once interrupted, the CLI allows up to five seconds to finish writing after the reader stops. If the output pipe still blocks, the CLI exits with code 2. Discard any unfinished JSON line. A successful Kafka checkpoint remains resumable.
 
 Only `run.complete: true` proves the requested range was exhausted. A sample sets `run.limited` and `stopReason: limit`. On a source failure, partial results carry `run.state: failed`. A failure before any progress can leave stdout empty. Counts are exact up to 9,007,199,254,740,991. Above this bound aggregation fails explicitly.
 

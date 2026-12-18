@@ -330,6 +330,22 @@ fn checkpoint_is_exclusive_atomic_private_and_detects_tampering() {
         assert_eq!(saved.identity, "first");
     }
     let original = fs::read_to_string(&file).unwrap();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // An open destination without FILE_SHARE_DELETE must reject
+        // replacement. Keep the previous cut intact and reusable.
+        let guard = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
+        assert!(cp.save("blocked", &cut, &state).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        drop(guard);
+        cp.save("first", &cut, &state).unwrap();
+        assert_eq!(cp.read().unwrap().unwrap().identity, "first");
+    }
     for invalid in [
         original.replace("first", "other"),
         original.replace("\"format\":1", "\"format\":3"),

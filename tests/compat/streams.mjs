@@ -1,6 +1,7 @@
 // Exercise draining and closing child-process pipes independently of file capture.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   closeSync,
   mkdirSync,
@@ -63,6 +64,44 @@ async function streams(args, status, expected, close) {
     assert.equal(output.length, expected.length);
     assert.ok(output.equals(expected));
     JSON.parse(output);
+  }
+}
+
+// Do not consume the first byte until the writer has been interrupted.
+// Node on Windows terminates a child for SIGINT instead of sending Ctrl+C.
+async function interruptOutput(resume) {
+  const child = spawn(binary, ["coverage", "-", "--root", root, "--json"], {
+    cwd: root,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const errors = [];
+  child.stderr.on("data", (chunk) => errors.push(chunk));
+  const finished = once(child, "exit");
+  const errorsDone = once(child.stderr, "end");
+  const guard = setTimeout(() => child.kill("SIGKILL"), 30000);
+  try {
+    await Promise.race([once(child.stdout, "readable"), finished]);
+    assert.ok(child.stdout.readableLength > 0, Buffer.concat(errors).toString());
+    assert.ok(child.kill("SIGINT"));
+    if (resume) {
+      await delay(100);
+      const data = [];
+      for await (const chunk of child.stdout) data.push(chunk);
+      const report = JSON.parse(Buffer.concat(data));
+      assert.equal(report.traffic.records, 0);
+      assert.equal(report.events.length, 320);
+    }
+    const [exit, signal] = await finished;
+    await errorsDone;
+    assert.equal(signal, null);
+    assert.equal(exit, resume ? 130 : 2);
+    if (!resume) assert.match(Buffer.concat(errors).toString(), /coverage report/);
+  } finally {
+    clearTimeout(guard);
+    child.stdout.destroy();
+    if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL");
+    await finished;
   }
 }
 
@@ -131,7 +170,8 @@ try {
       [
         "opentp: 2026-09",
         "event:",
-        `  key: auth::evt_${i}`,
+        // Long keys also make the coverage report exceed platform pipe buffers.
+        `  key: auth::evt_${i}_${"a".repeat(8192)}`,
         "  taxonomy:",
         `    action: ${"Open 🧭 ".repeat(760).trimEnd()}`,
         "  payload:",
@@ -145,6 +185,11 @@ try {
   const data = await check(["generate", "json", "--full", "--root", root], 0);
   assert.equal(data.events.length, 320);
   assert.ok(Buffer.byteLength(JSON.stringify(data)) > 2 << 20);
+  if (process.platform !== "win32") {
+    await interruptOutput(true);
+    await interruptOutput(false);
+    console.log("Coverage reports drain after interrupt or fail on a permanently blocked pipe");
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
