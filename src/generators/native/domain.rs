@@ -105,16 +105,41 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
             out.push('}');
         }
         (Kotlin, true) => {
-            writeln!(out,"public class {ty} private constructor(internal val rawValue: {scalar}) {{\n    public companion object {{").unwrap();
-            for (name, value) in param.cases.iter() {
-                writeln!(
-                    out,
-                    "        public val {name}: {ty} get() = {ty}({})",
-                    literal(lang, value, kind)?
-                )
-                .unwrap();
+            writeln!(
+                out,
+                "public class {ty} private constructor(internal val rawValue: {scalar}) {{"
+            )
+            .unwrap();
+            // The JVM constant pool also has a size limit. Put getters in bounded
+            // parent classes while preserving the public Type.CASE spelling.
+            let mut chunks = param.cases.chunks(4096).enumerate().peekable();
+            while let Some((index, cases)) = chunks.next() {
+                let parent = if index == 0 {
+                    String::new()
+                } else {
+                    format!(" : __Values{index}()")
+                };
+                if chunks.peek().is_none() {
+                    writeln!(out, "    public companion object{parent} {{").unwrap();
+                } else {
+                    writeln!(
+                        out,
+                        "    public open class __Values{} internal constructor(){parent} {{",
+                        index + 1
+                    )
+                    .unwrap();
+                }
+                for (name, value) in cases {
+                    writeln!(
+                        out,
+                        "        public val {name}: {ty} get() = {ty}({})",
+                        literal(lang, value, kind)?
+                    )
+                    .unwrap();
+                }
+                out.push_str("    }\n");
             }
-            out.push_str("    }\n}");
+            out.push('}');
         }
         (Swift, false) => {
             writeln!(out, "public enum {ty} {{").unwrap();

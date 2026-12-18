@@ -1,0 +1,7 @@
+opentp: 2026-09
+event:
+  taxonomy: {}
+  key: hash_code
+  payload:
+    schema:
+      id: {value: fixed}

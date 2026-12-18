@@ -3,6 +3,8 @@ package com.example.consumer
 import com.example.analytics.Analytics as SelfClient
 import com.example.structured.Analytics as StructuredClient
 import com.example.convert.Analytics as ConvertClient
+import com.example.limits.Analytics as LargeClient
+import com.example.limits.Analytics.AuthLogin.AuthMethod as LargeMethod
 import com.example.generic.Analytics as GenericClient
 import com.snowplowanalytics.snowplow.event.Event
 import com.snowplowanalytics.snowplow.event.SelfDescribing
@@ -60,6 +62,15 @@ fun capture(): String {
     check(converted.auth.login(ConvertClient.AuthLogin.AuthMethod.EMAIL, "12.5"))
     check(!converted.auth.login(ConvertClient.AuthLogin.AuthMethod.EMAIL, "n/a"))
     check(converted.onboarding.stepView(0, false, listOf(ConvertClient.OnboardingStepView.Methods.PHONE, ConvertClient.OnboardingStepView.Methods.EMAIL)))
+    val values = mutableListOf<Any>()
+    val large = LargeClient(send = { key, payload ->
+        check(key == "auth::login")
+        values.add(payload.getValue("auth_method"))
+    })
+    for (method in listOf(LargeMethod.EMAIL, LargeMethod.METHOD_4095, LargeMethod.METHOD_4096)) {
+        check(large.auth.login(method))
+    }
+    check(values == listOf("email", "method_4095", "method_4096"))
     val examples = mutableListOf<Map<String, Any>>()
     run {
         val analytics = SelfClient(send = { examples.add(record(it)) })

@@ -12,5 +12,5 @@ for (const name of results) {
   const calls = load("build/" + name + ".json");
   assert.deepEqual(calls, expected);
   write("tests/clients/build/captures", name + ".json", JSON.stringify(calls, null, 2) + "\n");
-  console.log(name + ": 11 independent tracker records and 5 copied calls passed");
+  console.log(name + ": 11 independent tracker records and 7 copied calls passed");
 }

@@ -8,6 +8,8 @@
     {"event":{"schema":"iglu:com.example/interaction/jsonschema/1-0-0","data":{"event_name":"step_view","step_index":0,"is_trial":false}}},
     {"key":"shop::when","payload":{"step":-1,"class":"default","amount":1.25,"first-time":false,"3-count":-40,"flags":[false,true],"names":[],"limit":9007199254740991}},
     {"key":"ping","payload":{"id":"A \"quote\" ☃ \n \\(swift) $value ${kotlin} */","step":0,"flags":[],"names":["","你好"],"first-time":false}},
-    {"key":"draft","payload":{}}
+    {"key":"draft","payload":{}},
+    {"key":"to_string","payload":{"__proto__":"example","self":"device"}},
+    {"key":"hash_code","payload":{"id":"fixed"}}
   ]
 }

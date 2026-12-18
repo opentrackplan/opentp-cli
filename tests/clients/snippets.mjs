@@ -78,6 +78,14 @@ try {
   await example({}, 403, { headers: { origin: "https://example.invalid" } });
   await example({}, 405, { method: "POST" });
 
+  write(root, "opentp.cli.yaml", "opentp: 2026-11\ntracker: {type: amplitude}\n");
+  for (const language of ["ts", "kotlin", "swift"]) {
+    const unsupported = await example({ language });
+    assert.equal(unsupported.status, "unsupportedBinding");
+    assert.ok(!("code" in unsupported || "imports" in unsupported));
+  }
+  write(root, "opentp.cli.yaml", settings);
+
   const alias = login.replace("key: auth::login", "key: auth::login\n  aliases: [{key: older}]");
   write(root, file, alias);
   assert.equal((await example({ key: "older" })).key, "auth::login");

@@ -73,6 +73,9 @@ fn jsdoc(mut lines: Vec<String>, indent: &str) -> String {
 pub(super) fn member(name: &str, def: &Value, required: bool, ctx: &Context) -> String {
     let mut lines = Vec::new();
     for key in ["title", "description", "example"] {
+        if key == "example" && crate::inspection::protected(def) {
+            continue;
+        }
         let paragraph = match (key, def.get(key)) {
             ("example", Some(example)) => format!("@example {}", numbers::literal(example)),
             (_, Some(Value::String(s))) if !s.is_empty() => s.clone(),

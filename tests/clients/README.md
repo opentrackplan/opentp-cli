@@ -7,7 +7,7 @@ The tests run a local Rust executable with the reference embedded. No collector 
 | [plan](plan/opentp.yaml) | A November plan with an inherited current alias, a dictionary, mobile targets and an optional context |
 | [cases.json](cases.json) | Independent expectations for the same three logical calls in self-describing, structured and generic modes |
 | [edge](edge/opentp.yaml) | A September plan with no binding, escaped strings, reserved words, typed arrays and a deprecated method |
-| [extra.json](extra.json) | Two structured calls with target and event overrides, plus five calls copied from the reference |
+| [extra.json](extra.json) | Two structured calls with target and event overrides, plus seven calls copied from the reference, including native method names and literal wire keys |
 
 The three consumers use the same `android` target so that records can be compared without relaxing assertions. The conversion case reverses category and action for one event, promotes an optional input to a required category and checks boolean, array and numeric conversions. Both native clients also reject a non-numeric value without a tracker call. The applications build a web-only module for a negative test. The generic and unbound native modules have no Snowplow dependency. The positive consumers compile across module boundaries. Six negative calls per language check required inputs, domain membership, wrong scalar and array types, fixed fields and target selection. Do not refresh the expected payloads from generated code.
 
@@ -35,7 +35,7 @@ node tests/clients/verify.mjs ts
 
 ### Android
 
-Use Linux with JDK 17, Android SDK 36 and build tools 35. The test fetches a SHA-256-checked Gradle 8.14.3 wrapper and verifies the distribution before use. The project pins Android Gradle Plugin 8.10.1, Kotlin 2.2.0 and Snowplow Android 6.6.2. It builds two Android libraries and a separate consumer, then runs JVM unit tests with real event and entity objects. The negative compilation log lives under `tests/clients/build/android`.
+Use Linux with JDK 17, Android SDK 36 and build tools 35. The test fetches a SHA-256-checked Gradle 8.14.3 wrapper and verifies the distribution before use. The project pins Android Gradle Plugin 8.10.1, Kotlin 2.2.0 and Snowplow Android 6.6.2. It builds two Android libraries and a separate consumer, then runs JVM unit tests with real event and entity objects. An additional generic client checks the first and last members of a 4,097-value dictionary and the boundary between the two JVM classes. The negative compilation log lives under `tests/clients/build/android`.
 
 ```sh
 node tests/clients/prepare.mjs "$bin" kotlin

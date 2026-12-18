@@ -1,0 +1,8 @@
+opentp: 2026-09
+event:
+  taxonomy: {}
+  key: to_string
+  payload:
+    schema:
+      __proto__: {value: example}
+      self: {example: device}

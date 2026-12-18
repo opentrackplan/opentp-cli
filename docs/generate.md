@@ -422,7 +422,9 @@ let analytics = Analytics(send: { key, payload in sendEvent(key, payload) })
 
 - Each selected event uses the current payload of the chosen target. The key `onboarding::step_view` becomes `analytics.onboarding.stepView`. Key aliases and historical versions do not add methods. Deprecated events remain callable with a deprecation warning.
 - String, integer, number and boolean fields use `String`, `Long`, `Double` and `Boolean` in Kotlin, and `String`, `Int64`, `Double` and `Bool` in Swift. Arrays become `List<T>` or `[T]`. Keep integers within ±9,007,199,254,740,991 for exact values across all clients.
-- Finite domains use event-scoped cases, including dictionary-backed array elements. Large domains use typed constants. Names follow the field's `name` override or its wire key. Invalid names and collisions stop generation before writing the affected file.
+- Finite domains use event-scoped cases, including dictionary-backed array elements. Domains with more than 256 values use typed constants. Kotlin splits the getters into groups of 4,096 to fit JVM class files. Call sites still use `Type.CASE`.
+- If a method or `AppFields` would need more than 255 JVM parameter slots, the Kotlin generator reports an error. Required `Long` and `Double` parameters take two slots each. The receiver and default arguments also use slots.
+- Names follow the field's `name` override or its wire key. Swift uses `self_` for a `self` parameter. Kotlin appends `_` to methods that would shadow inherited JVM names such as `toString`. The wire keys stay unchanged. Invalid names and collisions stop generation before writing the affected file.
 - Optional parameters default to `null` or `nil`. Missing values and empty nested objects disappear. Empty strings, empty arrays, zero and false remain present. A field mapped to a structured category or action is required by the call even if the plan allows it to be absent in a hit.
 - Each file exports `Analytics`. Put different generated clients in different Kotlin packages or Swift modules when an application needs multiple targets.
 

@@ -7,7 +7,7 @@ mod tree;
 
 use super::{
     Context,
-    calls::{CallPlan, Mode, Source},
+    calls::{CallPlan, Destination, Mode, Source},
 };
 use crate::model::{Event, display, entries, text};
 use fields::member;
@@ -35,6 +35,7 @@ struct Module<'a> {
     binding: &'a Value,
     generic: bool,
     structured: bool,
+    has_proto_key: bool,
     app: IndexMap<&'a str, String>,
 }
 impl Module<'_> {
@@ -48,7 +49,14 @@ impl Module<'_> {
         }
     }
     fn helpers(&self) -> String {
-        let mut sections = vec![include_str!("helper-compact.ts.txt")];
+        // Assignment to __proto__ would call an inherited setter and lose the wire key.
+        let store = if self.has_proto_key {
+            "Object.defineProperty(out, key, { value: kept, enumerable: true, writable: true, configurable: true });"
+        } else {
+            "out[key] = kept;"
+        };
+        let compact = include_str!("helper-compact.ts.txt").replace("__STORE__", store);
+        let mut sections = vec![compact.as_str()];
         if !self.generic {
             sections.push(include_str!("helper-contexts.ts.txt"));
             sections.push(if self.structured {
@@ -239,6 +247,16 @@ export type AppFields = {{
         binding,
         generic,
         structured,
+        has_proto_key: calls
+            .methods
+            .iter()
+            .flat_map(|m| &m.fields)
+            .any(|p| match &p.dest {
+                Destination::Data(path) | Destination::Entity(_, path) => {
+                    path.contains(&"__proto__")
+                }
+                Destination::Column(_) => false,
+            }),
         app,
     };
     let rendered = calls

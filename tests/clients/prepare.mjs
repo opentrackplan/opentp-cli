@@ -58,6 +58,14 @@ generate("structured", "structured");
 generate("generic", "generic");
 generate("bare", null, "mobile");
 generate("web", "generic", "web");
+if (language === "kotlin") {
+  // Exercise inherited typed constants on either side of the JVM class boundary.
+  const dict = "dictionaries/methods.yaml";
+  const values = ["email", ...Array.from({ length: 4096 }, (_, i) => "method_" + (i + 1))];
+  write(root, dict, { opentp: "2026-11", dict: { type: "string", values } });
+  generate("limits", "generic", "web");
+  write(root, dict, read("plan/" + dict));
+}
 
 // Make the plan input optional. The required structured category must still be a
 // non-optional parameter in the module, even when it needs conversion to text.
@@ -102,7 +110,7 @@ async function snippets(path, target, keys) {
   }
 }
 const tracker = await snippets(root, "android", ["auth::login", "onboarding::step_view"]);
-const unbound = await snippets(edge, "mobile", ["shop::when", "ping", "draft"]);
+const unbound = await snippets(edge, "mobile", ["shop::when", "ping", "draft", "to_string", "hash_code"]);
 const consumer = read(src + (language === "ts" ? "/consumer.ts" : "/Consumer." + ext))
   .replace("// Insert copied imports", () => [...imports].join("\n"))
   .replace("// Insert tracker calls", () => tracker)
@@ -136,4 +144,4 @@ if (language === "ts") {
   for (const mode of ["self", "structured", "generic"]) expected[mode] = cases.map((c) => c[mode]);
   write(out, "Tests/ConsumerTests/expected.json", expected);
 }
-console.log("Prepared " + language + " modules and five copied calls");
+console.log("Prepared " + language + " modules and seven copied calls");

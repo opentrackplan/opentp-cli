@@ -6,7 +6,7 @@ function compact(value: Record<string, unknown>): Record<string, unknown> | unde
       item !== null && typeof item === "object" && !Array.isArray(item)
         ? compact(item as Record<string, unknown>)
         : item;
-    if (kept !== undefined) out[key] = kept;
+    if (kept !== undefined) __STORE__
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

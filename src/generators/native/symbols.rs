@@ -110,7 +110,12 @@ impl Param {
         let base = stem(text(&def["name"]))
             .or_else(|| stem(key))
             .ok_or_else(|| format!("field '{key}' has no usable parameter name"))?;
-        let name = escape(lang, base.clone());
+        // Backticks allow the spelling but do not prevent shadowing Swift's receiver.
+        let name = if lang == Swift && base == "self" {
+            "self_".to_owned()
+        } else {
+            escape(lang, base.clone())
+        };
         let array = def["type"] == "array";
         let scalar = if array { &def["items"] } else { def };
         let allowed = values(scalar, dicts).unwrap_or_default();
@@ -138,6 +143,10 @@ impl Param {
             {
                 let mut seen = HashMap::new();
                 for value in allowed {
+                    if kind == Kind::Integer {
+                        literal(lang, value, kind)
+                            .map_err(|why| format!("field '{key}': {why}"))?;
+                    }
                     let label = enum_case(lang, value);
                     if let Some(first) = seen.insert(label.clone(), value) {
                         if value == first {
@@ -316,6 +325,24 @@ fn parameters<'p>(
         }
         params.insert(field.to_owned(), p);
     }
+    if lang == Kotlin {
+        // Count JVM slots for the receiver, unboxed wide primitives and the
+        // synthetic default-argument method (one mask per 32 parameters, plus its marker).
+        let mut slots = 1
+            + params.len()
+            + params
+                .values()
+                .filter(|p| p.required && matches!(p.ty.as_str(), "Long" | "Double"))
+                .count();
+        if params.values().any(|p| !p.required) {
+            slots += params.len().div_ceil(32) + 1;
+        }
+        if slots > 255 {
+            return Err(format!(
+                "Kotlin signature requires {slots} JVM parameter slots (maximum 255)"
+            ));
+        }
+    }
     Ok(params)
 }
 
@@ -328,7 +355,8 @@ impl Api {
             dicts,
             &mut cache,
             calls.app.iter().map(|&(key, def)| (key, def, false)),
-        )?;
+        )
+        .map_err(|why| format!("AppFields on target {}: {why}", calls.target))?;
         let mut api = Self {
             app,
             ..Self::default()
@@ -385,12 +413,27 @@ impl Api {
             let mut group = 0;
             let mut parts = parts(key).peekable();
             while let Some(part) = parts.next() {
-                let name = escape(
+                let mut name = escape(
                     lang,
                     stem(part).ok_or_else(|| format!("{at}: invalid method segment '{part}'"))?,
                 );
-                path.push(name.clone());
                 let leaf = parts.peek().is_none();
+                if leaf
+                    && lang == Kotlin
+                    && matches!(
+                        name.as_str(),
+                        "hashCode"
+                            | "toString"
+                            | "getClass"
+                            | "wait"
+                            | "notify"
+                            | "notifyAll"
+                            | "equals"
+                    )
+                {
+                    name.push('_');
+                }
+                path.push(name.clone());
                 if let Some((other, is_leaf)) = prefixes.get(&path) {
                     if leaf || *is_leaf {
                         return Err(format!(

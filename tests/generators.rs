@@ -775,3 +775,63 @@ fn checking_a_large_template_reads_the_last_byte_and_reports_later_render_errors
     );
     assert_eq!(fs::read(out).unwrap(), bytes);
 }
+
+#[test]
+fn public_client_signatures_avoid_receiver_names_and_protected_examples() {
+    let edge = Path::new("tests/clients/edge");
+    let kotlin = generated(edge, &["kotlin"]);
+    assert!(kotlin.contains("fun toString_(") && kotlin.contains("fun hashCode_()"));
+    let swift = generated(edge, &["swift"]);
+    assert!(swift.contains("func toString(self_: String?"));
+    for body in [swift, kotlin] {
+        assert!(body.contains("\"__proto__\"") && body.contains("\"self\""));
+    }
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let event = dir.join("events/auth/login.yaml");
+    let login = fs::read_to_string(&event).unwrap();
+    fs::write(
+        &event,
+        login.replace(
+            "dimension_1: {}",
+            "dimension_1: {pii: {kind: id}, example: PRIVATE_EXAMPLE}",
+        ),
+    )
+    .unwrap();
+    for lang in ["ts", "kotlin", "swift"] {
+        let body = generated(dir, &[lang, "--target", "web"]);
+        assert!(body.contains("experimentGroup") && !body.contains("PRIVATE_EXAMPLE"));
+    }
+}
+
+#[test]
+fn reject_unrepresentable_kotlin_call_signatures_before_writing() {
+    let tmp = edge_fixture();
+    let dir = tmp.path();
+    let config = dir.join("opentp.yaml");
+    let event = dir.join("events/shop/when.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    let write = |count, required| {
+        let mut plan = base.clone();
+        let mut body = String::from(
+            "opentp: 2026-09\nevent:\n  taxonomy: {}\n  key: wide\n  payload:\n    schema:\n",
+        );
+        for i in 0..count {
+            plan.push_str(&format!("        n{i}: {{type: integer}}\n"));
+            body.push_str(&format!("      n{i}: {{required: {required}}}\n"));
+        }
+        fs::write(&config, plan).unwrap();
+        fs::write(&event, body).unwrap();
+    };
+    for (valid, required) in [(127, true), (245, false)] {
+        write(valid, required);
+        assert!(generated(dir, &["kotlin"]).contains("fun wide("));
+        write(valid + 1, required);
+        let err = status(dir, &["kotlin", "-o", "large.kt"], 1);
+        assert!(
+            err.contains("wide") && err.contains("mobile") && err.contains("JVM parameter slots"),
+            "{err}"
+        );
+        assert!(!dir.join("large.kt").exists());
+    }
+}

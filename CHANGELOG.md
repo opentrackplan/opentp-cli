@@ -20,6 +20,8 @@ Releases up to 0.7.4 are described only in their
 ### Fixed
 
 - A required numeric Snowplow action or category now produces a required TypeScript string, including `"0"`. Generated structured tracking functions pass strict type checking.
+- TypeScript clients preserve literal `__proto__` payload keys, escape comments and property access, and omit protected field examples from generated documentation.
+- All three clients detect duplicate destinations and a field occupying another field's parent path before writing the file.
 - Code generators and the local reference share the same resolved plan, method names and tracker placement. The existing JSON, YAML and template contracts stay in place.
 
 ### Upgrade

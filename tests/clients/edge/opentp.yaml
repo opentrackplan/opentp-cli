@@ -16,6 +16,8 @@ spec:
         all: [mobile]
       schema:
         id: {type: string}
+        self: {type: string}
+        __proto__: {type: string}
         step: {type: integer, enum: [-1, 0, 3]}
         class: {type: string, enum: [default, import, 3c, '🇫🇷']}
         amount: {type: number, title: "Amount */\n/* continued"}
