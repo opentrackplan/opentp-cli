@@ -1,0 +1,40 @@
+    private fun __text(item: Any?): String? = when (item) {
+        null -> null
+        is List<*> -> item.joinToString(",") { __text(it).orEmpty() }
+        is Double -> if (item == 0.0) "0" else {
+            val value = java.math.BigDecimal.valueOf(item).stripTrailingZeros()
+            if (kotlin.math.abs(item) >= 1e-6 && kotlin.math.abs(item) < 1e21) value.toPlainString()
+            else value.toString().lowercase()
+        }
+        else -> item.toString()
+    }
+
+    private fun __number(item: Any): Double? {
+        if (item is Number) return item.toDouble()
+        if (item is Boolean) return if (item) 1.0 else 0.0
+        val s = __text(item)?.trim() ?: return null
+        if (s.isEmpty()) return 0.0
+        val radix = when (s.take(2).lowercase()) {
+            "0x" -> 16
+            "0b" -> 2
+            "0o" -> 8
+            else -> return s.toDoubleOrNull()
+        }
+        return s.drop(2).toULongOrNull(radix)?.toDouble()
+    }
+
+    private fun __emit(data: Map<String, Any>, entities: List<Pair<String, Map<String, Any>>>): Boolean {
+        if (!__valid(data) || entities.any { !__valid(it.second) }) return false
+        val category = __text(data["category"]) ?: return false
+        val action = __text(data["action"]) ?: return false
+        if (category.isEmpty() || action.isEmpty()) return false
+        val event = Structured(category, action)
+        data["label"]?.let { event.label(__text(it)) }
+        data["property"]?.let { event.property(__text(it)) }
+        data["value"]?.let {
+            val n = __number(it) ?: return false
+            if (!n.isFinite()) return false
+            event.value(n)
+        }
+        return __track(event, entities)
+    }

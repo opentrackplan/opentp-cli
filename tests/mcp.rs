@@ -368,3 +368,64 @@ fn mcp_exports_resolve_selected_keys_and_never_write_files() {
     }
     assert_eq!(fs::read_to_string(dir.path().join(EVENT)).unwrap(), source);
 }
+
+#[test]
+fn configured_client_runs_apply_local_options_and_never_write_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    copy(Path::new("tests/clients/plan"), root);
+    let config = root.join("opentp.cli.yaml");
+    let original = fs::read_to_string(&config).unwrap();
+    let source = original.replace(
+        "generator: kotlin,",
+        "generator: kotlin, package: test.tools, events: {area: auth},",
+    );
+    fs::write(&config, &source).unwrap();
+    let (mut store, groups) = start(root).unwrap();
+    let snap = store.current().unwrap();
+    let request = |args| snap.call(groups, "generate", &args);
+    let kt = request(json!({"run":3})).unwrap();
+    assert_eq!(kt["eventCount"], 1);
+    let code = kt["output"].as_str().unwrap();
+    assert!(code.contains("package test.tools") && code.contains("fun login("));
+    assert!(!code.contains("stepView("));
+    let sw = request(json!({"run":4,"keys":["onboarding::step_view"]})).unwrap();
+    let code = sw["output"].as_str().unwrap();
+    assert!(code.contains("func stepView(") && !code.contains("func login("));
+    for args in [
+        json!({"generator":"swift"}),
+        json!({"generator":"kotlin"}),
+        json!({"run":4,"keys":["missing"]}),
+        json!({"run":3,"keys":["onboarding::step_view"]}),
+        json!({"run":4,"full":true}),
+        json!({"run":4,"check":true}),
+        json!({"run":4,"output":"somewhere"}),
+        json!({"run":3,"package":"other"}),
+        json!({"run":4,"file":"arbitrary"}),
+    ] {
+        assert!(request(args.clone()).is_err(), "{args}");
+    }
+    fs::write(&config, source.replace("test.tools", "test.alternate")).unwrap();
+    let snap = store.current().unwrap();
+    let changed = snap.call(groups, "generate", &json!({"run":3})).unwrap();
+    assert!(
+        changed["output"]
+            .as_str()
+            .unwrap()
+            .contains("package test.alternate")
+    );
+    let values = std::iter::once("email".to_string())
+        .chain((0..6500).map(|i| format!("member_{i}")))
+        .collect::<Vec<_>>();
+    fs::write(
+        root.join("dictionaries/methods.yaml"),
+        json!({"opentp":"2026-11","dict":{"type":"string","values":values}}).to_string(),
+    )
+    .unwrap();
+    let snap = store.current().unwrap();
+    let oversized = snap
+        .call(groups, "generate", &json!({"run":4}))
+        .unwrap_err();
+    assert!(oversized.contains("256 KB"), "{oversized}");
+    assert!(!root.join("out").exists());
+}

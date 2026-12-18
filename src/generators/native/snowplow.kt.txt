@@ -1,0 +1,7 @@
+    private fun __track(event: Event, entities: List<Pair<String, Map<String, Any>>>): Boolean {
+        for ((schema, data) in entities) {
+            if (data.isNotEmpty()) event.entities.add(SelfDescribingJson(schema, data))
+        }
+        __send(event)
+        return true
+    }

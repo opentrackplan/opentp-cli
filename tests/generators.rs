@@ -364,3 +364,306 @@ fn check_rejects_an_escaping_link_and_never_opens_a_socket() {
     let _socket = std::os::unix::net::UnixListener::bind(dir.join("test.socket")).unwrap();
     assert!(status(dir, &["json", "--check", "-o", "test.socket"], 1).contains("regular file"));
 }
+
+#[test]
+fn three_languages_use_the_same_current_events_and_owned_arguments() {
+    let dir = Path::new("tests/clients/plan");
+    for lang in ["kotlin", "swift", "ts"] {
+        let mobile = generated(dir, &[lang, "--target", "android"]);
+        for term in [
+            "authMethod",
+            "experimentGroup",
+            "stepIndex",
+            "isTrial",
+            "methods",
+            "session",
+            "locale",
+            "experiment",
+        ] {
+            assert!(mobile.contains(term), "{lang}: {term}");
+        }
+        assert!(!mobile.contains("Replaced by v2"));
+        assert!(!mobile.contains("platform: "));
+        let login = generated(dir, &[lang, "--target", "web"]);
+        assert!(login.contains("authMethod") && !login.contains("stepIndex"));
+        let selected = generated(dir, &[lang, "--target", "ios", "--taxonomy", "area=auth"]);
+        assert!(selected.contains("authMethod") && !selected.contains("stepIndex"));
+        let empty = generated(
+            dir,
+            &[lang, "--target", "ios", "--taxonomy", "area=unknown"],
+        );
+        assert!(!empty.is_empty());
+        assert!(!empty.contains("authMethod") && !empty.contains("stepIndex"));
+        assert!(status(dir, &[lang], 1).contains("--target"));
+        status(dir, &[lang, "--target", "mobile"], 2);
+        status(dir, &[lang, "--target", "web", "--full"], 2);
+    }
+}
+
+#[test]
+fn native_modes_are_typed_and_use_the_correct_tracker_api() {
+    let dir = Path::new("tests/clients/plan");
+    for lang in ["kotlin", "swift"] {
+        let source =
+            |config| generated(dir, &[lang, "--target", "android", "--cli-config", config]);
+        let self_describing = source("opentp.cli.yaml");
+        let structured = source("structured.yaml");
+        let callback = source("generic.yaml");
+        for s in [&self_describing, &structured] {
+            for part in [
+                "TrackerController",
+                "SelfDescribingJson",
+                "tracker.track",
+                "iglu:com.example/session/jsonschema/1-0-0",
+            ] {
+                assert!(s.contains(part), "{lang} {part}");
+            }
+            assert!(!s.contains("platform"));
+        }
+        assert!(self_describing.contains("SelfDescribing("));
+        assert!(structured.contains("Structured("));
+        assert!(!structured.contains("iglu:com.example/interaction"));
+        assert!(!callback.to_lowercase().contains("snowplow"));
+        assert!(callback.contains("\"auth::login\", __data"));
+        for s in [&self_describing, &structured, &callback] {
+            for part in if lang == "kotlin" {
+                [
+                    "public fun login(authMethod: AuthLogin.AuthMethod",
+                    "experimentGroup: String? = null",
+                    "stepIndex: Long",
+                    "List<OnboardingStepView.Methods>?",
+                    "EMAIL(\"email\")",
+                ]
+            } else {
+                [
+                    "public func login(authMethod: AuthLogin.AuthMethod",
+                    "experimentGroup: String? = nil",
+                    "stepIndex: Int64",
+                    "[OnboardingStepView.Methods]?",
+                    "case .email: return \"email\"",
+                ]
+            } {
+                assert!(s.contains(part), "{lang}: {part}");
+            }
+        }
+    }
+}
+
+#[test]
+fn native_literal_escaping_domains_and_deprecation_work_without_a_binding() {
+    let dir = Path::new("tests/clients/edge");
+    for lang in ["kotlin", "swift"] {
+        let s = generated(dir, &[lang]);
+        assert!(!s.to_lowercase().contains("snowplow"));
+        assert_eq!(s.matches("ping()").count(), 1);
+        assert!(s.contains("draft("));
+        assert!(s.contains("9007199254740991") && s.contains("你好"));
+        assert!(!s.lines().any(|l| l.starts_with("// no injected")));
+        for item in if lang == "kotlin" {
+            [
+                "`when`(",
+                "`class`: ShopWhen.Class",
+                "NEGATIVE_1(-1L)",
+                "@Deprecated(",
+                r"\${kotlin}",
+                "emptyList<Any>()",
+            ]
+        } else {
+            [
+                "when(",
+                "`class`: ShopWhen.Class",
+                "case .negative_1: return Int64(-1)",
+                "@available(*, deprecated",
+                r"\\(swift)",
+                "[Any]()",
+            ]
+        } {
+            assert!(s.contains(item), "{lang}: {item}");
+        }
+    }
+}
+
+#[test]
+fn kotlin_packages_are_validated_in_both_entry_points() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let file = dir.join("opentp.cli.yaml");
+    for value in [
+        "com.2d",
+        "abc..def",
+        "com.class",
+        "_",
+        "__",
+        "app.",
+        "example-name",
+        "ui\nfun x()",
+        ".abc",
+        "com.when",
+        "kotlin.analytics",
+        "java.client",
+    ] {
+        let msg = status(
+            dir,
+            &["kotlin", "--target", "android", "--package", value],
+            2,
+        );
+        assert!(msg.contains("package"), "{value:?}: {msg}");
+        fs::write(&file,json!({"opentp":"2026-11","generate":{"run":[{"generator":"kotlin","target":"android","package":value,"output":"a.kt"}]}}).to_string()).unwrap();
+        status(dir, &["--check"], 2);
+        fs::remove_file(&file).unwrap();
+    }
+    let body = generated(
+        dir,
+        &[
+            "kotlin",
+            "--target",
+            "ios",
+            "--package",
+            "com.example._tests2",
+        ],
+    );
+    assert!(body.contains("package com.example._tests2\n"));
+    for args in [
+        &["swift", "--package", "a.b"][..],
+        &["ts", "--package", "a.b"],
+        &["--package", "a.b"],
+    ] {
+        status(dir, args, 2);
+    }
+    fs::write(file,"opentp: 2026-11\ngenerate:\n  run: [{generator: swift, target: ios, output: out, package: test}]\n").unwrap();
+    assert!(status(dir, &[], 2).contains("package"));
+}
+
+#[test]
+fn configured_app_runs_and_named_checks_match_every_language_without_any_sdk() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let config = dir.join("opentp.cli.yaml");
+    let text = fs::read_to_string(&config).unwrap().replace(
+        "generator: kotlin,",
+        "generator: kotlin, package: app.testing,",
+    );
+    fs::write(&config, &text).unwrap();
+    let missing = status(dir, &["--check"], 1);
+    assert!(missing.contains("5 missing") && !dir.join("out").exists());
+    status(dir, &[], 0);
+    let ok = status(dir, &["--check"], 0);
+    assert!(ok.contains("5 current"));
+    let file = dir.join("out/Analytics.kt");
+    let bytes = fs::read(&file).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("package app.testing"));
+    status(
+        dir,
+        &[
+            "kotlin",
+            "--target",
+            "android",
+            "--package",
+            "app.testing",
+            "--check",
+            "-o",
+            "out/Analytics.kt",
+        ],
+        0,
+    );
+    status(
+        dir,
+        &[
+            "kotlin",
+            "--target",
+            "android",
+            "--check",
+            "-o",
+            "out/Analytics.kt",
+        ],
+        1,
+    );
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    fs::write(
+        &config,
+        text.replace("contexts.session.experiment", "contexts.session.test"),
+    )
+    .unwrap();
+    let log = status(dir, &["--check"], 1);
+    assert!(log.contains("2 current, 3 outdated, 0 missing"), "{log}");
+    for name in ["Analytics.kt", "Analytics.swift", "Analytics.ts"] {
+        assert!(
+            log.lines()
+                .any(|row| row.contains(name) && row.contains("OUTDATED"))
+        );
+    }
+}
+
+#[test]
+fn native_collision_and_literal_errors_never_replace_an_existing_file() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let config = dir.join("opentp.yaml");
+    let plan = fs::read_to_string(&config).unwrap();
+    let event = dir.join("events/onboarding/step_view.yaml");
+    let body = fs::read_to_string(&event).unwrap();
+    let out = dir.join("existing");
+    fs::write(&out, "intact").unwrap();
+    for lang in ["swift", "kotlin"] {
+        let args = [lang, "--target", "ios", "-o", "existing"];
+        for collision in ["auth", "auth.login", "auth::login::more", "authLogin"] {
+            fs::write(&event, body.replace("onboarding::step_view", collision)).unwrap();
+            let err = status(dir, &args, 1);
+            assert!(
+                err.contains("auth::login") && err.contains(collision) && err.contains("ios"),
+                "{err}"
+            );
+        }
+        fs::write(&event, &body).unwrap();
+        fs::write(
+            &config,
+            plan.replace(
+                "is_trial: {type: boolean}",
+                "is_trial: {type: boolean, name: stepIndex}",
+            ),
+        )
+        .unwrap();
+        let err = status(dir, &args, 1);
+        assert!(
+            err.contains("step_index") && err.contains("is_trial"),
+            "{err}"
+        );
+        fs::write(&config, &plan).unwrap();
+        fs::write(
+            &event,
+            body.replace("required: true, example: 0", "value: 9007199254740992"),
+        )
+        .unwrap();
+        let err = status(dir, &args, 1);
+        assert!(err.contains("step_index") && err.contains("range"), "{err}");
+        fs::write(&event, &body).unwrap();
+        let dict = dir.join("dictionaries/methods.yaml");
+        let before = fs::read_to_string(&dict).unwrap();
+        fs::write(&dict, before.replace("phone, google", "a-b, a_b")).unwrap();
+        let err = status(dir, &args, 1);
+        assert!(err.contains("a-b") && err.contains("a_b"), "{err}");
+        fs::write(&dict, before).unwrap();
+        assert_eq!(fs::read_to_string(&out).unwrap(), "intact");
+    }
+}
+
+#[test]
+fn unsupported_trackers_and_incomplete_bindings_fail_closed() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    for (tracker, hint) in [
+        ("type: amplitude", "amplitude"),
+        ("type: snowplow", "tracker.event"),
+    ] {
+        fs::write(
+            dir.join("opentp.cli.yaml"),
+            format!("opentp: 2026-11\ntracker:\n  {tracker}\n"),
+        )
+        .unwrap();
+        for lang in ["ts", "kotlin", "swift"] {
+            let msg = status(dir, &[lang, "--target", "android"], 1);
+            assert!(msg.contains(hint), "{msg}");
+        }
+        assert!(generated(dir, &["json"]).contains("auth::login"));
+    }
+}

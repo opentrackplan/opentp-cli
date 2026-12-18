@@ -186,3 +186,21 @@ pub fn groups(settings: &Value) -> Vec<&str> {
         GROUPS.to_vec()
     }
 }
+
+pub(crate) const KOTLIN_KEYWORDS: &str = "as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while";
+
+pub(crate) fn kotlin_package(value: &str) -> Result<(), String> {
+    if matches!(value.split('.').next(), Some("kotlin" | "java")) {
+        return Err("Invalid Kotlin package. The kotlin and java namespaces are reserved".into());
+    }
+    for part in value.split('.') {
+        if !part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            || !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            || part.chars().all(|c| c == '_')
+            || KOTLIN_KEYWORDS.split_whitespace().any(|k| k == part)
+        {
+            return Err("Invalid Kotlin package. Use dot-separated identifiers such as com.example.analytics without reserved words".into());
+        }
+    }
+    Ok(())
+}

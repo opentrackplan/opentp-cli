@@ -27,6 +27,8 @@ Generators:
   json                   Export resolved events with current fields as JSON
   yaml                   Export the same resolved plan as YAML
   template               Render events using a template file
+  kotlin                 Typed Kotlin calls for Snowplow or a generic tracker
+  swift                  Typed Swift calls for Snowplow or a generic tracker
   ts                     TypeScript module of one target: a typed function per event that calls
                          the tracker (snowplow, generic; imports nothing)
 
@@ -51,7 +53,8 @@ Options (generate):
   --file <path>                    Template file, relative to the current directory (template)
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
   --full                           Include raw payloads and version history (json and yaml)
-  --target <id>                    Limit resolved JSON/YAML or TypeScript to this target
+  --package <name>                 Kotlin package (default: opentp.generated)
+  --target <id>                    Limit resolved JSON/YAML or generated code to this target
                                    (with --full, filter events and retain all covered targets)
   --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
                                    the same field twice matches either value)
@@ -135,6 +138,8 @@ Examples:
   opentp overlap --target web --current-only
   opentp diff --base main --fail-on breaking,new-overlap
   opentp serve --port 0
+  opentp generate kotlin --target android --package com.example.analytics -o Analytics.kt
+  opentp generate swift --target ios -o Analytics.swift
   opentp generate ts --target web --output ./src/events.gen.ts
   opentp generate ts --target web --taxonomy area=auth --output ./src/auth.gen.ts
   opentp generate yaml -o ./events.yaml

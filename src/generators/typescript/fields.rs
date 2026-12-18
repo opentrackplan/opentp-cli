@@ -44,6 +44,7 @@ pub(crate) fn param_name(field: &str, def: &Value) -> String {
 
 fn comment_lines(text: &str) -> Vec<String> {
     text.replace("*/", "*\\/")
+        .replace(['\r', '\u{2028}', '\u{2029}'], "\n")
         .split('\n')
         .map(|s| s.trim_end().to_owned())
         .collect()
@@ -105,6 +106,7 @@ pub(super) fn event_doc(event: &Event, ctx: &Context, indent: &str) -> String {
             numbers::literal(value)
         };
         let mut parts = comment_lines(&display).into_iter();
+        let title = comment_lines(title).join(" ");
         lines.push(format!("- {title}: {}", parts.next().unwrap_or_default()));
         lines.extend(parts.map(|s| format!("  {s}")));
     }

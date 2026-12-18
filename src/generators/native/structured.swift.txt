@@ -1,0 +1,46 @@
+    private func __text(_ item: Any?) -> String? {
+        guard let item = item else { return nil }
+        if let list = item as? [Any] { return list.compactMap(__text).joined(separator: ",") }
+        if let value = item as? Double {
+            if value == 0 { return "0" }
+            let s = String(value)
+            if let e = s.firstIndex(of: "e"), let power = Int(s[s.index(after: e)...]) {
+                let digits = String(s[..<e])
+                if power < -6 || power >= 21 {
+                    return digits + (power >= 0 ? "e+" : "e") + String(power)
+                }
+                let sign = value < 0 ? "-" : ""
+                let raw = digits.filter { $0.isNumber }
+                if power < 0 { return sign + "0." + String(repeating: "0", count: -power - 1) + raw }
+                if raw.count <= power + 1 {
+                    return sign + raw + String(repeating: "0", count: power + 1 - raw.count)
+                }
+                return sign + raw.prefix(power + 1) + "." + raw.dropFirst(power + 1)
+            }
+            return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
+        }
+        return String(describing: item)
+    }
+
+    private func __number(_ item: Any) -> Double? {
+        if let n = item as? NSNumber { return n.doubleValue }
+        guard let s = __text(item)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        if s.isEmpty { return 0 }
+        let base = ["0x": 16, "0b": 2, "0o": 8][s.prefix(2).lowercased()]
+        if let base = base { return UInt64(s.dropFirst(2), radix: base).map { Double($0) } }
+        return Double(s)
+    }
+
+    private func __emit(_ data: [String: Any], _ entities: [(String, [String: Any])]) -> Bool {
+        guard JSONSerialization.isValidJSONObject(data),
+              let category = __text(data["category"]), !category.isEmpty,
+              let action = __text(data["action"]), !action.isEmpty else { return false }
+        let event = Structured(category: category, action: action)
+        event.label = __text(data["label"])
+        event.property = __text(data["property"])
+        if let item = data["value"] {
+            guard let n = __number(item), n.isFinite else { return false }
+            event.value = NSNumber(value: n)
+        }
+        return __track(event, entities)
+    }

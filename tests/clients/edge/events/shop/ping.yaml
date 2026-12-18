@@ -1,0 +1,14 @@
+opentp: 2026-09
+event:
+  taxonomy: {}
+  key: ping
+  lifecycle:
+    status: deprecated
+    deprecatedReason: 'Use shop::when.'
+  payload:
+    schema:
+      id: {value: "A \"quote\" \u2603 \n \\(swift) $value ${kotlin} */"}
+      step: {value: 0}
+      flags: {value: []}
+      names: {value: ['', '你好']}
+      first-time: {value: false}

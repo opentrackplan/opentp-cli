@@ -6,7 +6,23 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+pub(super) fn read_only(args: &Value) -> Result<(), String> {
+    if ["check", "output", "file", "package", "target"]
+        .iter()
+        .any(|k| args.get(k).is_some())
+    {
+        return Err("MCP returns generated text only. Use a configured run or run opentp generate --check in a terminal.".into());
+    }
+    if let Some(name) = args.get("generator")
+        && !matches!(name.as_str(), Some("json" | "yaml"))
+    {
+        return Err("Use json or yaml directly, or select a configured generator by run.".into());
+    }
+    Ok(())
+}
+
 pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
+    read_only(args)?;
     if !s.problems.is_empty() {
         return Err(format!(
             "The plan could not be loaded completely ({} problems), so it is not exported; run validate_plan",

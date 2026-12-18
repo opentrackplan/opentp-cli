@@ -1,6 +1,6 @@
 use super::{
-    Module, Rendered,
-    fields::{event_doc, member, param_name},
+    Labels, Module, Rendered,
+    fields::{event_doc, member},
     names::{capitalize, constant_key},
     tree::Tree,
 };
@@ -10,20 +10,19 @@ use crate::{
 };
 use indexmap::IndexMap;
 use serde_json::json;
-use std::collections::HashMap;
 
 impl Module<'_> {
     pub(super) fn render_event<'e>(
         &self,
         method: &Method<'e>,
-        name: &str,
+        labels: Labels,
     ) -> Result<Rendered<'e>, String> {
         let ctx = self.context;
         let event = method.event;
         let key = &event.key;
         let at = format!("Event '{key}' on target {}", self.target);
         let mut params = vec![];
-        let mut names = HashMap::new();
+
         let mut data = Tree::default();
         let mut contexts: IndexMap<&str, Tree> = IndexMap::new();
         let mut columns = IndexMap::new();
@@ -40,14 +39,9 @@ impl Module<'_> {
                 }
                 Source::Fixed(value) => numbers::literal(value),
                 Source::Param => {
-                    let param = param_name(field, def);
-                    if let Some(other) = names.insert(param.clone(), field) {
-                        return Err(format!(
-                            "Event '{key}': fields '{other}' and '{field}' are both the param '{param}'"
-                        ));
-                    }
+                    let param = &labels.params[field];
                     optional &= !required;
-                    params.push(member(&param, def, required, ctx));
+                    params.push(member(param, def, required, ctx));
                     format!("params.{param}")
                 }
             };
@@ -77,7 +71,7 @@ impl Module<'_> {
                 }
             }
         }
-        let name = capitalize(name);
+        let name = capitalize(&labels.name);
         let function = format!("track{name}");
         let mut signature = "tracker: Tracker".to_owned();
         let mut code = String::new();
@@ -139,6 +133,7 @@ impl Module<'_> {
         ));
         Ok(Rendered {
             event,
+            parts: labels.path,
             function,
             params,
             optional,

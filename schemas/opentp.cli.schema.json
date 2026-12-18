@@ -322,6 +322,11 @@
                 "minLength": 1,
                 "description": "Output file, relative to this file's directory"
               },
+              "package": {
+                "description": "Package for the Kotlin source file, default opentp.generated. Use simple identifiers without Kotlin keywords.",
+                "type": "string",
+                "pattern": "^(?!(?:kotlin|java)(?:[.]|$))(?!(?:.*[.])?(?:_+|as|break|class|continue|do|else|false|for|fun|if|in|interface|is|null|object|package|return|super|this|throw|true|try|typealias|typeof|val|var|when|while)(?:[.]|$))[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*$"
+              },
               "file": {
                 "description": "Template file (template generator), relative to this file",
                 "type": "string",
@@ -373,6 +378,10 @@
               "generator",
               "output"
             ],
+            "not": {
+              "required": ["package"],
+              "properties": { "generator": { "not": { "const": "kotlin" } } }
+            },
             "additionalProperties": false
           }
         }

@@ -1,0 +1,8 @@
+    private func __track(_ event: Event, _ entities: [(String, [String: Any])]) -> Bool {
+        for (schema, data) in entities where !data.isEmpty {
+            guard JSONSerialization.isValidJSONObject(data) else { return false }
+            event.entities.append(SelfDescribingJson(schema: schema, andData: data))
+        }
+        __send(event)
+        return true
+    }

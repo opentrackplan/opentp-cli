@@ -141,6 +141,16 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
     if v == "" && rule.min_length.is_some() {
         out.push(problem("Too small: expected string to have >=1 characters"))
     }
+    if at.starts_with("generate.run[")
+        && at.ends_with(']')
+        && let Some(package) = v.get("package").and_then(Value::as_str)
+    {
+        if v["generator"] != "kotlin" {
+            out.push(problem("package requires the kotlin generator"));
+        } else if let Err(e) = crate::config::settings::kotlin_package(package) {
+            out.push(problem(&e));
+        }
+    }
     if at == "opentp" && !valid_version(text(v)) {
         out.push(problem("Expected an OpenTrackPlan version YYYY-MM"))
     }

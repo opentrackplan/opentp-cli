@@ -1,5 +1,8 @@
 //! Generators share event selection and effective payload resolution with validation.
 mod calls;
+pub(crate) mod example;
+mod names;
+mod native;
 mod resolved;
 pub mod select;
 mod template;
@@ -14,7 +17,7 @@ use crate::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::Path;
-pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts"];
+pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts", "kotlin", "swift"];
 
 pub(crate) fn resolved_export(name: &str, options: &Value) -> bool {
     matches!(name, "json" | "yaml") && options["full"] != true
@@ -58,7 +61,7 @@ pub(crate) fn export_errors(p: &Plan, tracker: &tracker::Resolution, resolved: b
 
 pub fn run_options(entry: &Value, dir: &Path, output: bool) -> Value {
     let mut options = json!({});
-    for key in ["output", "file", "pretty", "target", "full"] {
+    for key in ["output", "file", "pretty", "target", "full", "package"] {
         if key == "output" && !output {
             continue;
         }
@@ -186,6 +189,7 @@ impl Context<'_> {
             "yaml" => crate::parser::yaml::stringify(&self.document()?),
             "template" => template::generate(self)?,
             "ts" => typescript::generate(self)?,
+            "kotlin" | "swift" => native::generate(self, name)?,
             _ => return Err(format!("Unknown generator '{name}'")),
         };
         Ok(

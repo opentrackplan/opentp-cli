@@ -148,6 +148,7 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
         for (key, value) in [
             ("output", &o.output),
             ("file", &o.file),
+            ("package", &o.package),
             ("target", &o.target),
         ] {
             if let Some(s) = value {

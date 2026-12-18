@@ -1,4 +1,4 @@
-use super::{Context, Rendered, fields::event_doc, names::method_segments, property_key};
+use super::{Context, Rendered, fields::event_doc, property_key};
 use indexmap::{IndexMap, map::Entry};
 
 #[derive(Default)]
@@ -57,7 +57,7 @@ struct Method<'a> {
 impl<'a> Analytics<'a> {
     pub fn add(&mut self, item: &'a Rendered<'a>) -> Result<(), String> {
         let key = &item.event.key;
-        let parts = method_segments(key)?;
+        let parts = &item.parts;
         let mut level = self;
         for (i, part) in parts.iter().enumerate() {
             let last = i + 1 == parts.len();

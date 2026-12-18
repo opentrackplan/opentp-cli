@@ -188,7 +188,7 @@ fn published_schema() {
     assert_eq!(mcp["tools"]["minItems"], 1);
     assert_eq!(mcp["write"]["const"], false);
     fn closed(node: &Value) {
-        if node.get("properties").is_some() {
+        if node["type"] == "object" && node.get("properties").is_some() {
             assert_eq!(node["additionalProperties"], false)
         }
         for (_, v) in entries(node) {

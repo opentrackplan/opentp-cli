@@ -33,6 +33,7 @@ pub struct Options {
     pub force: bool,
     pub import_file: Option<PathBuf>,
     pub generator: Option<String>,
+    pub package: Option<String>,
     pub output: Option<String>,
     pub file: Option<String>,
     pub target: Option<String>,
@@ -58,6 +59,7 @@ struct Flag {
 const NAMED: &[&str] = &[
     "full",
     "output",
+    "package",
     "file",
     "target",
     "taxonomy",
@@ -76,6 +78,7 @@ const STRINGS: &[&str] = &[
     "cli-config",
     "fail-on",
     "output",
+    "package",
     "file",
     "target",
     "taxonomy",
@@ -291,6 +294,7 @@ impl Options {
             }
             let v = value.unwrap_or_default();
             match flag {
+                "package" => o.package = Some(v),
                 "root" => o.root = v.into(),
                 "cli-config" => o.cli_config = Some(v.into()),
                 "verbose" => o.verbose = true,
@@ -369,6 +373,12 @@ impl Options {
                     return Err(
                         "generate <name> --check requires --output <path> or -o <path>".into(),
                     );
+                }
+                if let Some(value) = &o.package {
+                    if o.generator.as_deref() != Some("kotlin") {
+                        return Err("--package requires generate kotlin".into());
+                    }
+                    crate::config::settings::kotlin_package(value)?;
                 }
                 if o.full && !matches!(o.generator.as_deref(), Some("json" | "yaml")) {
                     return Err("--full requires generate json or generate yaml".into());

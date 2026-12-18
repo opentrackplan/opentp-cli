@@ -1,0 +1,27 @@
+opentp: 2026-09
+info:
+  title: "Native edge cases */\n// no injected code"
+  version: "2"
+spec:
+  paths:
+    events:
+      root: /events
+      template: "{area}/{action}.yaml"
+  events:
+    taxonomy:
+      area: {title: Area, type: string}
+      action: {title: Action, type: string}
+    payload:
+      targets:
+        all: [mobile]
+      schema:
+        id: {type: string}
+        step: {type: integer, enum: [-1, 0, 3]}
+        class: {type: string, enum: [default, import, 3c, '🇫🇷']}
+        amount: {type: number, title: "Amount */\n/* continued"}
+        first-time: {type: boolean}
+        3-count: {type: integer}
+        flags: {type: array, items: {type: boolean}}
+        names: {type: array, items: {type: string}}
+        limit: {type: integer}
+        rates: {type: array, items: {type: number}}

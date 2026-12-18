@@ -2,6 +2,7 @@
 //! indexes. Never hold it while waiting for a client to read or write bytes.
 mod api;
 mod http;
+mod snippet;
 
 #[cfg(feature = "embed-ui")]
 mod bundle {

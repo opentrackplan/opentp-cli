@@ -1,0 +1,17 @@
+    private fun __put(data: MutableMap<String, Any>, keys: Array<String>, item: Any?) {
+        if (item == null) return
+        var node = data
+        for (i in 0 until keys.lastIndex) {
+            @Suppress("UNCHECKED_CAST")
+            val next = node.getOrPut(keys[i]) { linkedMapOf<String, Any>() } as MutableMap<String, Any>
+            node = next
+        }
+        node[keys.last()] = item
+    }
+
+    private fun __valid(value: Any?): Boolean = when (value) {
+        is Double -> value.isFinite()
+        is List<*> -> value.all { __valid(it) }
+        is Map<*, *> -> value.values.all { __valid(it) }
+        else -> true
+    }

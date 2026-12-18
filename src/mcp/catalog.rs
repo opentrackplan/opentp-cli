@@ -81,6 +81,9 @@ pub fn validate(tool: &Value, args: &mut Value) -> Result<(), String> {
         }
     }
     if errors.is_empty() {
+        if tool["name"] == "generate" {
+            super::generate::read_only(args)?;
+        }
         if let Some(map) = args.as_object_mut() {
             map.retain(|k, _| schema["properties"].get(k).is_some());
             for (name, v) in map {

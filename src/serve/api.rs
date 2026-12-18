@@ -183,6 +183,7 @@ pub(super) fn request(
         "/api/status"
             | "/api/plan"
             | "/api/event"
+            | "/api/snippet"
             | "/api/dictionary"
             | "/api/search"
             | "/api/overlap"
@@ -197,6 +198,9 @@ pub(super) fn request(
         ));
     };
     if !s.problems.is_empty() {
+        if path == "/api/snippet" {
+            return Err((422, "Fix the plan before requesting tracking code"));
+        }
         let issues = s
             .problems
             .iter()
@@ -215,7 +219,7 @@ pub(super) fn request(
         _ => Err((400, "Invalid currentOnly flag")),
     };
     let generation = s.generation;
-    if (path == "/api/match" || get("generation").is_some())
+    if (matches!(path, "/api/match" | "/api/snippet") || get("generation").is_some())
         && get("generation").and_then(|n| n.parse::<u64>().ok()) != Some(generation)
     {
         return Err((409, "Plan changed. Refresh and submit again."));
@@ -223,6 +227,7 @@ pub(super) fn request(
     let mut data = match path {
         "/api/status" => json!({"bundle":bundle::DIGEST}),
         "/api/plan" => plan(s),
+        "/api/snippet" => super::snippet::snippet(s, q)?,
         "/api/event" => {
             let (e, _) = get("key")
                 .and_then(|key| s.find(key))

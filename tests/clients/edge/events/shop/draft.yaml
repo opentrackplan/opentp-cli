@@ -1,0 +1,11 @@
+opentp: 2026-09
+event:
+  taxonomy: {}
+  key: draft
+  lifecycle:
+    status: draft
+  payload:
+    schema:
+      rates: {}
+      amount: {}
+      id: {}

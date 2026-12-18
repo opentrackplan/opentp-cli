@@ -1,0 +1,10 @@
+    private func __put(_ data: inout [String: Any], _ keys: ArraySlice<String>, _ item: Any?) {
+        guard let item = item, let key = keys.first else { return }
+        if keys.count == 1 {
+            data[key] = item
+        } else {
+            var next = data[key] as? [String: Any] ?? [:]
+            __put(&next, keys.dropFirst(), item)
+            data[key] = next
+        }
+    }

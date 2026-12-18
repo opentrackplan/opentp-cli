@@ -7,6 +7,11 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+#[cfg(test)]
+thread_local! {
+    static VISITS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub struct Shape<'a> {
     pub version: &'a Version,
     pub target: &'a Target,
@@ -15,6 +20,8 @@ pub struct Shape<'a> {
 }
 impl<'a> Shape<'a> {
     pub fn new(plan: &'a Plan, target: &'a Target, version: &'a Version) -> Self {
+        #[cfg(test)]
+        VISITS.with_borrow_mut(|v| v.push((target.target.clone(), version.key.clone())));
         Self {
             version,
             target,
@@ -51,5 +58,34 @@ fn expand_dictionary(field: &mut Value, plan: &Plan) {
     {
         field.as_object_mut().unwrap().remove("dict");
         field["enum"] = json!(values);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn client_runs_only_materialize_selected_current_payloads_after_validation() {
+    use crate::{
+        cli::{Command, Options},
+        diagnostics::Log,
+        mcp::Store,
+    };
+    let options = Options {
+        command: Command::Mcp,
+        root: "tests/clients/plan".into(),
+        ..Default::default()
+    };
+    let (mut store, groups) = Store::start(&options, Log::new("fatal", false).unwrap()).unwrap();
+    let snapshot = store.current().unwrap();
+    for (run, target) in [(2, "web"), (3, "android"), (4, "ios")] {
+        VISITS.with_borrow_mut(Vec::clear);
+        let result = snapshot
+            .call(
+                groups,
+                "generate",
+                &json!({"run":run,"keys":["auth::login"]}),
+            )
+            .unwrap();
+        assert_eq!(result["eventCount"], 1);
+        VISITS.with_borrow(|items| assert_eq!(items, &[(target.to_string(), "v2".to_string())]));
     }
 }

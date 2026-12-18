@@ -1,0 +1,14 @@
+opentp: 2026-09
+event:
+  taxonomy: {}
+  key: shop::when
+  payload:
+    schema:
+      step: {required: true, example: -1}
+      class: {required: true, example: default}
+      amount: {example: 1.25}
+      first-time: {example: false}
+      3-count: {example: -40}
+      flags: {example: [false, true]}
+      names: {example: []}
+      limit: {value: 9007199254740991}
