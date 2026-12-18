@@ -65,13 +65,12 @@ counters!(Versions {
 });
 counters!(Diagnostics {
     blank_lines,
-    filtered_by_time,
     unconstrained_hits,
     large_collision_hits,
     omitted_pair_observations
 });
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairStats {
     pub hits: Evidence,
@@ -80,7 +79,7 @@ pub struct PairStats {
     pub last_covered: Option<Timestamp>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Stats {
     pub traffic: Traffic,
@@ -94,9 +93,7 @@ pub struct Stats {
 
 pub enum Record<'a> {
     Bytes(&'a [u8]),
-    Projected(&'a [u8]),
     Oversize,
-    Tombstone,
 }
 
 impl Traffic {
@@ -135,102 +132,6 @@ impl Stats {
                 .map(|r| r.versions.len() * 160)
                 .sum::<usize>()
     }
-    /// Check every index before a restored file can address the new plan.
-    /// The file checksum detects torn writes but cannot authorize its content.
-    pub fn validate(&self, plan: &Prepared<'_>, targets: usize) -> Result<(), String> {
-        const INVALID: &str = "Inconsistent checkpoint aggregates";
-        let t = &self.traffic;
-        let mut sum = Traffic::default();
-        for (&idx, part) in &self.targets {
-            if idx >= targets
-                || part.records != part.evaluated
-                || part.malformed != 0
-                || part.unrouted != 0
-            {
-                return Err(INVALID.into());
-            }
-            sum.merge(part)?;
-        }
-        sum.malformed = t.malformed;
-        sum.unrouted = t.unrouted;
-        sum.records = add(sum.records, add(t.malformed, t.unrouted)?)?;
-        if &sum != t
-            || t.matched != add(t.matched_current, t.matched_historical_only)?
-            || t.eligible_current > t.matched_current
-            || t.evaluated
-                != [t.matched, t.invalid, t.incomplete, t.ambiguous, t.unmatched]
-                    .into_iter()
-                    .try_fold(0, add)?
-        {
-            return Err(INVALID.into());
-        }
-        if self.reasons.iter().any(|(reason, &count)| {
-            count > t.records
-                || !matches!(
-                    reason.as_str(),
-                    "tombstone"
-                        | "oversize"
-                        | "invalidJson"
-                        | "missingTarget"
-                        | "nullTarget"
-                        | "unmappedTarget"
-                        | "invalidTargetType"
-                )
-        }) || self.reasons.values().copied().try_fold(0, add)? != add(t.malformed, t.unrouted)?
-        {
-            return Err(INVALID.into());
-        }
-        for (&id, stats) in &self.pairs {
-            let pair = plan.pairs.get(id).ok_or(INVALID)?;
-            let h = &stats.hits;
-            let evidence = [
-                h.current_hits,
-                h.historical_only_hits,
-                h.ambiguous_hits,
-                h.invalid_hits,
-                h.incomplete_hits,
-            ];
-            if h.recognized_hits > t.evaluated
-                || h.unconstrained_hits > h.recognized_hits
-                || h.recognized_hits != evidence.into_iter().try_fold(0, add)?
-                || stats.last_seen.is_none()
-                || stats.last_covered > stats.last_seen
-                || stats.last_covered.is_some() != (pair.status == "active" && h.current_hits > 0)
-            {
-                return Err(INVALID.into());
-            }
-            for (&n, v) in &stats.versions {
-                if n >= pair.versions.len()
-                    || v.recognized > h.recognized_hits
-                    || v.recognized != add(v.valid, add(v.invalid, v.incomplete)?)?
-                {
-                    return Err(INVALID.into());
-                }
-            }
-        }
-        if self.collision_count > MAX_PAIRS
-            || self.collision_count != self.collisions.values().map(BTreeMap::len).sum::<usize>()
-        {
-            return Err(INVALID.into());
-        }
-        for (&a, pairs) in &self.collisions {
-            let left = plan.pairs.get(a).ok_or(INVALID)?;
-            if pairs.is_empty()
-                || pairs.iter().any(|(&b, &hits)| {
-                    b <= a
-                        || hits == 0
-                        || hits > t.ambiguous
-                        || plan
-                            .pairs
-                            .get(b)
-                            .is_none_or(|right| left.target != right.target)
-                })
-            {
-                return Err(INVALID.into());
-            }
-        }
-        Diagnostics::default().merge(&self.diagnostics)
-    }
     pub fn record(
         &mut self,
         plan: &Prepared<'_>,
@@ -243,10 +144,6 @@ impl Stats {
             return Err("Coverage record limit exceeded".into());
         }
         let parsed = match record {
-            Record::Projected(data) => Ok(input::parse(data).map_err(
-                |_| "ClickHouse returned an invalid logical row. Check column types and projection",
-            )?),
-            Record::Tombstone => Err("tombstone"),
             Record::Oversize => Err("oversize"),
             Record::Bytes(data) if data.len() > input::MAX_BYTES => Err("oversize"),
             Record::Bytes(data) => input::parse(data).map_err(|_| "invalidJson"),

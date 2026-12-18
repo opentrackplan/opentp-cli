@@ -57,7 +57,15 @@ const report: Summary = {
   ...totals,
   generation: 4,
   status: 'complete',
-  source: { type: 'kafka', targets: ['web'], lagOffsets: '9007199254740993' },
+  source: {
+    type: 'jsonl',
+    mode: 'follow',
+    targets: ['web'],
+    workers: 4,
+    linesRead: 10,
+    lastRecordAt: never,
+    progressAgeMs: 1200,
+  },
   run: { state: 'complete', sequence: 10, startedAt: never, asOf: never, limited: false, noData: false },
   plan: { warnings: 0, skippedPaths: 0 },
   window: {
@@ -65,7 +73,7 @@ const report: Summary = {
     start: never,
     end: never,
     warmingUp: true,
-    observationGap: true,
+    seconds: 60,
     traffic: {
       ...totals.traffic,
       records: 0,
@@ -94,21 +102,22 @@ function respond(summary: object = report, race = false) {
 }
 afterEach(() => vi.unstubAllGlobals())
 
-it('retries a stale page, keeps decimal offsets and switches to the processing window', async () => {
+it('retries a stale page, shows live JSONL activity and switches to the processing window', async () => {
   const user = userEvent.setup()
   const calls = respond(report, true)
   render(<Coverage plan={plan} />)
   expect(await screen.findByText('Historical only', { exact: true })).toBeVisible()
   expect(calls).toHaveLength(2)
   expect(calls[0].get('sequence')).toBe('10')
-  expect(screen.getByText(/9007199254740993 offsets/)).toBeVisible()
+  expect(screen.getByText(/4 workers/)).toBeVisible()
+  expect(screen.getByText(/Last record/)).toBeVisible()
   expect(screen.getByText(/Overlap details are truncated/)).toBeVisible()
   expect(screen.getByText(/without identity constraints/)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Next deployments' }))
   expect(await screen.findByText('No deployments match these filters.')).toBeVisible()
   expect(calls.at(-1)?.get('offset')).toBe('30')
   await user.click(screen.getByRole('button', { name: 'Rolling window' }))
-  expect(await screen.findByText(/Warming up.*Observation gap/)).toBeVisible()
+  expect(await screen.findByText(/Warming up/)).toBeVisible()
   expect(screen.getByText('No records observed in this interval.')).toBeVisible()
   expect(await screen.findByText('Historical only', { exact: true })).toBeVisible()
   expect(calls.at(-1)?.get('scope')).toBe('window')

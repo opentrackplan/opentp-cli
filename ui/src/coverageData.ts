@@ -55,13 +55,13 @@ export type Summary = Totals & {
   message?: string
   plan: { warnings: number; skippedPaths: number }
   source: {
-    type: string
+    type: 'jsonl'
+    mode: 'follow' | 'finite'
     targets: string[]
-    lagOffsets: string
-    progressAgeMs?: number
-    retentionMayLimitHistory?: boolean
-    timestampFrom?: string
-    timestampUntil?: string
+    workers: number
+    linesRead: number
+    lastRecordAt: string | null
+    progressAgeMs: number | null
   }
   run: {
     asOf: string
@@ -71,7 +71,7 @@ export type Summary = Totals & {
     limited: boolean
     noData: boolean
   }
-  window?: Totals & { start: string; end: string; warmingUp: boolean; observationGap: boolean }
+  window?: Totals & { start: string; end: string; warmingUp: boolean; seconds: number }
 }
 
 type Page = { generation: number; sequence: number; total: number; offset: number; events: Evidence[] }

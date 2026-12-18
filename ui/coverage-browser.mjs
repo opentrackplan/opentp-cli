@@ -1,6 +1,6 @@
 // Exercise the actual embedded assets and their read-only Rust API together.
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { join } from 'node:path'
@@ -33,7 +33,7 @@ try {
   assert.equal((await fetch(server.address + '/api/coverage/events')).status, 404)
   assert.equal((await (await fetch(server.address + '/api/plan')).json()).coverageEnabled, undefined)
   logs.push(await server.stop())
-  server = await serve(binary, dir, ['--coverage', 'sample'])
+  server = await serve(binary, dir, ['--coverage', join(dir, 'silver.jsonl'), '--workers', '1'])
   const base = server.address
   const get = async (path, code = 200, options = {}) => {
     const response = await fetch(base + '/api/' + path, options)
@@ -50,6 +50,9 @@ try {
   assert.equal(report.status, 'complete')
   assert.equal(report.events, undefined)
   assert.equal(report.traffic.records, 16)
+  assert.equal(report.source.type, 'jsonl')
+  assert.equal(report.source.workers, 1)
+  assert.equal(report.source.linesRead, 16)
   assert.equal(report.diagnostics.unseenPairs, 1)
   assert.equal(report.coverage.pairs.covered, 4)
   const params = 'coverage/events?generation=' + generation + '&sequence=' + report.run.sequence
@@ -140,12 +143,51 @@ try {
   await get(params, 409)
   await inline.getByText(/Coverage is stale/).waitFor()
   logs.push(await server.stop())
+  await page.close()
+  const path = join(dir, 'live.jsonl')
+  writeFileSync(path, '')
+  server = await serve(binary, dir, ['--coverage', path, '--workers', '2', '--window', '1m'])
+  const tabs = await Promise.all([browser.newPage({ colorScheme: 'dark' }), browser.newPage()])
+  const records = (tab) =>
+    tab.locator('.cv-metrics > div').filter({ hasText: 'Source records' }).locator('strong')
+  for (const tab of tabs) {
+    tab.on('pageerror', (err) => errors.push(err.message))
+    await tab.goto(server.address)
+    await tab.getByRole('link', { name: 'Coverage', exact: true }).click()
+    await tab.getByText('Live', { exact: true }).waitFor()
+    await tab.getByText('No records observed in this interval.').waitFor()
+    assert.equal(await records(tab).innerText(), '0')
+  }
+  appendFileSync(path, readFileSync(new URL('silver.jsonl', src), 'utf8').trimEnd() + '\n')
+  for (const tab of tabs) {
+    await records(tab).filter({ hasText: /^16$/ }).waitFor({ timeout: 20000 })
+    await tab
+      .getByText(/Last record/)
+      .first()
+      .waitFor()
+    assert.equal(await records(tab).innerText(), '16')
+  }
+  const live = tabs[0]
+  await live.getByRole('button', { name: 'Rolling window' }).click()
+  await live.getByText(/Processing time from .*Warming up/).waitFor()
+  await records(live).filter({ hasText: /^16$/ }).waitFor({ timeout: 25000 })
+  assert.equal(await tabs[1].getByRole('button', { name: 'Lifetime' }).getAttribute('aria-pressed'), 'true')
+  if (process.env.OPENTP_SCREENSHOTS) {
+    await live.setViewportSize({ width: 1376, height: 900 })
+    await live.screenshot({ path: join(process.env.OPENTP_SCREENSHOTS, 'coverage-live-dark.png') })
+  }
+  for (const tab of tabs) {
+    logs.push(await tab.locator('body').innerText())
+    await tab.close()
+  }
+  assert.deepEqual(errors, [])
+  logs.push(await server.stop())
   server = await serve(binary, dir, ['--coverage', 'absent'])
   const unavailable = await settled(async () => (await fetch(server.address + '/api/coverage')).json())
   assert.equal(unavailable.status, 'failed')
   assert.equal((await fetch(server.address + '/api/plan')).status, 200)
   console.log(
-    `${engine.name()} passed coverage filters, evidence, narrow screens, privacy, stale pages and source isolation`,
+    `${engine.name()} passed filters, two live tabs, a rolling window, narrow screens, privacy and stale reports`,
   )
 } finally {
   await browser?.close()

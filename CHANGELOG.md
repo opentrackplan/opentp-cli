@@ -13,9 +13,9 @@ Releases up to 0.7.4 are described only in their
 ### Added
 
 - Measure coverage from processed JSONL files or stdin with `opentp coverage`. Select a concrete target or route by a top-level field. Inspect active events and deployments, uncovered reasons, compatible versions and observed overlaps in text or versioned JSON.
-- Read committed Kafka values without joining an application consumer group. Select a time range or partition offsets, follow live traffic, keep a rolling window and resume from a local checkpoint with applied positions and counts.
-- Read a finite ClickHouse projection over UTC timestamps. Network readers use operator-managed profiles, verified TLS for remote systems and explicit topic or table allowlists.
-- Explore the same evidence in the embedded reference with `opentp serve --coverage NAME`. Search, filter by target, inspect version compatibility and open intersecting events. Ordinary `serve` remains offline.
+- Use `--follow` for live JSONL, `--window 15m` for rolling coverage and `--workers` for an explicit classifier count. The default uses up to four workers. Slow reports cannot create an unbounded input queue.
+- Expose aggregate Prometheus counters and gauges with `--metrics` on a separate port. It defaults to loopback and stays off unless requested.
+- Explore the same evidence in the embedded reference with `opentp serve --coverage FILE` or `--coverage -`. Search, filter by target, inspect version compatibility and open intersecting events. One reader feeds every tab and optional metrics.
 
 ### Changed
 

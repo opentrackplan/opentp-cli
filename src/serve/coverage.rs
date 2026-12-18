@@ -3,7 +3,7 @@
 use super::http::{Query, Result};
 use crate::{
     cli::Options,
-    coverage,
+    coverage::{self, metrics::Exporter},
     model::{array, text},
     snapshot::Snapshot,
 };
@@ -30,8 +30,13 @@ pub(super) struct Monitor {
     latest: Mutex<Publication>,
 }
 impl Monitor {
-    pub fn start(opts: &Options, snapshot: Option<Arc<Snapshot>>) -> Option<Arc<Self>> {
-        opts.coverage.source.as_ref()?;
+    pub fn start(
+        opts: &Options,
+        snapshot: Option<Arc<Snapshot>>,
+    ) -> std::result::Result<Option<Arc<Self>>, String> {
+        if opts.coverage.input.is_none() {
+            return Ok(None);
+        }
         let initial = snapshot.filter(|snap| snap.problems.is_empty());
         let this = Arc::new(Self {
             running: Arc::new(AtomicBool::new(initial.is_some())),
@@ -44,37 +49,42 @@ impl Monitor {
             }),
         });
         if let Some(snapshot) = initial {
+            let metrics = Exporter::bind(opts.coverage.metrics)?;
             let session = this.clone();
             let opts = opts.clone();
             let reader = std::thread::Builder::new()
                 .name("opentp-coverage".into())
-                .spawn(move || session.read(&snapshot, &opts));
+                .spawn(move || session.read(&snapshot, &opts, metrics));
             if reader.is_err() {
                 this.latest.lock().unwrap().error = Some("Cannot start the reader.");
                 this.running.store(false, Ordering::Relaxed);
             }
         }
-        Some(this)
+        Ok(Some(this))
     }
 
-    fn read(&self, snapshot: &Snapshot, opts: &Options) {
-        let result = coverage::observe(snapshot, opts, self.running.clone(), &mut |value| {
-            let mut view = self.latest.lock().unwrap();
-            if !view.stale {
-                view.data = Some(Arc::new(value));
-                view.published = Instant::now();
-            }
-            Ok(())
-        });
+    fn read(&self, snapshot: &Snapshot, opts: &Options, metrics: Option<Exporter>) {
+        let result = coverage::observe(
+            snapshot,
+            opts,
+            self.running.clone(),
+            metrics,
+            &mut |value| {
+                let mut view = self.latest.lock().unwrap();
+                if !view.stale {
+                    view.data = Some(Arc::new(value));
+                    view.published = Instant::now();
+                }
+                Ok(())
+            },
+        );
         if let Err(message) = result {
-            // Repository and connector errors can include private details.
+            // Repository and input errors can include private details.
             // Expose only fixed, actionable categories to the browser.
             let reason = if message.contains("target") || message.contains("routing") {
                 "Check coverage.target and its mapping to plan targets."
-            } else if message.contains("source") && message.contains("Unknown") {
-                "The selected source is missing from coverage.sources."
             } else {
-                "Cannot read this source. Check the local profile and run opentp coverage for details."
+                "Cannot read JSONL. Check the input and run opentp coverage for details."
             };
             self.latest.lock().unwrap().error = Some(reason);
         }
@@ -133,13 +143,10 @@ impl Monitor {
         for name in ["reportVersion", "run", "plan"] {
             summary[name] = data[name].clone();
         }
-        // Only aggregate lag is needed. Keep source coordinates out of the UI.
         let source = &data["source"];
-        let lag = coverage::lag_offsets(source);
         summary["source"] = json!({"type":source["type"],"mode":source["mode"],"targets":source["targets"],
-            "lagOffsets":lag.to_string(),"progressAgeMs":source["progressAgeMs"],
-            "timestampFrom":source["timestampFrom"],"timestampUntil":source["timestampUntil"],
-            "retentionMayLimitHistory":source["retentionMayLimitHistory"]});
+            "workers":source["workers"],"lastRecordAt":source["lastRecordAt"],
+            "linesRead":source["linesRead"],"progressAgeMs":source["progressAgeMs"]});
         if let Some(window) = data.get("window") {
             summary["window"] = totals(window);
         }
@@ -161,7 +168,7 @@ fn totals(source: &Value) -> Value {
         "end",
         "clock",
         "warmingUp",
-        "observationGap",
+        "seconds",
     ] {
         if let Some(v) = source.get(field) {
             out[field] = v.clone();

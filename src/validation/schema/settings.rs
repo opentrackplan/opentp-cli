@@ -165,6 +165,11 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
     if !v.is_object() {
         return;
     }
+    if let Some(min) = rule.min_properties
+        && v.as_object().is_some_and(|obj| obj.len() < min)
+    {
+        out.push(problem(&format!("Expected at least {min} mapping entry")));
+    }
     for (name, def) in &rule.properties {
         if v.get(name).is_some() || rule.required.contains(name) {
             check(def, v.get(name), &path(at, name), out)
@@ -176,6 +181,10 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
             continue;
         }
         let at_child = path(at, name);
+        if at == "coverage" && matches!(name.as_str(), "source" | "sources") {
+            out.push(format!("{at_child}: Pass the JSONL file on the command line or pipe processed hits to 'opentp coverage -'. Only target routing belongs in coverage settings."));
+            continue;
+        }
         if name == "plugins" && matches!(at, "checks" | "keygen" | "generate") {
             out.push(format!(
                 "{at_child}: {}",
@@ -185,10 +194,6 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
         }
         if let Some(keys) = &rule.property_names {
             if keys.pattern.is_some() && !valid_id(name) {
-                if at == "coverage.sources" {
-                    out.push("coverage.sources: Source names must start with a letter and use only letters, digits, '_', '.' or '-'".into());
-                    continue;
-                }
                 out.push(format!("{at_child}: Invalid check id: it must start with a letter and contain only letters, digits, '_', '.' or '-'"));
                 continue;
             }

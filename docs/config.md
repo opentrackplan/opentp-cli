@@ -1,13 +1,13 @@
 ---
 title: opentp.cli.yaml
-description: Settings of the opentp CLI next to opentp.yaml - key generation, check bindings, the tracker binding, generator runs, coverage sources, MCP tools and application repositories.
+description: Settings of the opentp CLI next to opentp.yaml - key generation, check bindings, the tracker binding, generator runs, coverage routing, MCP tools and application repositories.
 sidebar:
   order: 1
 ---
 
 # opentp.cli.yaml
 
-`opentp.yaml` describes the tracking plan. `opentp.cli.yaml` configures how this CLI generates event keys, resolves check ids, maps fields to tracker payloads, writes exports, selects coverage sources and serves MCP tools.
+`opentp.yaml` describes the tracking plan. `opentp.cli.yaml` configures how this CLI generates event keys, resolves check ids, maps fields to tracker payloads, writes exports, routes processed hits to coverage targets and serves MCP tools.
 
 The file is optional, and the plan stays meaningful without it: these settings add checks or produce artifacts, but they never change which hits belong to an event or which values are valid.
 
@@ -98,7 +98,7 @@ The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Tho
 | `checks` | Check bindings and the severity of tool rules (see [checks](#checks)) |
 | `tracker` | Where each field travels in a tracker payload (see [tracker](#tracker)) |
 | `generate` | The runs of `opentp generate` (see [generate](#generate)) |
-| `coverage` | Named processed-hit sources, default source and target routing (see [coverage](#coverage)) |
+| `coverage` | Target routing for processed JSONL hits (see [coverage](#coverage)) |
 | `mcp` | The tool groups `opentp mcp` serves (see [mcp](#mcp)) |
 | `x-*` | Your own data; opentp ignores it (`x-acme-owner: data-team`) |
 
@@ -534,21 +534,16 @@ The MCP tool `generate` can run an entry by its index and returns the text witho
 
 ## coverage
 
-The optional `coverage` section declares source aliases and maps input values to concrete targets. With `opentp coverage` an explicit file or `--source` overrides `source`, and a single `--target` overrides the routing map. For one target you can omit the map. Configured file paths are relative to the selected settings file.
+The optional `coverage.target` mapping selects a concrete plan target for each processed hit. Use the exact top-level field name and string values. A single `--target` overrides routing for a run. With only one plan target the map is optional.
 
 ```yaml
 coverage:
-  source: sample
   target:
     field: platform
     map: {browser: web, android: android, ios: ios}
-  sources:
-    sample:
-      type: jsonl
-      file: ./silver.jsonl
 ```
 
-Only `coverage` and `serve --coverage NAME` open a source. The local application controls this section even when it imports a remote plan. For Kafka and ClickHouse, keep endpoints, allowed topic or table names, certificate paths and credential variable names in a trusted file outside the repository. Pass `--connections FILE` or set `OPENTP_COVERAGE_CONNECTIONS`. See the [complete configuration and commands](/cli/coverage#named-sources).
+Supply a JSONL file or stdin to [coverage](/cli/coverage#target-routing) or [serve](/cli/serve#observed-coverage). The local application controls this mapping when it imports a remote plan. Keep external commands, source selection and connection settings in the upstream reader. A settings file cannot start a process, connect to a source or enable a metrics listener.
 
 ## mcp
 

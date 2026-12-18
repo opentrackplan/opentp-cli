@@ -3,10 +3,10 @@
 From a CLI checkout, run the example on the supplied synthetic hits.
 
 ```sh
-opentp coverage --root tests/data/silver/plan \
+opentp coverage tests/data/silver/silver.jsonl --root tests/data/silver/plan \
   --cli-config tests/data/silver/coverage.example.yaml
 opentp serve --root tests/data/silver/plan \
-  --cli-config tests/data/silver/coverage.example.yaml --coverage sample
+  --cli-config tests/data/silver/coverage.example.yaml --coverage tests/data/silver/silver.jsonl
 ```
 
 The settings file maps each record's `platform` to a plan target. Of 16 lines,
@@ -19,8 +19,5 @@ The five eligible current hits cover **3 of 6** active keys and **4 of 9**
 active event-target pairs. Only one of the five uncovered pairs was never
 recognized. The other four need attention even though they have traffic.
 
-[Expected counters](expected.json) are checked for a named file, stdin,
-and a real broker. The [four-partition trace](kafka-trace.json) also
-exercises checkpoint cuts independently of a broker. A typed warehouse
-cannot preserve a duplicate key. Its fixture omits the malformed line
-and checks the same attribution on the 15 remaining records.
+[Expected counters](expected.json) are checked for a file and stdin, including
+live reports with partial lines, explicit routing and parallel workers.

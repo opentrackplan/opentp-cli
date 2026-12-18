@@ -251,17 +251,17 @@ See the [coverage guide](docs/coverage.md) for source setup and a [worked exampl
 opentp coverage silver.jsonl --target web
 cat silver.jsonl | opentp coverage - --target web --json
 
-# With named sources and local connection profiles
-opentp coverage --source kafka --since 2h
-opentp coverage --source kafka --follow --window 15m
-opentp coverage --source clickhouse --since 7d
-opentp serve --coverage kafka
+# Stream a growing file or inspect a static export in the reference
+opentp coverage silver.jsonl --target web --window 15m --metrics
+opentp serve --coverage silver.jsonl --target web
 ```
 
-The single executable includes both readers. Kafka reads committed data without
-joining an application group. ClickHouse runs a bounded projection. Keep server
-addresses and credential references in an operator-managed file outside the plan.
-Plain `opentp serve` continues to work offline.
+Use any reader that emits one processed JSON object per line. Examples for
+[kcat and ClickHouse](docs/coverage.md#external-readers) keep credentials,
+queries, offsets and retries in the upstream client. The CLI automatically
+uses up to four matching workers. Use `--workers 1` to process hits inline.
+The optional [Prometheus endpoint](docs/coverage.md#prometheus) serves aggregate
+counts on `127.0.0.1:9108/metrics` by default.
 
 ## CLI Commands
 
@@ -270,7 +270,7 @@ Plain `opentp serve` continues to work offline.
 | `opentp validate` | Validate the plan (the default command) |
 | `opentp fix` | Rewrite `event.key` from `keygen` in `opentp.cli.yaml` (only the key's text changes; comments and formatting stay), then validate |
 | [`opentp match hit.json --target web`](docs/match.md) | Recognize one logical JSON hit and validate every matching version |
-| [`opentp coverage silver.jsonl --target web`](docs/coverage.md) | Measure current event coverage and explain historical, ambiguous and invalid traffic from JSONL, Kafka or ClickHouse |
+| [`opentp coverage silver.jsonl --target web`](docs/coverage.md) | Measure current event coverage and explain historical, ambiguous and invalid traffic from a JSONL file or stdin |
 | [`opentp overlap`](docs/overlap.md) | Inspect every intersecting event pair and replay recognition examples |
 | [`opentp diff`](docs/diff.md) | Compare working files with a local commit or another plan and optionally fail CI |
 | [`opentp serve`](docs/serve.md) | Browse the plan, search and test a hit in a local read-only reference |

@@ -47,18 +47,19 @@ Like `match` and `overlap`, `serve` never runs webhooks, fetches Git dependencie
 
 ## Observed coverage
 
-Enable a [named source](/cli/coverage#named-sources) explicitly. A file or ClickHouse query runs once. Kafka follows the live stream. The optional rolling window applies to Kafka.
+Provide a [JSONL file or stdin](/cli/coverage) explicitly. A file runs once by default. With `--follow` the server keeps reading newly appended lines. Use `--coverage -` to read a pipe until EOF. `--window` and `--metrics` enable live reports automatically.
 
 ```sh
-opentp serve --coverage sample
-opentp serve --coverage kafka --connections ~/.config/opentp/connections.yaml --window 15m
+opentp serve --coverage silver.jsonl --target web
+opentp serve --coverage silver.jsonl --target web --window 15m --metrics
+cat silver.jsonl | opentp serve --coverage - --target web --workers 1
 ```
 
 Open **Coverage** in the navigation. The totals cover the selected source. Filter deployments by target, search or evidence, then expand a row to compare valid versions, recognition times, credit and observed overlaps. Each event page shows the same evidence for its selected target. A rolling interval uses completed processing-time buckets. Lifetime totals remain available.
 
-One reader serves every tab. The browser requests aggregate snapshots and pages of up to 100 deployments from the local server. It never receives source credentials, broker addresses or raw hits. Other local programs can read these aggregates too. Run the server on a trusted machine.
+One reader serves every tab. The browser requests aggregate snapshots and pages of up to 100 deployments from the local server. It never receives raw hits or input paths. The optional [Prometheus endpoint](/cli/coverage#prometheus) uses the same reader and a separate listening port. Other local programs can read these aggregates too. Run the server on a trusted machine.
 
-A source failure leaves the plan reference available. Plan or settings edits stop the reader and invalidate its data. Restart `serve` to connect to the new revision. Reloading a browser tab never starts a new reader. Without `--coverage` the coverage endpoints are disabled.
+After stdin closes, the last report stays visible in the reference and the metrics listener closes. A read failure leaves the plan reference available. Plan or settings edits stop the reader and invalidate its data. Restart `serve` with a fresh input for the new revision. A pipe cannot be rewound. Reloading a browser tab never starts a new reader. Without `--coverage` the coverage endpoints are disabled.
 
 ## Building from source
 

@@ -1,5 +1,5 @@
 // Make a fresh, disposable two-version plan and 10,000 logical hits.
-// The same byte frames feed the file, stdin, ClickHouse and Kafka runs.
+// File and stdin measurements use the same byte frames.
 import { mkdirSync, writeFileSync, openSync, writeSync, closeSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -26,9 +26,6 @@ yaml('opentp.yaml', {
       },
     },
   },
-})
-yaml('opentp.cli.yaml', {
-  coverage: { sources: { kafka: { type: 'kafka', topic: 'silver.perf', connection: 'test' } } },
 })
 const fd = openSync(join(root, 'cycle.jsonl'), 'wx')
 const frames = []

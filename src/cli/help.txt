@@ -11,7 +11,7 @@ Commands:
   generate <name>        Check file structure and export the plan with a generator
   generate               Run the generate.run entries of opentp.cli.yaml
   match <file>           Recognize one logical JSON hit and validate every match (- reads stdin)
-  coverage [<file>]      Measure coverage from processed JSONL, Kafka or ClickHouse (- reads stdin)
+  coverage [<file>]      Measure coverage from a JSONL file or stdin (piped or explicit -)
   overlap                Explain event pairs that can recognize the same hit
   diff                   Compare the working plan with HEAD or another local snapshot
   serve                  Browse and test the plan in a read-only local web UI
@@ -70,19 +70,13 @@ Options (match, overlap):
   --event <key>                    Investigate this key or alias against every other key (overlap)
 
 Options (coverage):
-  --source <name>                 Use coverage.sources.<name> (default: coverage.source)
-  --target <id>                   Route every hit to one concrete target, overriding coverage.target
-  --limit <count>                 Stop after this many source records and mark the sample
+  --target <id>                   Route every hit to one target, overriding coverage.target
+  --limit <count>                 Stop after this many nonblank records and mark the sample
   --json                          One snapshot per run, or one per line with --follow
-  --connections <path>            Trusted local profiles outside the plan and application roots
-  --since <duration>              Kafka timestamps or ClickHouse interval (e.g. 2h, 7d)
-  --partitions <ids>              Kafka partition subset (e.g. 0,1)
-  --from <start>                  Kafka earliest, latest (live) or offsets (e.g. 0=120,1=450)
-  --until <offsets>               Exclusive end offsets per selected Kafka partition
-  --follow                        Follow Kafka from latest unless a start is supplied
-  --window <duration>             Also report 1-60 minutes of live processing time (e.g. 15m)
-  --checkpoint <path>             Save or resume a local Kafka session, including its counters
-  --workers <count>               Kafka matching threads (1-32, default up to 4)
+  --workers <count>               Matching threads (1-32, default up to 4, 1 runs inline)
+  --follow                        Report every 5s, follow file appends or finish at stdin EOF
+  --window <duration>             Add a rolling 1-60 minute window (e.g. 15m), implies --follow
+  --metrics[=<ip:port>]           Expose /metrics for Prometheus (127.0.0.1:9108), implies --follow
 
 Options (diff):
   --base <ref>                     Exact local Git revision (default: HEAD)
@@ -92,9 +86,8 @@ Options (diff):
   Each side uses its own settings. The --cli-config option is unavailable.
 
 Options (serve):
-  --coverage <name>                Observe a configured source alongside the reference
-  --connections <path>            Local profiles for --coverage
-  --window <duration>             Rolling coverage for a live Kafka source
+  --coverage <file>               Observe JSONL alongside the reference (- for live stdin)
+                                  Accepts --target, --workers, --follow, --window and --metrics
   --port <number>                  Port on 127.0.0.1 (default: 8080, 0 picks a free port)
 
 Options (mcp):
@@ -121,11 +114,10 @@ SHA (git+ssh://, git+https:// or git+file://, e.g. git+ssh://git@example.com/acm
 A git plan is cloned once into the cache and never refreshed (delete it to fetch again). validate,
 generate and mcp work there (no key checks; the plan repository's tracker, rule bindings and
 check severity are merged in, its webhook bindings never run); fix and migrate run in
-the plan repository. match, overlap and serve use only local plans or a cached pin. diff
-needs plan directories. These four read-only commands never call webhooks.
+the plan repository. match, coverage, overlap and serve use local plans or a cached pin.
+diff needs plan directories. These read-only commands never call webhooks.
 
 Environment:
-  OPENTP_COVERAGE_CONNECTIONS  Default path for --connections
   OPENTP_ROOT            Default for --root
   OPENTP_LOG_LEVEL       trace, debug, info (default), warn, error or fatal
   OPENTP_WEBHOOK_ENV     Variables that webhook bindings may use in ${VAR} (comma-separated;
@@ -142,7 +134,7 @@ Exit codes:
   2  Usage or configuration error (unknown command or option, opentp.yaml or opentp.cli.yaml
      missing or invalid, a plan: that cannot be found or fetched, fix or migrate in an
      application repository, invalid hit input, unavailable comparison or inspection plan)
-     coverage: unavailable source, interrupted transport or failed checkpoint
+     coverage: unreadable input, failed output or unavailable metrics address
   130  Coverage interrupted by the operator
 
 Examples:
@@ -159,9 +151,9 @@ Examples:
   opentp match hit.json --target web --json
   opentp coverage silver.jsonl --target web
   opentp coverage - --target web --json
-  opentp coverage --source kafka --follow --window 15m
-  opentp coverage --source clickhouse --since 7d
-  opentp serve --coverage kafka
+  opentp coverage - --target web --window 15m --metrics
+  opentp serve --coverage silver.jsonl --target web
+  opentp serve --coverage - --target web --window 15m
   opentp overlap --target web --current-only
   opentp diff --base main --fail-on breaking,new-overlap
   opentp serve --port 0

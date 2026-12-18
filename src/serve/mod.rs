@@ -56,7 +56,7 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
     let flag = running.clone();
     ctrlc::set_handler(move || flag.store(false, Ordering::Relaxed)).map_err(|e| e.to_string())?;
     let active = Arc::new(AtomicUsize::new(0));
-    let monitor = coverage::Monitor::start(o, store.pinned());
+    let monitor = coverage::Monitor::start(o, store.pinned())?;
     let mut revision = Instant::now();
     let shared = Arc::new(Mutex::new(store));
     eprintln!("OpenTrackPlan reference at http://{host}/");

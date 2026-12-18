@@ -45,7 +45,7 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
 | [`match`](/cli/match) | Identify a hit and validate all recognized versions |
-| [`coverage`](/cli/coverage) | Compare processed JSONL, Kafka or ClickHouse hits to the current plan |
+| [`coverage`](/cli/coverage) | Measure coverage from a JSONL file or stdin, with optional live windows and Prometheus |
 | [`overlap`](/cli/overlap) | Explain shared hits across event pairs and show examples |
 | [`diff`](/cli/diff) | Compare the plan with a Git revision or directory and optionally enforce policies |
 | [`serve`](/cli/serve) | Browse the local reference, search and try a hit |

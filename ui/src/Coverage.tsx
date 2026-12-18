@@ -271,9 +271,11 @@ export function Coverage({ plan }: { plan: Plan }) {
       </div>
       {source && run && (
         <p className="cv-meta">
-          <b>{{ jsonl: 'JSONL', kafka: 'Kafka', clickhouse: 'ClickHouse' }[source.type] ?? source.type}</b>
+          <b>JSONL</b>
           {' · '}Updated {time(run.asOf)}
-          {source.type === 'kafka' && <> · Lag {source.lagOffsets} offsets</>}
+          {source.mode === 'follow' && source.lastRecordAt && <> · Last record {time(source.lastRecordAt)}</>}
+          {' · '}
+          {source.workers} {source.workers === 1 ? 'worker' : 'workers'}
         </p>
       )}
       <Notice summary={summary} error={view?.error} />
@@ -283,17 +285,7 @@ export function Coverage({ plan }: { plan: Plan }) {
             <p className="cv-meta">
               Processing time from {time(summary.window.start)} to {time(summary.window.end)}
               {summary.window.warmingUp ? ' · Warming up' : ''}
-              {summary.window.observationGap ? ' · Observation gap' : ''}
             </p>
-          )}
-          {source?.timestampFrom && (
-            <p className="cv-meta">
-              Source interval from {time(source.timestampFrom)}{' '}
-              {source.timestampUntil ? 'to ' + time(source.timestampUntil) : 'onward'}
-            </p>
-          )}
-          {source?.retentionMayLimitHistory && (
-            <p className="notice">Retention may limit the available history.</p>
           )}
           {!traffic.records && (
             <p className="notice" role="status">

@@ -2,7 +2,6 @@
 use super::{
     End, Session, Timestamp,
     aggregate::{Stats, Traffic},
-    now,
 };
 use crate::{matching::prepared::Prepared, model::text};
 use serde_json::{Value, json};
@@ -118,8 +117,7 @@ fn summary(plan: &Prepared<'_>, targets: &[String], data: &Stats) -> Value {
     result
 }
 
-pub fn build(session: &mut Session<'_>, end: End) -> Result<Value, String> {
-    let time = now();
+pub fn build(session: &mut Session<'_>, end: End, time: Timestamp) -> Result<Value, String> {
     let state = &mut session.state;
     let targets = &session.request.routing.targets;
     let mut value = summary(&session.plan, targets, &state.totals);
@@ -131,6 +129,10 @@ pub fn build(session: &mut Session<'_>, end: End) -> Result<Value, String> {
     value["reportVersion"] = json!(1);
     value["plan"] = session.info.clone();
     value["source"] = session.source_info.clone();
+    value["source"]["linesRead"] =
+        json!(state.totals.traffic.records + state.totals.diagnostics.blank_lines);
+    value["source"]["lastRecordAt"] = json!(state.last_record.and_then(stamp));
+    value["source"]["progressAgeMs"] = json!(state.last_record.map(|t| (time - t).max(0)));
     value["run"] = json!({
         "sequence":state.sequence, "startedAt":stamp(state.started), "asOf":stamp(time),
         "state":end.label(), "stopReason":end.reason(), "complete":end==End::Exhausted,
@@ -143,7 +145,7 @@ pub fn build(session: &mut Session<'_>, end: End) -> Result<Value, String> {
         view["end"] = json!(stamp(window.end));
         view["clock"] = json!("processing");
         view["warmingUp"] = json!(window.start() < window.observing_since);
-        view["observationGap"] = json!(window.gap);
+        view["seconds"] = json!(session.request.options.window);
         value["window"] = view;
     }
     Ok(value)
@@ -157,16 +159,6 @@ fn ratio(row: &Value) -> String {
     } else {
         format!("{n}/{d} ({:.1}%)", 100.0 * n as f64 / d as f64)
     }
-}
-
-// Kafka coordinates are decimal strings, including for the browser. The
-// sum across partitions can exceed both the JS integer range and u64.
-pub(crate) fn lag_offsets(source: &Value) -> u128 {
-    crate::model::array(&source["partitions"])
-        .iter()
-        .filter_map(|p| text(&p["lagOffsets"]).parse::<u64>().ok())
-        .map(u128::from)
-        .sum()
 }
 
 fn plural(n: u64) -> &'static str {
@@ -196,27 +188,10 @@ pub fn render(report: &Value) -> String {
         );
     }
     let source = &report["source"];
-    if let Some(start) = source["timestampFrom"].as_str() {
-        let until = source["timestampUntil"].as_str().unwrap_or("live");
-        let _ = writeln!(out, "Source time  {start} to {until}");
-    }
-    if source["type"] == "kafka" {
-        if source["resumed"] == true {
-            out.push_str("Resumed from a local checkpoint.\n");
-        }
-        if source["mode"] == "follow" {
-            let _ = write!(out, "Kafka lag in offsets  {}", lag_offsets(source));
-            if let Some(age) = source["progressAgeMs"].as_u64() {
-                let _ = write!(out, "  last progress {age} ms ago");
-            }
-            out.push('\n');
-        }
-        if source["partitionsAdded"] == true {
-            out.push_str("New partitions are outside the original scan.\n");
-        }
-    }
-    if source["retentionMayLimitHistory"] == true {
-        out.push_str("Retention may limit the available Kafka history.\n");
+    if source["mode"] == "follow"
+        && let Some(age) = source["progressAgeMs"].as_u64()
+    {
+        let _ = writeln!(out, "Last record {age} ms ago");
     }
     if run["state"] == "failed" || run["state"] == "interrupted" {
         out.push_str("Partial results. The requested range was not exhausted.\n");
@@ -275,9 +250,6 @@ pub fn render(report: &Value) -> String {
                 ""
             }
         );
-        if window["observationGap"] == true {
-            out.push_str("Observation gap during this session. Check the window before drawing conclusions.\n");
-        }
     }
     if report["diagnostics"]["unconstrainedHits"] != 0 {
         let _ = writeln!(
@@ -340,31 +312,15 @@ pub fn render(report: &Value) -> String {
 }
 
 #[test]
-fn live_text_keeps_exact_offset_lag_and_discloses_observation_gaps() {
+fn live_text_reports_input_activity_and_window_warmup() {
     let report = json!({
-        "source": {
-            "type":"kafka", "mode":"follow", "resumed":true,
-            "timestampFrom":"2026-12-01T10:00:00Z", "progressAgeMs":1050,
-            "partitions":[
-                {"lagOffsets":"9223372036854775807"},
-                {"lagOffsets":"9223372036854775807"},
-                {"lagOffsets":"3"}
-            ]
-        },
+        "source": {"type":"jsonl", "mode":"follow", "progressAgeMs":1050},
         "run":{"state":"running"},
         "traffic":Traffic::default(),
         "diagnostics":{"unconstrainedHits":0},
-        "window":{"observationGap":true,"warmingUp":true,"traffic":{"records":1}}
+        "window":{"warmingUp":true,"traffic":{"records":1}}
     });
     let text = render(&report);
-    for expected in [
-        "Source time  2026-12-01T10:00:00Z to live",
-        "Kafka lag in offsets  18446744073709551617",
-        "last progress 1050 ms ago",
-        "Resumed from a local checkpoint",
-        "1 record  warming up",
-        "Observation gap",
-    ] {
-        assert!(text.contains(expected), "{text}");
-    }
+    assert!(text.contains("Last record 1050 ms ago"));
+    assert!(text.contains("1 record  warming up"));
 }

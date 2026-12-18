@@ -1,19 +1,16 @@
 //! Observe processed logical hits against a pinned inspection snapshot.
 mod aggregate;
-mod clickhouse;
 pub(crate) mod config;
-mod connection;
 mod jsonl;
-mod kafka;
+pub(crate) mod metrics;
 mod output;
 mod report;
-pub(crate) use report::lag_offsets;
 mod window;
+mod workers;
 
 use crate::{cli::Options, diagnostics::Log, matching::prepared::Prepared, snapshot::Snapshot};
 use aggregate::Stats;
-use config::{Request, Source};
-use serde::{Deserialize, Serialize};
+use config::Request;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -62,9 +59,9 @@ impl End {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default)]
 struct State {
+    last_record: Option<Timestamp>,
     started: Timestamp,
     sequence: u64,
     totals: Stats,
@@ -75,7 +72,11 @@ impl State {
         if let Some(window) = &mut self.window {
             window.apply(delta, at)?;
         }
-        self.totals.merge(delta)
+        self.totals.merge(delta)?;
+        if delta.traffic.records != 0 {
+            self.last_record = Some(at);
+        }
+        Ok(())
     }
 }
 
@@ -88,6 +89,7 @@ struct Session<'s> {
     running: Arc<AtomicBool>,
     last_report: Instant,
     interactive: bool,
+    metrics: Option<metrics::Exporter>,
     publish: &'s mut dyn FnMut(Value) -> Result<(), String>,
 }
 
@@ -109,18 +111,18 @@ impl Session<'_> {
         self.running.load(Ordering::Relaxed)
     }
     fn emit(&mut self, end: End) -> Result<(), String> {
-        let value = report::build(self, end)?;
+        let time = now();
+        let value = report::build(self, end, time)?;
+        if let Some(metrics) = &self.metrics {
+            metrics.update(&value, self.state.last_record, time);
+        }
         (self.publish)(value)?;
         self.last_report = Instant::now();
         Ok(())
     }
-    fn progress(&mut self) -> Result<(), String> {
-        if (self.interactive || self.request.options.follow)
+    fn report_due(&self) -> bool {
+        (self.interactive || self.request.options.follow)
             && self.last_report.elapsed() >= Duration::from_secs(5)
-        {
-            self.emit(End::Running)?;
-        }
-        Ok(())
     }
 }
 
@@ -128,13 +130,14 @@ pub(super) fn observe(
     snapshot: &Snapshot,
     cli: &Options,
     running: Arc<AtomicBool>,
+    metrics: Option<metrics::Exporter>,
     publish: &mut dyn FnMut(Value) -> Result<(), String>,
 ) -> Result<u8, String> {
     let request = Request::new(snapshot, cli)?;
     let plan = Prepared::new(snapshot, &request.routing.targets);
     let at = now();
     let mut s = Session {
-        source_info: json!({"type":request.source.kind(),"targets":request.routing.targets,
+        source_info: json!({"type":"jsonl","targets":request.routing.targets, "workers":request.workers, "peakQueueBytes":0,
             "mode":if request.options.follow {"follow"}else{"finite"},"limit":request.options.limit}),
         info: json!({"opentp":snapshot.plan.config["opentp"],"version":snapshot.plan.config["info"]["version"],
             "digest":fingerprint(snapshot),"skippedPaths":snapshot.plan.unmatched_event_paths.len(),
@@ -143,25 +146,18 @@ pub(super) fn observe(
             started: at,
             sequence: 0,
             totals: Default::default(),
-            window: request.window.map(|n| Window::new(n, at)),
+            last_record: None,
+            window: request.options.window.map(|n| Window::new(n, at)),
         },
         request,
         plan: Arc::new(plan),
         running,
+        metrics,
         publish,
         last_report: Instant::now(),
         interactive: cli.command == crate::cli::Command::Serve,
     };
-    let result = match connection::open(&s.request.source, cli, &snapshot.plan)? {
-        connection::Connection::File => {
-            let Source::Jsonl { file } = &s.request.source else {
-                unreachable!()
-            };
-            jsonl::run(file.clone(), &mut s)
-        }
-        connection::Connection::Kafka(broker) => kafka::run(&mut s, *broker),
-        connection::Connection::ClickHouse(db) => clickhouse::run(&mut s, db),
-    };
+    let result = jsonl::run(&mut s);
     match result {
         Ok(end) => {
             s.emit(end)?;

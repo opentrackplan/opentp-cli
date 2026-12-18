@@ -56,6 +56,7 @@ node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs ./target/release/opentp
 node ui/coverage-browser.mjs ./target/release/opentp
 node tests/services/native.mjs ./target/release/opentp
+node tests/services/live.mjs ./target/release/opentp
 node --test scripts/release-guards.test.mjs
 node scripts/check-release.mjs - ./target/release/opentp
 node scripts/smoke-release.mjs ./target/release/opentp
@@ -144,11 +145,11 @@ jobs require the annotated tag to point to that same commit.
 - `src/snapshot.rs`, `src/resolver/shape.rs` and `src/resolver/origin.rs` provide the shared
   resolved view. Keep `match`, `overlap`, `diff` and `serve` offline. Compare every relevant
   version independently of warning suppression. Keep hit values out of diagnostics and logs.
-- `src/coverage/` reads processed hits from bounded JSONL, Kafka and ClickHouse inputs.
-  Keep connection profiles outside repositories. Consumers never join a group or commit
-  offsets. A checkpoint couples the applied prefix with its exact counters. Exercise the
-  [service checks](tests/services/README.md) and [benchmarks](tests/bench/README.md)
-  when changing intake, aggregation or matching.
+- `src/coverage/` consumes processed JSONL from a file or stdin. Use one immutable
+  plan and ordered worker results. Keep input queues bounded. The UI and opt-in
+  Prometheus listener must share aggregate snapshots and never expose individual
+  hits. Run the [live checks](tests/services/README.md) and
+  [benchmarks](tests/bench/README.md) after changes to intake, aggregation or matching.
 - `src/matching/` validates hits, `src/inspection.rs` replays intersections, `src/diff/` reads
   local Git objects and compares contracts, and `src/serve/` exposes the loopback API.
   Keep UI interactions in `ui/src/` and semantic decisions in Rust. Rebuild the UI after

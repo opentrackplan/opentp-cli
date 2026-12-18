@@ -1,6 +1,6 @@
 //! Only one replaceable snapshot may wait behind a slow stdout writer.
-//! Neither broker progress nor the durable cursor depends on rendering.
-use super::{observe, report};
+//! The reader and metrics remain independent of a blocked output pipe.
+use super::{metrics::Exporter, observe, report};
 use crate::{cli::Options, snapshot::Snapshot};
 use serde_json::Value;
 use std::{
@@ -76,7 +76,7 @@ impl Mailbox {
 
 // A pipe can stay open forever without accepting another byte. A scoped
 // join would then block even after Ctrl+C. Keep the writer independent of
-// the reader, its checkpoint lock and borrowed data. Give a cancelled CLI
+// the reader and borrowed data. Give a cancelled CLI
 // a grace period to deliver the final report before reporting a failed write.
 fn finish(
     done: Receiver<Result<(), String>>,
@@ -109,6 +109,7 @@ pub(super) fn publish(
     cli: &Options,
     running: Arc<AtomicBool>,
 ) -> Result<u8, String> {
+    let metrics = Exporter::bind(cli.coverage.metrics)?;
     let queue = Arc::new(Mailbox::default());
     let writer = Arc::clone(&queue);
     let flag = Arc::clone(&running);
@@ -125,7 +126,7 @@ pub(super) fn publish(
             let _ = send.send(result);
         })
         .map_err(|_| "Cannot start coverage writer")?;
-    let result = observe(snapshot, cli, running.clone(), &mut |value| {
+    let result = observe(snapshot, cli, running.clone(), metrics, &mut |value| {
         queue
             .slot
             .lock()

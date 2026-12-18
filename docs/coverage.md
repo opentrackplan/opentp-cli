@@ -1,6 +1,6 @@
 ---
 title: opentp coverage
-description: Measure current tracking coverage and explain unexpected traffic from processed JSONL, Kafka and ClickHouse records.
+description: Measure current tracking coverage and explain unexpected traffic from a JSONL file or stdin. Observe a live stream in the local UI or Prometheus.
 sidebar:
   order: 10
 ---
@@ -23,15 +23,17 @@ Each line below is one hit. Repeated identifiers count again.
 {"event_name":"login_click","auth_method":"google","platform":"android"}
 ```
 
-For the optional network sources, set up [named sources](#named-sources) and [local connections](#local-connections) first.
+With piped stdin the `-` is optional. For an ongoing stream, `--follow` publishes a new snapshot about every five seconds. `--window` and `--metrics` each enable this mode automatically.
 
 ```sh
-opentp coverage
-opentp coverage --source kafka --since 2h
-opentp coverage --source kafka --follow --window 15m
-opentp coverage --source clickhouse --since 7d
-opentp serve --coverage kafka --window 15m
+# The file is read from the beginning. Keep watching for appended lines.
+opentp coverage silver.jsonl --target web --window 15m --metrics
+
+# Open the reference with the same rolling interval and one shared reader.
+opentp serve --coverage silver.jsonl --target web --window 15m --metrics
 ```
+
+Choose one command per stream. The [reference](/cli/serve#observed-coverage) can publish metrics while serving the UI.
 
 ## Reading a report
 
@@ -39,7 +41,7 @@ The CLI loads and validates the plan once. It uses the same identity rules, fiel
 
 | Outcome | Meaning |
 | --- | --- |
-| `malformed` | No valid JSON hit, including an oversized record or Kafka tombstone |
+| `malformed` | No valid JSON hit, including an oversized record |
 | `unrouted` | The selected mapping could not choose a target |
 | `unmatched` | No event version recognizes this hit |
 | `ambiguous` | Two or more distinct keys recognize it, even if only one passes validation |
@@ -61,133 +63,144 @@ For example, the [public sample](https://github.com/opentrackplan/opentp-cli/tre
 
 ```sh
 # From a checkout of the CLI
-opentp coverage --root tests/data/silver/plan --cli-config tests/data/silver/coverage.example.yaml --json
+opentp coverage tests/data/silver/silver.jsonl --root tests/data/silver/plan --cli-config tests/data/silver/coverage.example.yaml --json
 ```
 
 `observedOverlaps` counts unordered pairs of different keys recognized by the same hit on the same target. Use [overlap](/cli/overlap) for possible intersections, including ones with no observed traffic. Above 32 recognized keys on one hit the CLI omits that hit's pair details. At most 1,000 distinct pairs are retained in canonical order. Check `diagnostics.detailTruncated`, `largeCollisionHits` and `omittedPairObservations`. Traffic totals remain exact for the input read. An unconstrained version can recognize every hit on its target. The report flags that evidence separately.
 
-## Named sources
+## Target routing
 
-Define optional source aliases and routing in [opentp.cli.yaml](/cli/config). Keep the `opentp` header aligned with the plan. A 0.14 installation rejects the new `coverage` setting. Update CLI pins before adding it. The specification stays unchanged.
+A plan with one target needs no extra routing. Use `--target web` for a stream already scoped to one concrete target. This overrides the route for every hit, even if a field says otherwise. For mixed traffic, configure [opentp.cli.yaml](/cli/config#coverage) with a map. Keep its header aligned with the plan. The `coverage` setting requires CLI 0.15 or newer.
 
 ```yaml
 opentp: 2026-11
-cli: ">=0.15 <0.16"
 coverage:
-  source: sample
   target:
     field: platform
-    map:
-      web: web
-      browser: web
-      android: android
-      ios: ios
-  sources:
-    sample:
-      type: jsonl
-      file: ./silver.jsonl
-    kafka:
-      type: kafka
-      connection: stream
-      topic: silver.events
-      since: 2h
-      start: latest
-    clickhouse:
-      type: clickhouse
-      connection: warehouse
-      database: analytics
-      table: silver_events
-      timestamp: collector_tstamp
-      columns: [platform, event_name, auth_method]
-      since: 7d
+    map: {browser: web, android: android, ios: ios}
 ```
 
-`--source NAME` overrides `coverage.source`. A positional file or `-` overrides the default too. Choose one explicit input. In an application repository only the local settings can select a source. The plan must be available locally, including any pinned Git dependency. Coverage never runs a webhook.
+The CLI looks up the literal top-level field and matches string values case-sensitively. A field named `app.platform` is one key. No casts, dot traversal or platform guessing occur. Unknown, missing, null and non-string values have separate reason counts. Targets in the map define the scope even when their record count is zero. Routing leaves the original payload intact. Use the same target when investigating one of these hits with [match](/cli/match).
 
-Use `--target ID` for a stream already scoped to a concrete target. That option evaluates every hit against that target, even if a platform field says something else. Without it, `coverage.target` looks up one literal top-level field. Routing is case-sensitive and accepts string values. No casts, dot traversal or platform guessing occur. Unknown, missing, null and non-string values have separate reason counts. Targets in the map define the scope even when their record count is zero. Without a mapping, a single declared target is automatic.
+## Files and stdin
 
-### Files and stdin
+An explicit file path is relative to the current working directory. LF, CRLF and an unterminated final line at EOF work. Blank lines count in `source.linesRead` and `diagnostics.blankLines` and stay outside traffic totals. Each hit can occupy up to 1 MiB and 64 levels. Oversized lines are drained to the next LF. Invalid UTF-8, nested duplicate keys and numbers that would lose precision each reject the affected record.
 
-An explicit file path is relative to the current directory. Configured files stay inside the settings directory and cannot traverse symlinks. Use `-` on the command line for a pipe. LF, CRLF and an unterminated final line work. Blank lines are excluded and counted separately. The maximum is 1 MiB per hit and 64 levels. Invalid UTF-8, nested duplicate keys and numbers that would lose precision each reject the affected record. A read failure stops the scan.
+| Task | Command |
+| --- | --- |
+| Read an export once | `opentp coverage ./silver.jsonl --target web` |
+| Take a sample | `opentp coverage ./silver.jsonl --target web --limit 10000` |
+| Produce machine-readable output | `opentp coverage --target web --json < silver.jsonl` |
+| Report while a file grows | `opentp coverage ./silver.jsonl --target web --follow` |
+| Inspect the last 15 minutes | `opentp coverage - --target web --window 15m` |
+| Share one input between the UI and Prometheus | `opentp serve --coverage - --target web --window 15m --metrics` |
 
-## Local connections
+- `--limit N` counts nonblank records, including malformed and unrouted ones. Reaching N ends a sample immediately, even when N happens to be the size of the file. The pipe reader can already have buffered subsequent bytes. Use an upstream selection for exact source boundaries.
+- `--follow` on stdin publishes while reading and exits at EOF. Ctrl+C drains complete admitted records and discards a partial line. On a regular file, `--follow` starts at byte zero, waits for appends and accepts a line only once its LF arrives. Use an append-only file. The CLI stops on detected replacement, removal or truncation. For log rotation use a reader that understands that format.
+- `--workers N` selects 1-32 matching workers. The default uses available parallelism up to four. One worker classifies inline. With multiple workers the plan is shared and counters merge in input order. Reading, output and serving metrics can use additional threads. A worker count never reserves CPU cores or creates more upstream consumers.
+- Classification uses batches up to 128 records or 1 MiB. Staged and queued payloads share a 16 MiB limit. Reader buffers, plan data, counters and output are separate. A full input queue slows the reader. A slow output pipe can skip intermediate snapshots while preserving the totals.
 
-A named network source references an operator-managed profile. Keep the profile **outside the plan and application roots**. Pass `--connections FILE` or set `OPENTP_COVERAGE_CONNECTIONS`. Only the selected profile resolves credentials. No additional client installation is required.
+## Rolling windows
+
+Use `--window 15m` for both lifetime counts and a second `window` object with the same coverage and traffic fields. Choose 1-60 whole minutes, for example `60s`, `15m` or `1h`. The clock uses local processing time in UTC. Replaying a historical export measures the rate at which it is read. Filter on the actual event timestamp upstream if that is the desired time range.
+
+The window covers `[start, end)` in completed ten-second buckets. At 12:00:25 UTC a one-minute view ends at 12:00:20 and begins at 11:59:20. The open bucket is already part of the lifetime totals. It can still be absent from the last window at EOF. The clock keeps advancing during silence, even in the middle of a line. `window.warmingUp` remains true until a full interval has been observed. Old counts and last-seen evidence expire together. If the estimated bucket storage exceeds 128 MiB the CLI stops with a diagnostic. Try a shorter interval.
+
+## External readers
+
+Use a reader that emits one **compact JSON object per line** on stdout and diagnostics on stderr. Let it select projections, time ranges, consumer groups, partitions, offsets, credentials and retries. The settings file cannot run shell commands. These examples use a shell with `pipefail` so an upstream failure also fails the pipeline. Inspect the producer's exit status before accepting an export.
+
+### Kafka with kcat
+
+This example uses [kcat](https://github.com/edenhill/kcat) and a dedicated monitoring group. Set `KCAT_CONFIG` to a local kcat configuration file containing broker and authentication settings. Choose a group name and [offset policy](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) for your environment. The payload must already be a single-line JSON object.
+
+```sh
+set -o pipefail
+kcat -F "$KCAT_CONFIG" -q -X isolation.level=read_committed \
+  -X auto.offset.reset=latest -X allow.auto.create.topics=false \
+  -f '%s\n' -G opentp-coverage-live silver.events |
+  opentp coverage - --target web --window 15m --metrics
+```
+
+The reader owns group membership and commits. A group offset can advance before the CLI has counted a record. `latest` applies when the group has no usable starting offset. The pipe carries only values. It cannot distinguish an empty value from a blank line or preserve broker metadata. Decode tombstones, multi-line records and binary envelopes upstream. Monitor broker lag separately.
+
+A restart begins with empty counters and a new window. For a reproducible audit, retain an immutable JSONL export and its selection criteria, pin the plan revision and replay the whole file. For a single live dashboard, use one reader feeding one process. Summing distinct event counts across consumers can double count a key seen by several of them.
+
+### ClickHouse and other warehouses
+
+Project the logical columns consumed by matching, validation and routing, including fields required by historical versions. A missing required column changes the verdict. Preserve JSON types, in particular booleans and numeric fields. The [JSONEachRow format](https://clickhouse.com/docs/interfaces/formats/JSONEachRow) gives one object per line.
+
+```sh
+set -o pipefail
+clickhouse client --query "
+  SELECT event_name, amount, session_id
+  FROM analytics.silver
+  WHERE collector_tstamp >= now() - INTERVAL 1 DAY
+  SETTINGS output_format_json_quote_64bit_integers = 0
+  FORMAT JSONEachRow" |
+  opentp coverage - --target web --json
+```
+
+The column names above are illustrative. Check numeric precision against the plan. Keep one row per hit. `GROUP BY` changes multiplicities and a column named `count` has no special meaning. The same contract works with an export from any other system.
+
+## Prometheus
+
+Add `--metrics` to start a separate read-only HTTP listener for the life of the observer. The default is `http://127.0.0.1:9108/metrics`. Use `--metrics=127.0.0.1:9200` for another port or `--metrics 127.0.0.1:0` to pick an available one. The address is printed on stderr. Binding fails before any records are consumed if the port is occupied. No listener for metrics opens without this option.
+
+The endpoint serves aggregate snapshots without authentication or TLS. Keep it on loopback or use a trusted network and a secured proxy. Only an explicit numeric address can change the bind interface. Scrapes do not read input, evaluate matches or affect the reporting clock. Plan target names and fixed outcome and state labels are the only label values. The response omits event keys, payloads, field values and input paths.
+
+Add a job under `scrape_configs` in the [Prometheus configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/). Point [Grafana](https://grafana.com/docs/grafana/latest/datasources/prometheus/) at Prometheus.
 
 ```yaml
-connections:
-  stream:
-    type: kafka
-    brokers: ["broker.example.invalid:9093"]
-    topics: [silver.events]
-    security: sasl_tls
-    mechanism: scram_sha_512
-    usernameEnv: OPENTP_KAFKA_USER
-    passwordEnv: OPENTP_KAFKA_PASSWORD
-    caFile: ./broker-ca.pem
-  warehouse:
-    type: clickhouse
-    url: https://warehouse.example.invalid:8443
-    tables: [analytics.silver_events]
-    usernameEnv: OPENTP_CH_USER
-    passwordEnv: OPENTP_CH_PASSWORD
+scrape_configs:
+  - job_name: opentp
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["127.0.0.1:9108"]
 ```
 
-Use a read-only account with access limited to the required metadata and data. Populate the referenced variables outside the repository. Do not put credentials in the plan, URL or arguments. `caFile` supplies a trusted PEM certificate relative to the profile file. Omit it for normal public trust roots. Remote connections verify TLS and the hostname. Kafka supports `tls` without SASL or `sasl_tls` with `scram_sha_256` or `scram_sha_512`. For anonymous loopback tests only, use `security: plaintext` for Kafka or an `http://127.0.0.1:PORT` origin for ClickHouse. Omit all credential and TLS fields in those profiles.
+| Metric | Meaning |
+| --- | --- |
+| `opentp_coverage_records_total{outcome}` | Lifetime counter split into `matched_current`, `matched_historical_only`, `invalid`, `incomplete`, `ambiguous`, `unmatched`, `unrouted` and `malformed` |
+| `opentp_coverage_events{state}` | Distinct `eligible` or `covered` keys in the active scope |
+| `opentp_coverage_deployments{target,state}` | `eligible` or `covered` event and target pairs per configured target |
+| `opentp_coverage_window_seconds` | Configured width in seconds, zero for lifetime |
+| `opentp_coverage_window_records` | Nonblank records in the active scope |
+| `opentp_coverage_window_ready` | Zero during warm-up, one once ready or in lifetime mode |
+| `opentp_coverage_last_record_timestamp_seconds` | Unix time of the last processed nonblank record, absent until the first |
+| `opentp_coverage_snapshot_timestamp_seconds` | Unix time of the latest published snapshot |
 
-## Kafka ranges
+All metrics except `records_total` are gauges. With `--window`, coverage gauges use the closed interval. Otherwise they cover the process lifetime. Counters always grow until the process exits. All eight outcomes appear even at zero.
 
-The CLI reads JSON message values using manual assignment and `read_committed` isolation. It checks topic read permission at startup and on metadata refresh when the broker reports authorized operations. Metadata visibility alone does not grant read permission. It never joins an application group, commits its offsets or requests topic creation. Null values count as malformed tombstones. Keys, headers and duplicate message identifiers do not determine recognition. The reader accepts uncompressed, gzip, LZ4, Snappy and Zstandard batches.
+For records per second, grouped by outcome, use the following PromQL.
 
-```sh
-opentp coverage --source kafka --from earliest
-opentp coverage --source kafka --partitions 0,1 --from 0=120,1=450 --until 0=220,1=600
-opentp coverage --source kafka --since 2h --limit 50000 --json
-opentp coverage --source kafka --follow --from latest --window 15m --workers 4
+```promql
+sum by (job, instance, outcome) (rate(opentp_coverage_records_total[5m]))
 ```
 
-- A finite read needs a time lookback, `--from earliest` or an explicit offset map. Without `--until` each selected partition ends at its frozen committed boundary. An open transaction can hold back that boundary. Later appends are outside the cut.
-- Offsets start **inclusive** and end **exclusive**. Maps must cover exactly the selected partitions. Missing `--partitions` selects all current partitions. Time and explicit start offsets cannot be combined. An expired start or an end beyond the committed boundary fails. When a leader is changing and the broker provides a stable topic ID, the CLI can retry an incomplete offset lookup up to three times. It accepts a fresh complete response only if the topic and partition set are unchanged.
-- `--since 2h` uses the Kafka record timestamp. It seeks per partition and checks each timestamp again, including out-of-order values. Finite time eligibility is `[start, end)` in UTC. Check `filteredByTime` and the retention warning. An empty retained interval cannot establish earlier history.
-- `--follow` defaults to the live end. Configure `start: earliest` or pass an explicit start to include backlog. A configured `since` is a finite default. Use `--since` explicitly for a live lookback. Changes to live partition membership require a new session.
-- A rolling `--window` accepts 1-60 whole minutes. It reports the last closed ten-second buckets in **processing time** and separately retains lifetime totals. The window expires even when the stream is idle. Check `warmingUp` and `observationGap`. Shorten the window if its state would exceed 128 MiB.
-- `--workers` accepts 1-32. The automatic setting uses up to four available CPU threads. The reader splits a poll into batches of up to 128 records or 1 MiB. Workers can share a busy partition. Counters and next positions advance only after all the results arrive in order. The worker queues and staging area share a 16 MiB payload budget. Client fetch and decompression buffers are separate. A compressed Kafka batch that expands beyond 32 MiB stops the read with an error. Reduce the producer batch size if needed. The 1 MiB per-record limit still applies.
-- Live text reports show total offset lag, the age of the last progress update and any observation gap after resuming. In JSON, offsets and lag are decimal strings. `pollRetries` counts retries after a temporary poll error. A retry seeks back to the last applied positions and checks the topic again. Gaps and control batches mean lag in offsets may differ from the number of records. `pollToApplyMs` measures nonempty polls from delivery to aggregation, excluding the broker wait, rendering and checkpoint I/O. Percentiles use millisecond bins and report the maximum for the overflow bin.
+For the percentage of eligible events with current coverage, omit results during warm-up, when no records arrived or when no events are eligible.
 
-### Resume a Kafka scan
-
-```sh
-opentp coverage --source kafka --since 2h --checkpoint ./run.json --limit 10000
-opentp coverage --source kafka --checkpoint ./run.json
+```promql
+100 * opentp_coverage_events{state="covered"}
+  / ignoring(state) (opentp_coverage_events{state="eligible"} > 0)
+  and ignoring(state) (opentp_coverage_window_ready == 1)
+  and ignoring(state) (opentp_coverage_window_records > 0)
 ```
 
-Choose a private local path and keep it out of Git. A new checkpoint saves the initial boundaries before reading, then the applied counts, window and next positions together roughly every five seconds and at a clean stop. A single-writer lock protects atomic replacement. Closed window buckets contain only aggregate counters and times. The file reuses compressed buckets across saves and never stores original records. A crash can replay a batch from the last saved cut. Its unsaved counts are discarded with it. The checkpoint contains aggregates and source positions. It does not contain hit samples or passwords.
-
-Resume with the same plan, checks, dictionaries, target routing, cluster, topic, partitions, mode and window. Repeat `--follow` and `--window` if used. Omit `--since`, `--from` and `--until`. The saved cut fixes the interval. Any new limit applies to this invocation. Choose a new path for a different interval. An incompatible or corrupt file, insufficient broker identity, lost offsets or a changed topic stops the run. The checkpoint is local state and should only be supplied by a trusted operator.
-
-## ClickHouse intervals
-
-Use a table or view that exposes logical payload columns with the correct names and types. Project **every effective field** in the selected targets, including historical versions, and the routing column if used. The configured timestamp column defines a UTC interval with an inclusive start and exclusive end. The query binds identifiers and bounds as typed parameters and streams `JSONEachRow`. It sends a single `SELECT`. Custom SQL, aliases and transforms belong in a view.
-
-```sh
-opentp coverage --source clickhouse --since 7d --json
-opentp coverage --source clickhouse --since 1h --limit 10000
-```
-
-Use a numeric column for numbers and a boolean column for booleans. Null values count as absent. The CLI requests numeric output for 64-bit integers. Values that cannot be represented exactly need a compatible projection. A missing column, invalid response row, server exception or truncated response fails the scan. No rows are replayed into partial counts. A limited query has unspecified ordering.
+Check `up{job="opentp"}` for a failed scrape. Compare `time() - opentp_coverage_snapshot_timestamp_seconds` with `time() - opentp_coverage_last_record_timestamp_seconds` to distinguish a stalled reporter from an idle input. For exact errors, version evidence and intersections open the local UI.
 
 ## Output and exit codes
 
-Use `--json` for a single `reportVersion: 1` document. With `--follow --json` each line is a complete replacement snapshot. Use `run.sequence` and `run.asOf` to identify updates. A slow reader can miss intermediate snapshots. `run.coalesced` counts replacements and the terminal snapshot is retained. The nominal cadence is five seconds. Diagnostics go to stderr. Reports contain aggregate evidence, plan keys and positions. They omit hit values, database queries, endpoint addresses and credentials.
+Use `--json` for a single `reportVersion: 1` document. With `--follow --json` each line is a complete replacement snapshot. Use `run.sequence` and `run.asOf` to identify updates. `run.coalesced` counts intermediate snapshots replaced while stdout was busy. The terminal report takes priority. Diagnostics go to stderr. Reports contain aggregate evidence, plan keys and input counts. They omit hit values and file paths.
 
 | Exit | Meaning |
 | --- | --- |
-| `0` | Exhausted the verified range, or reached the requested sample limit |
-| `2` | Invalid options, plan or configuration, or a failure reading the source, saving progress or writing output |
+| `0` | Reached EOF or the requested sample limit |
+| `2` | Invalid options, plan or configuration, unreadable input, unavailable metrics address or output failure |
 | `130` | Interrupted by the operator |
 
-Ctrl+C stops intake and requests a final snapshot. An ordinary slow output reader can take as long as it needs. Once interrupted, the CLI allows up to five seconds to finish writing after the reader stops. If the output pipe still blocks, the CLI exits with code 2. Discard any unfinished JSON line. A successful Kafka checkpoint remains resumable.
+Ctrl+C requests a final snapshot. Once interrupted, the CLI allows up to five seconds to finish writing after intake stops. If stdout still blocks, the CLI exits with code 2. Discard any unfinished JSON line.
 
-Only `run.complete: true` proves the requested range was exhausted. A sample sets `run.limited` and `stopReason: limit`. On a source failure, partial results carry `run.state: failed`. A failure before any progress can leave stdout empty. Counts are exact up to 9,007,199,254,740,991. Above this bound aggregation fails explicitly.
+`run.complete: true` means EOF was reached. It cannot establish whether an upstream reader succeeded. A sample sets `run.limited` and `stopReason: limit`. A read failure after progress produces a partial report with `run.state: failed`. A failure before progress can leave stdout empty. Counts are exact up to 9,007,199,254,740,991. Above this bound aggregation fails explicitly.
 
-For the local dashboard use [serve](/cli/serve#observed-coverage). It reads the same reports. Ordinary `serve` stays offline.
+For the local dashboard use [serve](/cli/serve#observed-coverage). Ordinary `serve` stays offline.

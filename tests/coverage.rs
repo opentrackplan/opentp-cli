@@ -70,16 +70,22 @@ fn read(root: &Path, args: &[&str], input: &[u8]) -> Value {
 }
 
 #[test]
-fn file_stdin_and_configured_source_match_the_reviewed_contract() {
+fn file_and_explicit_or_piped_stdin_match_the_reviewed_contract() {
     let expected: Value = serde_json::from_str(include_str!("data/silver/expected.json")).unwrap();
     for profile in ["2026-11", "2026-09"] {
         let dir = fixture(profile);
         let root = dir.path();
-        for args in [&[][..], &["silver.jsonl"], &["--source", "sample"], &["-"]] {
+        for args in [
+            &[][..],
+            &["silver.jsonl"],
+            &["-"],
+            &["silver.jsonl", "--workers", "1"],
+            &["-", "--workers", "4"],
+        ] {
             let r = read(
                 root,
                 args,
-                if args == ["-"] {
+                if args.is_empty() || args[0] == "-" {
                     SILVER.as_bytes()
                 } else {
                     &[]
@@ -121,7 +127,7 @@ fn file_stdin_and_configured_source_match_the_reviewed_contract() {
             assert_eq!(login["versions"][1]["current"], true);
             assert!(login["lastCoveredAt"].as_str().unwrap().ends_with('Z'));
         }
-        let (text, _) = invoke(root, &["coverage"], &[], 0);
+        let (text, _) = invoke(root, &["coverage", "silver.jsonl"], &[], 0);
         for phrase in [
             "16 records",
             "3/6",
@@ -244,7 +250,7 @@ fn empty_and_sample_inputs_never_claim_complete_coverage() {
 }
 
 #[test]
-fn reject_conflicting_options_and_unsafe_named_sources_before_reading() {
+fn reject_conflicting_options_and_unknown_sources_before_reading() {
     let dir = fixture("2026-11");
     let root = dir.path();
     for args in [
@@ -254,7 +260,15 @@ fn reject_conflicting_options_and_unsafe_named_sources_before_reading() {
         &["-", "--from", "earliest"],
         &["-", "--partitions", "0"],
         &["-", "--until", "0=2"],
-        &["--follow"],
+        &["--follow", "--follow"],
+        &["--metrics=invalid"],
+        &["--metrics="],
+        &["--metrics", "--metrics"],
+        &["--metrics=127.0.0.1:65536"],
+        &["--window", "61m"],
+        &["--window", "90s"],
+        &["--window", "1.5m"],
+        &["--workers", "1", "--workers", "2"],
         &["--limit", "0"],
         &["--limit", "9007199254740992"],
         &["--limit", "1", "--limit", "2"],
@@ -272,31 +286,23 @@ fn reject_conflicting_options_and_unsafe_named_sources_before_reading() {
         a.extend_from_slice(args);
         invoke(root, &a, &[], 2);
     }
-    for bad in ["../silver.jsonl", "-", "/absolute.jsonl"] {
-        fs::write(
-            root.join("opentp.cli.yaml"),
-            SETTINGS.replace("./silver.jsonl", bad),
-        )
-        .unwrap();
-        invoke(root, &["coverage"], &[], 2);
+    for flag in [
+        "--metrics",
+        "--follow",
+        "--target=web",
+        "--window=1m",
+        "--workers=1",
+    ] {
+        let (_, err) = invoke(root, &["serve", flag], &[], 2);
+        assert!(err.contains("--coverage"));
     }
     for bad in [
-        SETTINGS.replace("type: jsonl", "type: arbitrary"),
-        SETTINGS.replace("source: sample", "source: missing"),
-        SETTINGS.replace("type: jsonl", "type: jsonl\n      sql: SELECT"),
-        SETTINGS.replace("sample:", "1bad:"),
+        SETTINGS.replace("field: platform", "field: ''"),
+        SETTINGS.replace("{web: web, android: android, ios: ios}", "{}"),
+        SETTINGS.replace("target:", "command: cat\n  target:"),
+        SETTINGS.replace("web: web", "web: ''"),
     ] {
         fs::write(root.join("opentp.cli.yaml"), bad).unwrap();
-        invoke(root, &["coverage"], &[], 2);
-    }
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(root.join("silver.jsonl"), root.join("link.jsonl")).unwrap();
-        fs::write(
-            root.join("opentp.cli.yaml"),
-            SETTINGS.replace("./silver.jsonl", "link.jsonl"),
-        )
-        .unwrap();
         invoke(root, &["coverage"], &[], 2);
     }
 }
@@ -375,63 +381,129 @@ fn broad_identity_and_multiple_versions_do_not_multiply_primary_credit() {
 }
 
 #[test]
-fn missing_permissions_and_invalid_profile_never_leak_or_touch_an_input() {
+fn obsolete_inputs_fail_with_guidance_without_disclosing_settings() {
     let dir = fixture("2026-11");
     let root = dir.path();
-    let cfg = root.join("opentp.cli.yaml");
-    fs::write(&cfg,"opentp: 2026-11\ncoverage:\n  source: live\n  sources:\n    live: {type: kafka, connection: test, topic: silver.events}\n").unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let profile = outside.path().join("profiles.yaml");
-    for options in [
-        json!({"brokers":["remote.test:9092"],"security":"plaintext"}),
-        json!({"brokers":["127.0.0.1:9092"],"security":"plaintext","usernameEnv":"USER","passwordEnv":"SECRET_MARKER"}),
-        json!({"brokers":["127.0.0.1:9092"],"security":"tls","password":"SECRET_MARKER"}),
-        json!({"brokers":["127.0.0.1:9092"],"security":"sasl_tls","mechanism":"scram_sha_256","usernameEnv":"OPENTP_COV_MISSING_USER","passwordEnv":"OPENTP_COV_MISSING_PASS"}),
-        json!({"brokers":["127.0.0.1:9092"],"security":"tls","topics":["elsewhere"]}),
+    for args in [
+        ["--source", "private"],
+        ["--connections", "private"],
+        ["--checkpoint", "private"],
     ] {
-        let mut test = json!({"type":"kafka","topics":["silver.events"]});
-        test.as_object_mut()
-            .unwrap()
-            .extend(options.as_object().unwrap().clone());
-        let contents = json!({"connections":{"test":test}}).to_string();
-        fs::write(&profile, &contents).unwrap();
-        let (_, err) = invoke(
-            root,
-            &[
-                "coverage",
-                "--target",
-                "web",
-                "--from",
-                "earliest",
-                "--connections",
-                profile.to_str().unwrap(),
-            ],
-            &[],
-            2,
-        );
-        assert!(!err.contains("SECRET_MARKER") && !err.contains("remote.test"));
-        assert_eq!(fs::read_to_string(&profile).unwrap(), contents);
+        let (_, err) = invoke(root, &["coverage", args[0], args[1]], &[], 2);
+        assert!(err.contains("opentp coverage -") && !err.contains("private"));
     }
-    let (_, err) = invoke(
-        root,
-        &[
-            "coverage",
-            "--target",
-            "web",
-            "--from",
-            "earliest",
-            "--connections",
-            "opentp.cli.yaml",
-        ],
-        &[],
-        2,
-    );
-    assert!(err.contains("outside"));
-    let (hit, _) = invoke(
-        root,
-        &["match", "-", "--json", "--target", "web"],
-        br#"{"event_name":"pay","kind":"normal"}"#,
-        0,
-    );
-    assert!(hit.contains("matched"));
+    for settings in [
+        "source: SECRET_MARKER",
+        "sources: {live: {type: kafka, topic: SECRET_MARKER}}",
+        "sources: {live: {type: clickhouse, table: SECRET_MARKER}}",
+        "sources: {named: {type: jsonl, file: SECRET_MARKER}}",
+    ] {
+        let contents = format!("opentp: 2026-11\ncoverage:\n  {settings}\n");
+        let file = root.join("opentp.cli.yaml");
+        fs::write(&file, &contents).unwrap();
+        let (_, err) = invoke(root, &["coverage", "-"], &[], 2);
+        assert!(err.contains("opentp coverage -"), "{err}");
+        assert!(!err.contains("SECRET_MARKER"));
+        assert_eq!(fs::read_to_string(file).unwrap(), contents);
+    }
+}
+
+#[test]
+fn parallel_batches_preserve_counters_and_exact_sample_prefix() {
+    let dir = fixture("2026-11");
+    let root = dir.path();
+    let data = format!("{}\n\n", SILVER.trim_end()).repeat(250);
+    fs::write(root.join("batch.jsonl"), &data).unwrap();
+    let mut baseline = None;
+    for n in ["1", "2", "4", "32"] {
+        for input in ["batch.jsonl", "-"] {
+            let r = read(
+                root,
+                &[input, "--workers", n, "--limit", "3203"],
+                if input == "-" { data.as_bytes() } else { &[] },
+            );
+            assert_eq!(r["source"]["workers"], n.parse::<u64>().unwrap());
+            assert!(r["source"]["peakQueueBytes"].as_u64().unwrap() <= 16 << 20);
+            assert_eq!(r["run"]["state"], "sample");
+            assert_eq!(r["source"]["linesRead"], 3403);
+            assert_eq!(r["diagnostics"]["blankLines"], 200);
+            assert_eq!(r["traffic"]["records"], 3203);
+            let mut rows = r["events"].clone();
+            for row in rows.as_array_mut().unwrap() {
+                row.as_object_mut().unwrap().remove("lastSeenAt");
+                row.as_object_mut().unwrap().remove("lastCoveredAt");
+            }
+            let totals = json!([
+                r["traffic"],
+                r["targetTraffic"],
+                r["diagnostics"],
+                r["coverage"],
+                r["rates"],
+                r["observedOverlaps"],
+                rows
+            ]);
+            assert_eq!(&totals, baseline.get_or_insert(totals.clone()));
+        }
+    }
+}
+
+#[test]
+fn live_stdin_closes_at_eof_and_never_treats_a_partial_sample_as_complete() {
+    let dir = fixture("2026-11");
+    for (flags, end, size) in [
+        (&["--follow"][..], "complete", 16),
+        (&["--window", "1h"], "complete", 16),
+        (&["--window", "120s", "--limit", "7"], "sample", 7),
+    ] {
+        let mut args = vec!["coverage", "--json"];
+        args.extend_from_slice(flags);
+        let (out, err) = invoke(dir.path(), &args, SILVER.trim_end().as_bytes(), 0);
+        assert!(!err.contains("Prometheus") && !err.contains("NEVER_RETURN_THIS"));
+        let reports: Vec<Value> = out
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        let r = reports.last().unwrap();
+        assert_eq!(r["source"]["mode"], "follow");
+        assert_eq!(r["run"]["state"], end);
+        assert_eq!(r["traffic"]["records"], size);
+        assert_eq!(
+            r["run"]["sequence"],
+            r["run"]["coalesced"].as_u64().unwrap() + reports.len() as u64
+        );
+        assert!(r["source"]["lastRecordAt"].is_string());
+        if flags[0] == "--window" {
+            assert_eq!(r["window"]["warmingUp"], true);
+            assert_eq!(
+                r["window"]["seconds"],
+                if flags[1] == "1h" { 3600 } else { 120 }
+            );
+        }
+    }
+}
+
+#[test]
+fn metrics_are_explicit_and_never_steal_a_file_argument() {
+    fn opts(input: &str) -> opentp::cli::CoverageOptions {
+        opentp::cli::Options::parse(
+            input.split_whitespace().map(str::to_owned).collect(),
+            ".".into(),
+        )
+        .unwrap()
+        .coverage
+    }
+    let file = opts("coverage --metrics data.jsonl");
+    assert_eq!(file.input.as_deref(), Some(Path::new("data.jsonl")));
+    assert_eq!(file.metrics.unwrap().to_string(), "127.0.0.1:9108");
+    assert!(file.follow);
+    let custom = opts("coverage --metrics [::1]:0 -");
+    assert_eq!(custom.metrics.unwrap().to_string(), "[::1]:0");
+    assert_eq!(custom.input.as_deref(), Some(Path::new("-")));
+    let pipe = opts("serve --coverage -");
+    assert!(pipe.follow && pipe.metrics.is_none());
+    let window = opts("coverage --window 60s");
+    assert!(window.follow && window.metrics.is_none());
+    assert_eq!(window.window, Some(60));
+    let plain = opts("coverage --workers 1");
+    assert!(!plain.follow && plain.metrics.is_none());
 }

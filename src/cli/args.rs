@@ -22,15 +22,9 @@ pub enum Command {
 #[derive(Clone, Debug, Default)]
 pub struct CoverageOptions {
     pub input: Option<PathBuf>,
-    pub source: Option<String>,
-    pub connections: Option<PathBuf>,
-    pub since: Option<String>,
-    pub from: Option<String>,
-    pub until: Option<String>,
-    pub partitions: Option<String>,
-    pub checkpoint: Option<PathBuf>,
+    pub metrics: Option<std::net::SocketAddr>,
     pub follow: bool,
-    pub window: Option<String>,
+    pub window: Option<i64>,
     pub limit: Option<u64>,
     pub workers: Option<usize>,
 }
@@ -86,13 +80,6 @@ const NAMED: &[&str] = &[
 ];
 const STRINGS: &[&str] = &[
     "coverage",
-    "source",
-    "connections",
-    "since",
-    "from",
-    "until",
-    "partitions",
-    "checkpoint",
     "window",
     "limit",
     "workers",
@@ -140,7 +127,7 @@ const SHORT: &[(char, &str)] = &[
 fn tokens(args: Vec<String>) -> Result<(Vec<Flag>, Vec<String>), String> {
     let mut flags = vec![];
     let mut words = vec![];
-    let mut it = args.into_iter();
+    let mut it = args.into_iter().peekable();
     while let Some(arg) = it.next() {
         if arg == "--" {
             words.extend(it);
@@ -159,7 +146,26 @@ fn tokens(args: Vec<String>) -> Result<(Vec<Flag>, Vec<String>), String> {
                     "Option '{raw}' was removed in opentp 0.12. {REMOVED_PLUGINS}"
                 ));
             }
-            let value = if STRINGS.contains(&name) {
+            if matches!(
+                name,
+                "source" | "connections" | "partitions" | "since" | "from" | "until" | "checkpoint"
+            ) {
+                return Err(format!(
+                    "Unknown option '--{name}'. Select records upstream and pipe processed JSONL into 'opentp coverage -'."
+                ));
+            }
+            let value = if name == "metrics" {
+                match inline {
+                    Some(v) => Some(v),
+                    None if it
+                        .peek()
+                        .is_some_and(|v| v.parse::<std::net::SocketAddr>().is_ok()) =>
+                    {
+                        it.next()
+                    }
+                    None => Some("127.0.0.1:9108".into()),
+                }
+            } else if STRINGS.contains(&name) {
                 if inline.is_some() {
                     inline
                 } else {
@@ -299,16 +305,21 @@ impl Options {
                 "cli-config" => command != Command::Diff,
                 "target" => matches!(
                     command,
-                    Command::Match | Command::Overlap | Command::Generate | Command::Coverage
+                    Command::Match
+                        | Command::Overlap
+                        | Command::Generate
+                        | Command::Coverage
+                        | Command::Serve
                 ),
                 "current-only" => matches!(command, Command::Match | Command::Overlap),
                 "event" => command == Command::Overlap,
                 "expect" => command == Command::Match,
                 "base" | "base-dir" | "format" => command == Command::Diff,
                 "port" | "coverage" => command == Command::Serve,
-                "connections" | "window" => matches!(command, Command::Serve | Command::Coverage),
-                "source" | "since" | "from" | "until" | "partitions" | "checkpoint" | "follow"
-                | "limit" | "workers" => command == Command::Coverage,
+                "metrics" | "window" | "follow" | "workers" => {
+                    matches!(command, Command::Serve | Command::Coverage)
+                }
+                "limit" => command == Command::Coverage,
                 "fix" => matches!(command, Command::Validate | Command::Fix),
                 "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
                 "check" => matches!(command, Command::Migrate | Command::Generate),
@@ -343,14 +354,13 @@ impl Options {
                 "event" => o.event = Some(v),
                 "base" => o.base = Some(v),
                 "base-dir" => o.base_dir = Some(v.into()),
-                "coverage" | "source" => o.coverage.source = Some(v),
-                "connections" => o.coverage.connections = Some(v.into()),
-                "since" => o.coverage.since = Some(v),
-                "from" => o.coverage.from = Some(v),
-                "until" => o.coverage.until = Some(v),
-                "partitions" => o.coverage.partitions = Some(v),
-                "checkpoint" => o.coverage.checkpoint = Some(v.into()),
-                "window" => o.coverage.window = Some(v),
+                "coverage" => o.coverage.input = Some(v.into()),
+                "metrics" => {
+                    o.coverage.metrics = Some(v.parse().map_err(
+                        |_| "--metrics expects an IP address and port such as 127.0.0.1:9108",
+                    )?)
+                }
+                "window" => o.coverage.window = Some(crate::coverage::config::window_seconds(&v)?),
                 "follow" => o.coverage.follow = true,
                 "limit" => {
                     o.coverage.limit = Some(
@@ -449,15 +459,16 @@ impl Options {
             }
             Command::Coverage => {
                 o.coverage.input = words.next().map(PathBuf::from);
-                if o.coverage.input.is_some() && o.coverage.source.is_some() {
-                    return Err("Use a file, '-' or --source, only one at a time".into());
-                }
             }
             Command::Serve
-                if o.coverage.source.is_none()
-                    && (o.coverage.connections.is_some() || o.coverage.window.is_some()) =>
+                if o.coverage.input.is_none()
+                    && (o.coverage.window.is_some()
+                        || o.coverage.metrics.is_some()
+                        || o.coverage.follow
+                        || o.coverage.workers.is_some()
+                        || o.target.is_some()) =>
             {
-                return Err("Use --coverage NAME with coverage options".into());
+                return Err("Use --coverage FILE or --coverage - with coverage options".into());
             }
             Command::Match => {
                 o.hit = Some(
@@ -477,6 +488,10 @@ impl Options {
             }
             _ => {}
         }
+        o.coverage.follow |= o.coverage.window.is_some()
+            || o.coverage.metrics.is_some()
+            || (command == Command::Serve
+                && o.coverage.input.as_deref() == Some(std::path::Path::new("-")));
         if let Some(arg) = words.next() {
             return Err(format!("Unexpected argument '{arg}'"));
         }

@@ -12,8 +12,8 @@ node tests/bench/fixture.mjs /tmp/new-synthetic-plan
 node tests/bench/interval.mjs "$bin" /tmp/new-synthetic-plan
 ```
 
-The plan path must be new. It holds 1,000 keys with two payload versions,
-a local-only source alias and a 10,000-record cycle. Each cycle includes
+The plan path must be new. It holds 1,000 keys with two payload versions
+and a 10,000-record cycle. Each cycle includes
 7,000 current, 1,000 historical-only, 1,000 invalid and 1,000 unknown hits.
 Passing a second argument to `fixture.mjs` repeats the cycle for a standalone
 file measurement. Use a single cycle for the drivers below.
@@ -22,6 +22,8 @@ Pushes to `ci/*` repeat the release matcher benchmark on all four native
 targets. Each job lists the medians in its summary. The `match-<asset>`
 artifact retains all samples. The `coverage-<asset>` artifact includes
 seven new processes each for `--version` and the small file/stdin fixture.
+The `jsonl-<asset>` artifact compares one and four workers on the same
+million-hit file, stdin and wide stdin workloads described below.
 For a paired startup measurement, `startup-<asset>` also contains nine
 fresh processes per binary for both `--version` and one-shot `match`.
 The rehearsal verifies the published 0.14.0 Rust executable against
@@ -34,53 +36,40 @@ To reproduce it with a verified release binary already on disk, run
 Use a controlled host for timing decisions. The rehearsal checks workload
 completeness and candidate counts without comparing clocks.
 
-## File, pipe and ClickHouse
+## File and pipe
 
-`interval.mjs` compares a million narrow rows from a temporary file and
-stdin with a million wide rows piped from memory. It verifies all traffic
-counts and every event, target and version. Include a third argument to
-run the same checks against a disposable local ClickHouse server.
-
-```sh
-node tests/bench/interval.mjs "$bin" /tmp/new-synthetic-plan http://127.0.0.1:8123
-```
-
-This creates one temporary database with a narrow MergeTree table and a
-wide view, then drops it. The CLI and the independent JSONEachRow export
-read the same million logical rows. The last output line includes the
-digest of the measurements, query log counters when available, time to
-first export chunk and a sampled client RSS peak on Unix.
-
-## Kafka
-
-Use a dedicated **local test broker** with no other writers or readers
-and a pre-created `silver.perf` topic with 12 partitions. This test writes
-to that topic. Plan retention for the workload, including compression
-and headroom for the largest expected backlog. At 25,000 records/s the
-uncompressed input rate is about 51 MB/s. A local JDK 21 and Kafka 4.1.1
-libraries are required for the producer.
+`interval.mjs` compares a million narrow rows from a temporary file and stdin
+with a million wide rows piped from memory. It verifies all traffic counts,
+every event, target and version, and the 16 MiB queue bound. An optional
+comma-separated list selects worker counts. Each pass includes startup,
+plan inspection and the final JSON report.
 
 ```sh
-node tests/bench/stream.mjs "$bin" /tmp/new-synthetic-plan /path/to/kafka/libs \
-  127.0.0.1:9092 4 12 base 60@10000 300@10000 300@25000 300@50000 300@100000
-node tests/bench/stream.mjs "$bin" /tmp/new-synthetic-plan /path/to/kafka/libs \
-  127.0.0.1:9092 4 12 checkpoint 900@25000 60@50000 840@25000
+node tests/bench/interval.mjs "$bin" /tmp/new-synthetic-plan 1,2,4,8
 ```
 
-The last arguments specify workers, active producer partitions, mode
-(`base`, `window` or `checkpoint`) and one or more `seconds@records_per_second`
-steps. Use one active partition for skew. The last mode includes a 15-minute
-window and a temporary checkpoint. Set `OPENTP_TEST_CODEC` to `none`, `gzip`,
-`snappy`, `lz4` or `zstd` (default). The producer uses 192 KiB batches or
-16 KiB for a single active partition. Repeated synthetic padding can expand
-one compressed batch past the reader's 32 MiB safety limit. To vary the
-producer setting, set `OPENTP_TEST_BATCH_BYTES` to 1024-1048576. Report
-such failures separately. The total must comprise complete cycles.
-Start with a short smoke test such as `10@10000`.
+Output includes elapsed time, rows per second, first report time and sampled
+peak RSS on Unix where `ps` is available. Repeat with rotating order and compare
+medians on the same host. The narrow projection retains the fields used by
+the plan. Each wide record carries forty additional fields and occupies
+2,049 bytes including LF.
 
-The producer starts only after the CLI confirms its initial cursor. The
-driver records producer acknowledgements, partition lag, queue high water,
-poll-to-apply latency, checkpoint bytes, RSS and CPU where available. It
-asserts exact offsets and per-key totals. Lag over 500,000 on one partition
-or 2,000,000 overall stops the test. Report any such run as saturated.
-Keep load and timing results separate from correctness gates on shared CI.
+## Live stream
+
+`stream.mjs` paces synthetic input into the executable's stdin, enables a
+15-minute rolling window and checks a live scrape on a temporary loopback
+port. Supply the executable, the single-cycle plan, `auto` or a positive
+worker count, then one or more `seconds@records_per_second` steps.
+
+```sh
+node tests/bench/stream.mjs "$bin" /tmp/new-synthetic-plan auto 10@25000 10@100000 10@50000
+node tests/bench/stream.mjs "$bin" /tmp/new-synthetic-plan 4 900@50000 60@100000 840@50000
+```
+
+The long profile offers 93 million records over 30 minutes. The driver
+waits for backpressure, prints actual producer rates, and checks each
+reported lifetime prefix and completed window against the deterministic
+ten-hit cycle. It verifies per-key outcomes for whole cycles and prints
+sampled CPU and RSS on Unix. Discard any result lacking the final
+`"exact":true` row. This measures the JSONL pipeline. To include a separate
+reader, measure that process and its input system independently.

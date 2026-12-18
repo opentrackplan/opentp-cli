@@ -51,7 +51,7 @@ registry. Use only a trusted binary and test installers in disposable homes.
 
 Run `node tests/services/native.mjs ./target/release/opentp` to verify startup, linkage,
 and file and stdin results on the synthetic [silver fixture](../data/silver/).
-See [real service tests](../services/README.md) for the disposable broker and database,
+See [live service tests](../services/README.md) for file following, pipes, the UI feed and Prometheus,
 and [benchmarks](../bench/README.md) for the seeded matcher and load generator.
 
 ## Reference UI and inspection
