@@ -59,7 +59,7 @@ fn enum_case(lang: Language, value: &Value) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Kind {
     Text,
     Integer,
@@ -94,6 +94,7 @@ pub(in crate::generators) struct Param {
     pub array: bool,
     pub(super) kind: Kind,
     pub domain: String,
+    pub(super) table: Option<String>,
     pub cases: Cases,
 }
 
@@ -160,8 +161,8 @@ impl Param {
                 }
             }
             let cases = Cases::from(cases);
-            if let Some(id) = dictionary {
-                cache.insert(id, Rc::clone(&cases));
+            if let Some(id) = &dictionary {
+                cache.insert(id.clone(), Rc::clone(&cases));
             }
             cases
         };
@@ -186,6 +187,23 @@ impl Param {
         ) {
             domain.push_str("Value");
         }
+        // Large dictionaries share the getter implementations without sharing the
+        // parameter type. Use a reversible name so filtering and order cannot rename it.
+        let table = (cases.len() > 256).then(|| {
+            if let Some((id, _)) = dictionary {
+                let mut name = format!("__Dictionary{kind:?}_");
+                for b in id.bytes() {
+                    if b.is_ascii_alphanumeric() {
+                        name.push(b as char);
+                    } else {
+                        name.push_str(&format!("_{b:02x}"));
+                    }
+                }
+                name
+            } else {
+                format!("__Enum{}_{scope}_{domain}", scope.len())
+            }
+        });
         let element = if cases.is_empty() {
             kind.ty(lang).to_owned()
         } else {
@@ -203,6 +221,7 @@ impl Param {
             array,
             kind,
             domain,
+            table,
             cases,
         })
     }

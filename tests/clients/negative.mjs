@@ -11,6 +11,7 @@ const reasons = [
   /eventName|extra argument/i,
   /Int|Methods|type mismatch/i,
   /onboarding/i,
+  /AuthMethod|Methods|__Dictionary|type mismatch|cannot convert/i,
 ];
 for (const [i, reason] of reasons.entries()) {
   const line = i + (ext === "kt" ? 6 : 5);

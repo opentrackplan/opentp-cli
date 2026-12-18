@@ -58,12 +58,12 @@ generate("structured", "structured");
 generate("generic", "generic");
 generate("bare", null, "mobile");
 generate("web", "generic", "web");
-if (language === "kotlin") {
-  // Exercise inherited typed constants on either side of the JVM class boundary.
+if (language !== "ts") {
+  // Share one large dictionary across two events, retaining distinct parameter types.
   const dict = "dictionaries/methods.yaml";
   const values = ["email", ...Array.from({ length: 4096 }, (_, i) => "method_" + (i + 1))];
   write(root, dict, { opentp: "2026-11", dict: { type: "string", values } });
-  generate("limits", "generic", "web");
+  generate("limits", "generic");
   write(root, dict, read("plan/" + dict));
 }
 

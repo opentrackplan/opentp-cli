@@ -5,6 +5,7 @@ import StructuredClient
 import ConvertClient
 import GenericClient
 import BareClient
+import LimitsClient
 
 private func record(_ event: Event) -> [String: Any] {
     var result = [String: Any]()
@@ -59,6 +60,19 @@ func capture() throws -> Data {
     precondition(converted.auth.login(authMethod: .email, experimentGroup: "12.5"))
     precondition(!converted.auth.login(authMethod: .email, experimentGroup: "n/a"))
     precondition(converted.onboarding.stepView(stepIndex: 0, isTrial: false, methods: [.phone, .email]))
+    var values = [String]()
+    let large = LimitsClient.Analytics(send: { key, payload in
+        if key == "auth::login", let method = payload["auth_method"] as? String {
+            values.append(method)
+        } else if key == "onboarding::step_view", let methods = payload["methods"] as? [String] {
+            values.append(contentsOf: methods)
+        }
+    })
+    precondition(large.auth.login(authMethod: .email))
+    precondition(large.auth.login(authMethod: .method_4095))
+    precondition(large.auth.login(authMethod: .method_4096))
+    precondition(large.onboarding.stepView(stepIndex: 1, methods: [.method_4096, .email]))
+    precondition(values == ["email", "method_4095", "method_4096", "method_4096", "email"])
     var examples = [[String: Any]]()
     do {
         let analytics = SelfClient.Analytics(send: { examples.append(record($0)) })

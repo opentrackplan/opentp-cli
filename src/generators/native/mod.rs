@@ -189,12 +189,21 @@ fn domains(lang: Language, params: &Params) -> Result<String, String> {
 
 fn definitions(lang: Language, api: &Api) -> Result<Vec<String>, String> {
     let mut result = vec![];
-    if api
+    let mut tables = std::collections::HashSet::new();
+    let mut scalar = false;
+    for param in api
         .app
         .values()
         .chain(api.methods.iter().flat_map(|m| m.params.values()))
-        .any(|p| p.kind == Kind::Scalar && p.cases.is_empty())
     {
+        scalar |= param.kind == Kind::Scalar && param.cases.is_empty();
+        if let Some(name) = &param.table
+            && tables.insert(name)
+        {
+            result.push(domain::table(lang, name, param)?);
+        }
+    }
+    if scalar {
         result.push(domain::scalar(lang).to_owned());
     }
     if !api.app.is_empty() {

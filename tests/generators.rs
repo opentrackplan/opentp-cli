@@ -408,6 +408,22 @@ fn three_languages_use_the_same_current_events_and_owned_arguments() {
 }
 
 #[test]
+fn large_dictionary_literals_are_emitted_once_across_scalar_and_array_parameters() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let mut values = vec!["email".to_string(), "phone".into(), "google".into()];
+    values.extend((0..300).map(|i| format!("m_{i}")));
+    let dict = json!({"opentp":"2026-11","dict":{"type":"string","values":values}});
+    fs::write(dir.join("dictionaries/methods.yaml"), dict.to_string()).unwrap();
+
+    for lang in ["kotlin", "swift"] {
+        let code = generated(dir, &[lang, "--target", "android"]);
+        assert!(code.contains("AuthMethod") && code.contains("Methods"));
+        assert_eq!(code.matches("\"m_299\"").count(), 1, "{lang}");
+    }
+}
+
+#[test]
 fn native_modes_are_typed_and_use_the_correct_tracker_api() {
     let dir = Path::new("tests/clients/plan");
     for lang in ["kotlin", "swift"] {

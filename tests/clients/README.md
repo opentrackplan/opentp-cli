@@ -35,7 +35,7 @@ node tests/clients/verify.mjs ts
 
 ### Android
 
-Use Linux with JDK 17, Android SDK 36 and build tools 35. The test fetches a SHA-256-checked Gradle 8.14.3 wrapper and verifies the distribution before use. The project pins Android Gradle Plugin 8.10.1, Kotlin 2.2.0 and Snowplow Android 6.6.2. It builds two Android libraries and a separate consumer, then runs JVM unit tests with real event and entity objects. An additional generic client checks the first and last members of a 4,097-value dictionary and the boundary between the two JVM classes. The negative compilation log lives under `tests/clients/build/android`.
+Use Linux with JDK 17, Android SDK 36 and build tools 35. The test fetches a SHA-256-checked Gradle 8.14.3 wrapper and verifies the distribution before use. The project pins Android Gradle Plugin 8.10.1, Kotlin 2.2.0 and Snowplow Android 6.6.2. It builds two Android libraries and a separate consumer, then runs JVM unit tests with real event and entity objects. Both mobile consumers also share a 4,097-value dictionary between two fields. They check the first and last values, the JVM class boundary and a seventh compiler diagnostic for an enum from the wrong field. The negative compilation log lives under `tests/clients/build/android`.
 
 ```sh
 node tests/clients/prepare.mjs "$bin" kotlin

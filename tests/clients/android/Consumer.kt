@@ -64,13 +64,19 @@ fun capture(): String {
     check(converted.onboarding.stepView(0, false, listOf(ConvertClient.OnboardingStepView.Methods.PHONE, ConvertClient.OnboardingStepView.Methods.EMAIL)))
     val values = mutableListOf<Any>()
     val large = LargeClient(send = { key, payload ->
-        check(key == "auth::login")
-        values.add(payload.getValue("auth_method"))
+        when (key) {
+            "auth::login" -> values.add(payload.getValue("auth_method"))
+            "onboarding::step_view" -> values.add(payload.getValue("methods"))
+            else -> error("Unexpected key")
+        }
     })
     for (method in listOf(LargeMethod.EMAIL, LargeMethod.METHOD_4095, LargeMethod.METHOD_4096)) {
         check(large.auth.login(method))
     }
-    check(values == listOf("email", "method_4095", "method_4096"))
+    check(large.onboarding.stepView(1, methods = listOf(
+        LargeClient.OnboardingStepView.Methods.METHOD_4096, LargeClient.OnboardingStepView.Methods.EMAIL
+    )))
+    check(values == listOf("email", "method_4095", "method_4096", listOf("method_4096", "email")))
     val examples = mutableListOf<Map<String, Any>>()
     run {
         val analytics = SelfClient(send = { examples.add(record(it)) })

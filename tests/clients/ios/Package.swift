@@ -6,7 +6,7 @@ let package = Package(
     name: "OpenTPConsumer",
     platforms: [.macOS(.v13), .iOS(.v16)],
     products: [
-        .library(name: "OpenTPConsumer", targets: ["SelfClient", "StructuredClient", "ConvertClient", "GenericClient", "BareClient", "WebClient"])
+        .library(name: "OpenTPConsumer", targets: ["SelfClient", "StructuredClient", "ConvertClient", "GenericClient", "BareClient", "WebClient", "LimitsClient"])
     ],
     dependencies: [
         // Snowplow iOS 6.5.0
@@ -20,9 +20,10 @@ let package = Package(
         .target(name: "GenericClient"),
         .target(name: "BareClient"),
         .target(name: "WebClient"),
+        .target(name: "LimitsClient"),
         .testTarget(
             name: "ConsumerTests",
-            dependencies: [tracker, "SelfClient", "StructuredClient", "ConvertClient", "GenericClient", "BareClient", "WebClient"],
+            dependencies: [tracker, "SelfClient", "StructuredClient", "ConvertClient", "GenericClient", "BareClient", "WebClient", "LimitsClient"],
             resources: [.copy("expected.json")]
         )
     ]

@@ -81,19 +81,86 @@ pub(super) fn fixed(lang: Language, def: &Value, v: &Value) -> Result<String, St
     literal(lang, v, kind)
 }
 
+fn raw_type(lang: Language, kind: Kind) -> &'static str {
+    if kind == Kind::Scalar {
+        "Any"
+    } else {
+        kind.ty(lang)
+    }
+}
+
+/// Define one set of typed getters per large dictionary, even when it is used
+/// by hundreds of methods. The type argument keeps their call sites distinct.
+pub(super) fn table(lang: Language, name: &str, param: &Param) -> Result<String, String> {
+    let kind = param.kind;
+    let scalar = raw_type(lang, kind);
+    let mut out = String::new();
+    match lang {
+        Kotlin => {
+            // Bound the JVM constant pool of each class. The companion inherits
+            // all getters and supplies the constructor for this particular field.
+            let mut chunks = param.cases.chunks(4096).enumerate().peekable();
+            while let Some((index, cases)) = chunks.next() {
+                let finish = if chunks.peek().is_none() {
+                    name.to_owned()
+                } else {
+                    format!("{name}__Part{}", index + 1)
+                };
+                let constructor = if index == 0 {
+                    format!("(protected val __make: ({scalar}) -> T)")
+                } else {
+                    format!("(make: ({scalar}) -> T) : {name}__Part{index}<T>(make)")
+                };
+                writeln!(
+                    out,
+                    "public abstract class {finish}<T> internal constructor{constructor} {{"
+                )
+                .unwrap();
+                for (case, value) in cases {
+                    writeln!(
+                        out,
+                        "    public val {case}: T get() = __make({})",
+                        literal(lang, value, kind)?
+                    )
+                    .unwrap();
+                }
+                out.push_str("}\n");
+            }
+            out.pop();
+        }
+        Swift => {
+            writeln!(out,"public struct {name}<Scope> {{\n    fileprivate let rawValue: {scalar}\n    private init(_ value: {scalar}) {{ rawValue = value }}").unwrap();
+            for (case, value) in param.cases.iter() {
+                writeln!(
+                    out,
+                    "    public static var {case}: Self {{ Self({}) }}",
+                    literal(lang, value, kind)?
+                )
+                .unwrap();
+            }
+            out.push('}');
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
     let mut out = String::new();
     let ty = &param.domain;
     let kind = param.kind;
-    let scalar = if kind == Kind::Scalar {
-        "Any"
-    } else {
-        kind.ty(lang)
-    };
-    // Keep large dictionaries out of a single JVM class initializer.
-    let large = param.cases.len() > 256;
-    match (lang, large) {
-        (Kotlin, false) => {
+    let scalar = raw_type(lang, kind);
+    if let Some(table) = &param.table {
+        return Ok(match lang {
+            Kotlin => format!(
+                "public class {ty} private constructor(internal val rawValue: {scalar}) {{\n    public companion object : {table}<{ty}>(::{ty})\n}}"
+            ),
+            Swift => format!(
+                "public enum __{ty}Scope {{}}\npublic typealias {ty} = {table}<__{ty}Scope>"
+            ),
+        });
+    }
+    match lang {
+        Kotlin => {
             writeln!(
                 out,
                 "public enum class {ty}(internal val rawValue: {scalar}) {{"
@@ -104,44 +171,7 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
             }
             out.push('}');
         }
-        (Kotlin, true) => {
-            writeln!(
-                out,
-                "public class {ty} private constructor(internal val rawValue: {scalar}) {{"
-            )
-            .unwrap();
-            // The JVM constant pool also has a size limit. Put getters in bounded
-            // parent classes while preserving the public Type.CASE spelling.
-            let mut chunks = param.cases.chunks(4096).enumerate().peekable();
-            while let Some((index, cases)) = chunks.next() {
-                let parent = if index == 0 {
-                    String::new()
-                } else {
-                    format!(" : __Values{index}()")
-                };
-                if chunks.peek().is_none() {
-                    writeln!(out, "    public companion object{parent} {{").unwrap();
-                } else {
-                    writeln!(
-                        out,
-                        "    public open class __Values{} internal constructor(){parent} {{",
-                        index + 1
-                    )
-                    .unwrap();
-                }
-                for (name, value) in cases {
-                    writeln!(
-                        out,
-                        "        public val {name}: {ty} get() = {ty}({})",
-                        literal(lang, value, kind)?
-                    )
-                    .unwrap();
-                }
-                out.push_str("    }\n");
-            }
-            out.push('}');
-        }
-        (Swift, false) => {
+        Swift => {
             writeln!(out, "public enum {ty} {{").unwrap();
             for (name, _) in param.cases.iter() {
                 writeln!(out, "    case {name}").unwrap();
@@ -160,18 +190,6 @@ pub(super) fn domain(lang: Language, param: &Param) -> Result<String, String> {
                 .unwrap();
             }
             out.push_str("        }\n    }\n}");
-        }
-        (Swift, true) => {
-            writeln!(out,"public struct {ty} {{\n    fileprivate let rawValue: {scalar}\n    private init(_ value: {scalar}) {{ rawValue = value }}").unwrap();
-            for (name, value) in param.cases.iter() {
-                writeln!(
-                    out,
-                    "    public static var {name}: {ty} {{ {ty}({}) }}",
-                    literal(lang, value, kind)?
-                )
-                .unwrap();
-            }
-            out.push('}');
         }
     }
     Ok(out)
