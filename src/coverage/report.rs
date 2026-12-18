@@ -159,6 +159,20 @@ fn ratio(row: &Value) -> String {
     }
 }
 
+// Kafka coordinates are decimal strings, including for the browser. The
+// sum across partitions can exceed both the JS integer range and u64.
+pub(crate) fn lag_offsets(source: &Value) -> u128 {
+    crate::model::array(&source["partitions"])
+        .iter()
+        .filter_map(|p| text(&p["lagOffsets"]).parse::<u64>().ok())
+        .map(u128::from)
+        .sum()
+}
+
+fn plural(n: u64) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
 pub fn render(report: &Value) -> String {
     let mut out = String::new();
     let run = &report["run"];
@@ -181,7 +195,27 @@ pub fn render(report: &Value) -> String {
             "Skipped {skipped} intermediate reports while output was busy."
         );
     }
-    if report["source"]["retentionMayLimitHistory"] == true {
+    let source = &report["source"];
+    if let Some(start) = source["timestampFrom"].as_str() {
+        let until = source["timestampUntil"].as_str().unwrap_or("live");
+        let _ = writeln!(out, "Source time  {start} to {until}");
+    }
+    if source["type"] == "kafka" {
+        if source["resumed"] == true {
+            out.push_str("Resumed from a local checkpoint.\n");
+        }
+        if source["mode"] == "follow" {
+            let _ = write!(out, "Kafka lag in offsets  {}", lag_offsets(source));
+            if let Some(age) = source["progressAgeMs"].as_u64() {
+                let _ = write!(out, "  last progress {age} ms ago");
+            }
+            out.push('\n');
+        }
+        if source["partitionsAdded"] == true {
+            out.push_str("New partitions are outside the original scan.\n");
+        }
+    }
+    if source["retentionMayLimitHistory"] == true {
         out.push_str("Retention may limit the available Kafka history.\n");
     }
     if run["state"] == "failed" || run["state"] == "interrupted" {
@@ -190,8 +224,12 @@ pub fn render(report: &Value) -> String {
     let t: Traffic = serde_json::from_value(report["traffic"].clone()).expect("report traffic");
     let _ = writeln!(
         out,
-        "{} records  {} evaluated  {} malformed  {} unrouted",
-        t.records, t.evaluated, t.malformed, t.unrouted
+        "{} record{}  {} evaluated  {} malformed  {} unrouted",
+        t.records,
+        plural(t.records),
+        t.evaluated,
+        t.malformed,
+        t.unrouted
     );
     let _ = writeln!(
         out,
@@ -224,24 +262,33 @@ pub fn render(report: &Value) -> String {
     if let Some(window) = report.get("window") {
         let _ = writeln!(
             out,
-            "Processing window  {} to {}  {} events  {} deployments  {} records{}",
+            "Processing window  {} to {}  {} events  {} deployments  {} record{}{}",
             text(&window["start"]),
             text(&window["end"]),
             ratio(&window["coverage"]["events"]),
             ratio(&window["coverage"]["pairs"]),
             window["traffic"]["records"],
+            plural(window["traffic"]["records"].as_u64().unwrap_or(0)),
             if window["warmingUp"] == true {
                 "  warming up"
             } else {
                 ""
             }
         );
+        if window["observationGap"] == true {
+            out.push_str("Observation gap during this session. Check the window before drawing conclusions.\n");
+        }
     }
     if report["diagnostics"]["unconstrainedHits"] != 0 {
         let _ = writeln!(
             out,
-            "Warning: {} records recognized by an unconstrained version.",
-            report["diagnostics"]["unconstrainedHits"]
+            "Warning: {} record{} recognized by an unconstrained version.",
+            report["diagnostics"]["unconstrainedHits"],
+            plural(
+                report["diagnostics"]["unconstrainedHits"]
+                    .as_u64()
+                    .unwrap_or(0)
+            )
         );
     }
     let mut count = 0usize;
@@ -268,8 +315,12 @@ pub fn render(report: &Value) -> String {
     for row in observed.iter().take(10) {
         let _ = writeln!(
             out,
-            "  Observed overlap  {}  {} + {}  {} hits",
-            row["target"], row["keys"][0], row["keys"][1], row["hits"]
+            "  Observed overlap  {}  {} + {}  {} hit{}",
+            row["target"],
+            row["keys"][0],
+            row["keys"][1],
+            row["hits"],
+            plural(row["hits"].as_u64().unwrap_or(0))
         );
     }
     if report["diagnostics"]["detailTruncated"] == true {
@@ -286,4 +337,34 @@ pub fn render(report: &Value) -> String {
         );
     }
     out
+}
+
+#[test]
+fn live_text_keeps_exact_offset_lag_and_discloses_observation_gaps() {
+    let report = json!({
+        "source": {
+            "type":"kafka", "mode":"follow", "resumed":true,
+            "timestampFrom":"2026-12-01T10:00:00Z", "progressAgeMs":1050,
+            "partitions":[
+                {"lagOffsets":"9223372036854775807"},
+                {"lagOffsets":"9223372036854775807"},
+                {"lagOffsets":"3"}
+            ]
+        },
+        "run":{"state":"running"},
+        "traffic":Traffic::default(),
+        "diagnostics":{"unconstrainedHits":0},
+        "window":{"observationGap":true,"warmingUp":true,"traffic":{"records":1}}
+    });
+    let text = render(&report);
+    for expected in [
+        "Source time  2026-12-01T10:00:00Z to live",
+        "Kafka lag in offsets  18446744073709551617",
+        "last progress 1050 ms ago",
+        "Resumed from a local checkpoint",
+        "1 record  warming up",
+        "Observation gap",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
 }

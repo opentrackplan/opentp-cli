@@ -129,6 +129,7 @@ fn file_stdin_and_configured_source_match_the_reviewed_contract() {
             "1 never recognized",
             "Uncovered",
             "Observed overlap",
+            "1 hit\n",
         ] {
             assert!(text.contains(phrase), "{text}");
         }

@@ -7,6 +7,7 @@ mod jsonl;
 mod kafka;
 mod output;
 mod report;
+pub(crate) use report::lag_offsets;
 mod window;
 
 use crate::{cli::Options, diagnostics::Log, matching::prepared::Prepared, snapshot::Snapshot};

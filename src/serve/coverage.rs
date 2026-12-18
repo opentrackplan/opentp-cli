@@ -135,11 +135,7 @@ impl Monitor {
         }
         // Only aggregate lag is needed. Keep source coordinates out of the UI.
         let source = &data["source"];
-        let lag = array(&source["partitions"])
-            .iter()
-            .filter_map(|p| text(&p["lagOffsets"]).parse::<u64>().ok())
-            .map(u128::from)
-            .sum::<u128>();
+        let lag = coverage::lag_offsets(source);
         summary["source"] = json!({"type":source["type"],"mode":source["mode"],"targets":source["targets"],
             "lagOffsets":lag.to_string(),"progressAgeMs":source["progressAgeMs"],
             "timestampFrom":source["timestampFrom"],"timestampUntil":source["timestampUntil"],

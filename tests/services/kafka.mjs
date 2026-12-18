@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer, createConnection } from 'node:net'
+import { get } from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve, delimiter } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -376,27 +377,43 @@ async function liveUi() {
     '1m',
   ])
   try {
-    const read = async (path = 'coverage') => {
-      const response = await fetch(server.address + '/api/' + path, { signal: timeout(5000) })
-      const text = clean(await response.text())
-      assert.equal(response.status, 200, text.slice(0, 200))
+    // The local HTTP server closes every connection. Do not reuse stale
+    // sockets or make a five-second transport deadline coincide with a
+    // five-second publication tick. Keep a separate bound on the whole wait.
+    const read = async (path = 'coverage', status = 200) => {
+      const url = server.address + '/api/' + path
+      const endpoint = path.split('?')[0]
+      const response = await new Promise((ok, fail) => {
+        const req = get(url, { agent: false, signal: timeout(15000) }, ok)
+        req.on('error', (err) => fail(Error('Live ' + endpoint + ' request failed: ' + err.code)))
+      })
+      const chunks = []
+      for await (const chunk of response) chunks.push(chunk)
+      const text = clean(Buffer.concat(chunks))
+      assert.ok(response.complete, 'Incomplete live response for ' + endpoint)
+      assert.equal(response.statusCode, status, endpoint + ' status')
       assert.ok(!text.includes(root) && !text.includes('silver.tail') && !text.includes(address(plain)))
       return JSON.parse(text)
     }
     const until = async (n) => {
-      for (let i = 0; i < 200; i++) {
-        const d = await read()
-        assert.notEqual(d.status, 'failed', d.message)
-        if (d.status === 'running' && d.traffic.records === n) return d
-        await wait(100)
-      }
-      throw Error('Timed out waiting for live coverage')
+      const start = performance.now()
+      let last
+      do {
+        last = await read()
+        assert.notEqual(last.status, 'failed', last.message)
+        assert.notEqual(last.status, 'stale')
+        if (last.status === 'running' && last.traffic.records === n) return last
+        await wait(300)
+      } while (performance.now() - start < 30000)
+      throw Error(`Live coverage expected ${n} records, got ${last.traffic?.records} (${last.status})`)
     }
     const initial = await until(0)
+    console.log('Live HTTP reader published its initial cut')
     const { generation } = await read('plan')
     const stale = `coverage/events?generation=${generation}&sequence=${initial.run.sequence}`
     await controlWriter('append')
     const updated = await until(16)
+    console.log('Live HTTP reader observed all 16 appended records')
     assert.equal(updated.run.startedAt, initial.run.startedAt)
     assert.deepEqual(updated.traffic, expected.traffic)
     assert.equal(updated.source.partitions, undefined)
@@ -404,7 +421,7 @@ async function liveUi() {
     const [a, b] = await Promise.all([read(), read()])
     assert.equal(a.run.startedAt, b.run.startedAt)
     assert.deepEqual(a.coverage, b.coverage)
-    assert.equal((await fetch(server.address + '/api/' + stale)).status, 409)
+    await read(stale, 409)
     const events = await read(
       `coverage/events?generation=${generation}&sequence=${b.run.sequence}&scope=window`,
     )
