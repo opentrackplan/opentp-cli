@@ -47,6 +47,7 @@ Options (validate, fix):
 
 Options (generate):
   -o, --output <path>              Output file, relative to --root (default: stdout)
+  --check                          Compare generated files without writing (exit 1 for drift)
   --file <path>                    Template file, relative to the current directory (template)
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
   --full                           Include raw payloads and version history (json and yaml)
@@ -126,6 +127,7 @@ Examples:
   opentp validate --fail-on unknownCheck
   opentp fix
   opentp generate
+  opentp generate --check
   opentp generate json
   opentp generate json --output ./events.json
   opentp generate yaml --full

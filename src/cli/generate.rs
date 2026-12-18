@@ -5,7 +5,108 @@ use crate::{
     model::{array, text},
 };
 use serde_json::{Value, json};
-use std::fs;
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Read},
+    path::Path,
+};
+
+fn unique_destinations(runs: &[Run], root: &Path) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    #[cfg(unix)]
+    let mut identities = HashSet::new();
+    for run in runs {
+        let path = files::absolute(&root.join(text(&run.options["output"])));
+        let mut dest = path.clone();
+        if let Some(existing) = path.ancestors().find(|p| p.exists())
+            && let Ok(real) = fs::canonicalize(existing)
+        {
+            dest = real.join(path.strip_prefix(existing).expect("ancestor"));
+        }
+        #[cfg(windows)]
+        let dest = std::path::PathBuf::from(dest.to_string_lossy().to_lowercase());
+        let duplicate = !seen.insert(dest);
+        #[cfg(unix)]
+        let duplicate = duplicate
+            || fs::metadata(&path).is_ok_and(|m| {
+                use std::os::unix::fs::MetadataExt;
+                m.is_file() && !identities.insert((m.dev(), m.ino()))
+            });
+        if duplicate {
+            return Err(format!(
+                "Duplicate generate.run output: {}",
+                files::quoted(&path)
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct Comparison {
+    current: usize,
+    missing: usize,
+    outdated: usize,
+}
+
+impl Comparison {
+    fn check(&mut self, path: &Path, expected: &[u8], log: Log) -> Result<(), String> {
+        let name = files::quoted(path);
+        let status =
+            match compare(path, expected).map_err(|e| format!("Cannot compare {name}: {e}"))? {
+                None => {
+                    self.missing += 1;
+                    "MISSING"
+                }
+                Some(false) => {
+                    self.outdated += 1;
+                    "OUTDATED"
+                }
+                Some(true) => {
+                    self.current += 1;
+                    "OK"
+                }
+            };
+        log.info(format!("{status:<10} {name}"));
+        Ok(())
+    }
+
+    fn finish(self, log: Log) -> u8 {
+        let Self {
+            current,
+            missing,
+            outdated,
+        } = self;
+        let total = current + missing + outdated;
+        log.info(format!(
+            "Checked {total} outputs. {current} current, {outdated} outdated, {missing} missing."
+        ));
+        u8::from(missing + outdated > 0)
+    }
+}
+
+/// Compare exact bytes without retaining another copy of a large output.
+fn compare(path: &Path, mut expected: &[u8]) -> io::Result<Option<bool>> {
+    match fs::metadata(path) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound && !path.is_symlink() => return Ok(None),
+        Err(err) => return Err(err),
+        Ok(meta) if !meta.is_file() => return Err(io::Error::other("expected a regular file")),
+        _ => (),
+    }
+    let mut file = fs::File::open(path)?;
+    let mut chunk = [0; 16384];
+    loop {
+        let n = file.read(&mut chunk)?;
+        if n == 0 {
+            return Ok(Some(expected.is_empty()));
+        }
+        let Some(rest) = expected.strip_prefix(&chunk[..n]) else {
+            return Ok(Some(false));
+        };
+        expected = rest;
+    }
+}
 
 struct Run {
     name: String,
@@ -83,6 +184,9 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
     if !problems.is_empty() {
         return Err(problems.join("\n✗ "));
     }
+    if o.check {
+        unique_destinations(&runs, &o.root)?;
+    }
     if plan.template().is_empty()
         || plan.spec()["paths"]["events"]["root"]
             .as_str()
@@ -107,6 +211,7 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
         log.error(format!("Generation aborted: the tracking plan could not be loaded (run 'opentp validate') errorCount={} eventCount={}",errors.len(),plan.events.len()));
         return Ok(1);
     }
+    let mut comparison = Comparison::default();
     for run in runs {
         let events = select::select(&plan, &run.filter);
         log.debug(format!(
@@ -122,13 +227,13 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
         };
         let result = context.generate(&run.name).and_then(|output| {
             if let Some(content) = output.stdout {
+                if o.check {
+                    return Err("Check mode needs an output file".into());
+                }
                 stdout(&content)?
             }
             for file in output.files {
                 let path = files::absolute(&o.root.join(&file.path));
-                if let Some(dir) = path.parent() {
-                    fs::create_dir_all(dir).map_err(|e| e.to_string())?
-                }
                 if run.index.is_some() && file.path == text(&run.options["output"]) {
                     let dir = plan
                         .settings_path
@@ -136,6 +241,13 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
                         .and_then(|p| p.parent())
                         .unwrap_or(&plan.root);
                     select::contained(dir, text(&run.filter["output"]))?;
+                }
+                if o.check {
+                    comparison.check(&path, file.content.as_bytes(), log)?;
+                    continue;
+                }
+                if let Some(dir) = path.parent() {
+                    fs::create_dir_all(dir).map_err(|e| e.to_string())?
                 }
                 fs::write(&path, file.content).map_err(|e| e.to_string())?;
                 log.info(format!("Generated file={}", files::quoted(&path)))
@@ -151,5 +263,5 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
             return Ok(1);
         }
     }
-    Ok(0)
+    Ok(if o.check { comparison.finish(log) } else { 0 })
 }

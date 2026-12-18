@@ -270,7 +270,8 @@ impl Options {
                 "port" => command == Command::Serve,
                 "fix" => matches!(command, Command::Validate | Command::Fix),
                 "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
-                "check" | "accept-required-values" | "to" => command == Command::Migrate,
+                "check" => matches!(command, Command::Migrate | Command::Generate),
+                "accept-required-values" | "to" => command == Command::Migrate,
                 "dry-run" => matches!(command, Command::Migrate | Command::Import),
                 "force" => command == Command::Import,
                 "fail-on" => matches!(
@@ -363,6 +364,11 @@ impl Options {
                     return Err(format!(
                         "Option '{raw}' needs a generator name: opentp generate <name> (generate.run entries in opentp.cli.yaml set their own)"
                     ));
+                }
+                if o.check && o.generator.is_some() && o.output.is_none() {
+                    return Err(
+                        "generate <name> --check requires --output <path> or -o <path>".into(),
+                    );
                 }
                 if o.full && !matches!(o.generator.as_deref(), Some("json" | "yaml")) {
                     return Err("--full requires generate json or generate yaml".into());

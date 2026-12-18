@@ -229,3 +229,138 @@ fn structured_required_columns_never_widen_to_undefined() {
         );
     }
 }
+
+fn client_fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let src = Path::new("tests/clients/plan");
+    for name in [
+        "opentp.yaml",
+        "opentp.cli.yaml",
+        "generic.yaml",
+        "structured.yaml",
+        "dictionaries/methods.yaml",
+        "events/auth/login.yaml",
+        "events/onboarding/step_view.yaml",
+    ] {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(src.join(name), path).unwrap();
+    }
+    dir
+}
+
+fn status(dir: &Path, args: &[&str], code: i32) -> String {
+    let output = generate(dir, args);
+    let diagnostic = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(code), "{args:?} {diagnostic}");
+    assert!(output.stdout.is_empty());
+    diagnostic.into_owned()
+}
+
+#[test]
+fn check_compares_exact_bytes_without_creating_or_touching_outputs() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let file = dir.join("sub/out.json");
+    let args = [
+        "json",
+        "--no-pretty",
+        "-o",
+        "sub/out.json",
+        "--target",
+        "web",
+    ];
+    let check = [args.as_slice(), &["--check"]].concat();
+    assert!(status(dir, &check, 1).contains("MISSING"));
+    assert!(!dir.join("sub").exists());
+    status(dir, &args, 0);
+    let mtime = || fs::metadata(&file).unwrap().modified().unwrap();
+    let before = mtime();
+    assert!(status(dir, &check, 0).contains("OK"));
+    assert_eq!(before, mtime());
+    let saved = fs::read_to_string(&file).unwrap();
+    for other in [
+        String::new(),
+        saved.trim().into(),
+        saved.replace('\n', "\r\n"),
+        format!("\u{feff}{saved}"),
+        format!("{saved}PRIVATE_MARKER"),
+    ] {
+        fs::write(&file, &other).unwrap();
+        let before = mtime();
+        let log = status(dir, &check, 1);
+        assert!(log.contains("OUTDATED") && !log.contains("PRIVATE_MARKER"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), other);
+        assert_eq!(before, mtime());
+        assert_eq!(fs::read_dir(dir.join("sub")).unwrap().count(), 1);
+    }
+    assert!(status(dir, &["yaml", "--check", "-o", "sub"], 1).contains("regular file"));
+    for args in [
+        &["json", "--check"][..],
+        &["--check", "--target", "web"],
+        &["json", "--check", "-o", "x", "--dry-run"],
+        &["json", "--check", "--json"],
+    ] {
+        status(dir, args, 2);
+    }
+}
+
+#[test]
+fn configured_check_uses_settings_directory_and_reports_all_drift_in_order() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let configs = dir.join("nested");
+    fs::create_dir(&configs).unwrap();
+    let settings = configs.join("settings.yaml");
+    fs::write(configs.join("test.tpl"), "{{info.title}}").unwrap();
+    let runs = r#"opentp: 2026-11
+generate:
+  run:
+    - {generator: json, output: out/one.json, full: true}
+    - {generator: template, file: test.tpl, output: out/two.txt}
+    - {generator: yaml, output: out/three.yaml}
+    - {generator: ts, target: web, output: out/four.ts}
+"#;
+    fs::write(&settings, runs).unwrap();
+    let args = ["--cli-config", "nested/settings.yaml"];
+    let check = ["--check", "--cli-config", "nested/settings.yaml"];
+    status(dir, &args, 0);
+    status(dir, &check, 0);
+    let output = configs.join("out");
+    fs::write(output.join("one.json"), "old").unwrap();
+    fs::remove_file(output.join("two.txt")).unwrap();
+    fs::write(output.join("four.ts"), "private").unwrap();
+    let log = status(dir, &check, 1);
+    assert!(log.contains("1 current, 2 outdated, 1 missing"), "{log}");
+    let names = ["one.json", "two.txt", "three.yaml", "four.ts"];
+    assert!(names.iter().map(|name| log.find(name).unwrap()).is_sorted());
+    assert!(!output.join("two.txt").exists());
+    assert_eq!(
+        fs::read_to_string(output.join("four.ts")).unwrap(),
+        "private"
+    );
+    assert!(!dir.join("out").exists());
+    fs::write(&settings, runs.replace("out/four.ts", "out/./one.json")).unwrap();
+    assert!(status(dir, &check, 2).contains("Duplicate"));
+    for unsafe_path in ["../outside", ".git/data"] {
+        fs::write(&settings, runs.replace("out/three.yaml", unsafe_path)).unwrap();
+        status(dir, &check, 2);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn check_rejects_an_escaping_link_and_never_opens_a_socket() {
+    let tmp = client_fixture();
+    let dir = tmp.path();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.join("escape")).unwrap();
+    fs::write(
+        dir.join("opentp.cli.yaml"),
+        "opentp: 2026-11\ngenerate:\n  run: [{generator: yaml, output: escape/stale}]\n",
+    )
+    .unwrap();
+    assert!(status(dir, &["--check"], 2).contains("leaves the directory"));
+    let _socket = std::os::unix::net::UnixListener::bind(dir.join("test.socket")).unwrap();
+    assert!(status(dir, &["json", "--check", "-o", "test.socket"], 1).contains("regular file"));
+}
