@@ -1,5 +1,6 @@
-//! One poll in flight. A partition always maps to the same worker. The
-//! coordinator advances its cut only after every admitted batch returns.
+//! One poll in flight. Independent classifiers can share a hot partition.
+//! Read replies in submission order and apply only the fully acknowledged
+//! poll, so no later batch can move a cursor past its predecessor.
 use super::{
     super::{
         Timestamp,
@@ -37,9 +38,14 @@ struct Batch {
 }
 type Reply = (usize, Result<Stats, String>);
 
+struct Worker {
+    input: SyncSender<Batch>,
+    output: Receiver<Reply>,
+}
+
 pub struct Workers {
-    queues: Vec<SyncSender<Batch>>,
-    replies: Receiver<Reply>,
+    workers: Vec<Worker>,
+    first: usize,
     pending: usize,
     bytes: usize,
     high_water: usize,
@@ -52,12 +58,15 @@ impl Workers {
         routing: &'a Routing,
         count: usize,
     ) -> Self {
-        let (reply, replies) = mpsc::sync_channel(count * 2);
-        let mut queues = vec![];
+        assert!(count > 0);
+        let mut workers = Vec::with_capacity(count);
         for _ in 0..count {
             let (send, recv) = mpsc::sync_channel::<Batch>(2);
-            queues.push(send);
-            let tx = reply.clone();
+            let (tx, output) = mpsc::sync_channel(2);
+            workers.push(Worker {
+                input: send,
+                output,
+            });
             scope.spawn(move || {
                 let mut facts = Facts::default();
                 for batch in recv {
@@ -77,26 +86,30 @@ impl Workers {
             });
         }
         Self {
-            queues,
-            replies,
+            workers,
+            first: 0,
             pending: 0,
             bytes: 0,
             high_water: 0,
         }
     }
     fn receive(&mut self, total: &mut Stats) -> Result<(), String> {
-        let (bytes, result) = self.replies.recv().map_err(|_| LOST)?;
+        let worker = &self.workers[self.first];
+        let (bytes, result) = worker.output.recv().map_err(|_| LOST)?;
+        self.first = (self.first + 1) % self.workers.len();
         self.pending -= 1;
         self.bytes -= bytes;
         total.merge(&result?)
     }
-    fn send(&mut self, worker: usize, batch: Batch, total: &mut Stats) -> Result<(), String> {
-        while self.pending >= self.queues.len() * 2 || self.bytes + batch.bytes > MAX_QUEUED {
+    fn send(&mut self, batch: Batch, total: &mut Stats) -> Result<(), String> {
+        // Round-robin submission and a FIFO reply queue per worker form a
+        // bounded reorder buffer, with at most two replies per worker.
+        if self.pending == self.workers.len() * 2 {
             self.receive(total)?;
         }
+        let worker = (self.first + self.pending) % self.workers.len();
         self.bytes += batch.bytes;
-        self.high_water = self.high_water.max(self.bytes);
-        self.queues[worker].send(batch).map_err(|_| LOST)?;
+        self.workers[worker].input.send(batch).map_err(|_| LOST)?;
         self.pending += 1;
         Ok(())
     }
@@ -112,8 +125,8 @@ impl Workers {
         at: Timestamp,
     ) -> Result<Poll, String> {
         let mut next = BTreeMap::new();
-        let mut batches: Vec<Batch> = (0..self.queues.len()).map(|_| Batch::default()).collect();
-        let mut staged = 0;
+        let rows = records.len().div_ceil(self.workers.len()).clamp(16, ROWS);
+        let mut batch = Batch::default();
         let mut delta = Stats::default();
         let mut admitted = 0;
         for record in records {
@@ -148,24 +161,13 @@ impl Workers {
             }
             admitted += 1;
             let size = record.value.as_ref().map_or(0, |v| v.len()).min(MAX_BYTES);
-            // Count both staging and outstanding work, even for thousands
-            // of partitions. A poll has a separate client-side fetch budget.
-            if staged + self.bytes + size > MAX_QUEUED {
-                for (worker, batch) in batches.iter_mut().enumerate() {
-                    if !batch.rows.is_empty() {
-                        self.send(worker, std::mem::take(batch), &mut delta)?;
-                    }
-                }
-                staged = 0;
-                while self.bytes + size > MAX_QUEUED {
-                    self.receive(&mut delta)?;
-                }
+            // Account for staged values before allocating them. No input
+            // queue grows with the number or distribution of partitions.
+            if batch.rows.len() == rows || batch.bytes + size > MAX_BATCH {
+                self.send(std::mem::take(&mut batch), &mut delta)?;
             }
-            let worker = id as usize % self.queues.len();
-            let batch = &mut batches[worker];
-            if batch.rows.len() >= ROWS || batch.bytes + size > MAX_BATCH {
-                staged -= batch.bytes;
-                self.send(worker, std::mem::take(batch), &mut delta)?;
+            while self.bytes + batch.bytes + size > MAX_QUEUED {
+                self.receive(&mut delta)?;
             }
             // Copy only the value. Drop the fetch buffer, headers and key.
             let row = match record.value {
@@ -173,16 +175,13 @@ impl Workers {
                 Some(v) if v.len() > MAX_BYTES => Payload::Oversize,
                 Some(v) => Payload::Value(v.to_vec()),
             };
-            staged += size;
-            self.high_water = self.high_water.max(staged + self.bytes);
             batch.at = at;
             batch.rows.push(row);
             batch.bytes += size;
+            self.high_water = self.high_water.max(batch.bytes + self.bytes);
         }
-        for (worker, batch) in batches.into_iter().enumerate() {
-            if !batch.rows.is_empty() {
-                self.send(worker, batch, &mut delta)?;
-            }
+        if !batch.rows.is_empty() {
+            self.send(batch, &mut delta)?;
         }
         while self.pending > 0 {
             self.receive(&mut delta)?;
@@ -201,4 +200,42 @@ pub struct Poll {
     pub delta: Stats,
     pub next: BTreeMap<i32, i64>,
     pub limited: bool,
+}
+
+#[test]
+fn out_of_order_replies_cannot_advance_past_a_slow_or_failed_batch() {
+    // Reply B is available first. A must still be applied first. A later
+    // worker failure invalidates the entire local poll delta.
+    let mut txs = vec![];
+    let mut workers = vec![];
+    for _ in 0..2 {
+        let (input, _unused) = mpsc::sync_channel(2);
+        let (sender, output) = mpsc::sync_channel(2);
+        txs.push(sender);
+        workers.push(Worker { input, output });
+    }
+    let mut reader = Workers {
+        workers,
+        first: 0,
+        pending: 4,
+        bytes: 10,
+        high_water: 10,
+    };
+    let reply = |n| {
+        let mut stats = Stats::default();
+        stats.traffic.records = n;
+        (n as usize, Ok(stats))
+    };
+    txs[1].send(reply(2)).unwrap();
+    txs[1].send(reply(4)).unwrap();
+    txs[0].send(reply(1)).unwrap();
+    txs[0].send((3, Err("fault".into()))).unwrap();
+    let mut local = Stats::default();
+    reader.receive(&mut local).unwrap();
+    assert_eq!((local.traffic.records, reader.bytes), (1, 9));
+    reader.receive(&mut local).unwrap();
+    assert_eq!((local.traffic.records, reader.bytes), (3, 7));
+    assert_eq!(reader.receive(&mut local).unwrap_err(), "fault");
+    assert_eq!(reader.pending, 1);
+    assert_eq!(local.traffic.records, 3);
 }

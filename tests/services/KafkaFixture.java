@@ -12,7 +12,7 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 public final class KafkaFixture {
     static final String TOPIC = "silver.events", TX = "silver.transactions",
         TIME = "silver.time", BAD = "silver.bytes", LIVE = "silver.tail", CRASH = "silver.recovery",
-        GROUP = "unrelated-application";
+        GROUP = "unrelated-application", PACKED = "silver.compressed";
     static final TopicPartition FIRST = new TopicPartition(TOPIC, 0);
     static final byte[] MARKER = "SYNTHETIC_KAFKA_HEADER".getBytes(StandardCharsets.UTF_8);
     static Properties config = new Properties();
@@ -28,6 +28,28 @@ public final class KafkaFixture {
         settings.put("linger.ms", "5");
         return new KafkaProducer<>(settings, new ByteArraySerializer(), new ByteArraySerializer());
     }
+    // A highly repetitive partition can pack many MiB into a small wire
+    // batch. Flush one batch per partition, below and above the reader cap.
+    static void compressedBatches() {
+        var settings = new Properties();
+        settings.putAll(config);
+        settings.put("compression.type", "zstd");
+        settings.put("batch.size", Integer.toString(48 << 20));
+        settings.put("buffer.memory", Long.toString(64L << 20));
+        settings.put("max.request.size", Integer.toString(52 << 20));
+        settings.put("linger.ms", "30000");
+        try (var writer = new KafkaProducer<>(settings, new ByteArraySerializer(), new ByteArraySerializer())) {
+            byte[] hit = Arrays.copyOf(values[0], 128 * 1024);
+            Arrays.fill(hit, values[0].length, hit.length, (byte)' ');
+            for (int id = 0; id < 2; id++) {
+                long t = System.currentTimeMillis();
+                for (int i = 0; i < (id == 0 ? 160 : 288); i++)
+                    send(writer, PACKED, id, t, hit);
+                writer.flush();
+            }
+        }
+    }
+
     static void send(KafkaProducer<byte[],byte[]> producer,String topic,int id,long ts,byte[] value) {
         var msg=new ProducerRecord<byte[],byte[]>(topic,id,ts,MARKER,value);
         msg.headers().add("marker",MARKER);
@@ -51,7 +73,7 @@ public final class KafkaFixture {
         try (Admin admin=Admin.create(config); var input=new BufferedReader(new InputStreamReader(System.in))) {
             var topics=List.of(new NewTopic(TOPIC,4,(short)1),new NewTopic(TX,1,(short)1),
                 new NewTopic(TIME,2,(short)1),new NewTopic(LIVE,2,(short)1),
-                new NewTopic(CRASH,4,(short)1),new NewTopic(BAD,1,(short)1).configs(Map.of("max.message.bytes","2500000")));
+                new NewTopic(PACKED,2,(short)1),new NewTopic(CRASH,4,(short)1),new NewTopic(BAD,1,(short)1).configs(Map.of("max.message.bytes","2500000")));
             admin.createTopics(topics).all().get();
             try(var p=producer(false, "zstd"); var tx=producer(true, "lz4")) {
                 long t=System.currentTimeMillis()-10000;
@@ -105,11 +127,21 @@ public final class KafkaFixture {
                             for(int i=0;i<values.length;i++) send(p,LIVE,i%2,System.currentTimeMillis(),values[i]);
                             p.flush();
                         }
+                        case "compressed" -> compressedBatches();
                         case "extend" -> admin.createPartitions(Map.of(LIVE,NewPartitions.increaseTo(3))).all().get();
                         case "trim" -> admin.deleteRecords(Map.of(FIRST,RecordsToDelete.beforeOffset(2))).all().get();
                         case "replace" -> {
                             admin.deleteTopics(List.of(CRASH)).all().get();
                             admin.createTopics(List.of(new NewTopic(CRASH,4,(short)1))).all().get();
+                            // Wait for the new leaders. The metadata published by the
+                            // controller may still reflect the deletion on this broker.
+                            try (var fresh = producer(false, "none")) {
+                                for (int id = 0; id < 4; id++) {
+                                    var msg = new ProducerRecord<byte[],byte[]>(CRASH, id, null, values[0]);
+                                    if (fresh.send(msg).get().offset() != 0)
+                                        throw new AssertionError("Expected new topic storage");
+                                }
+                            }
                         }
                         case "verify" -> {
                             var offsets=admin.listConsumerGroupOffsets(GROUP).partitionsToOffsetAndMetadata().get();

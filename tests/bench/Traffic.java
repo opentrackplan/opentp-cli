@@ -21,7 +21,7 @@ public final class Traffic {
         config.setProperty("bootstrap.servers", args[0]);
         config.setProperty("client.id", "opentp-bench-producer");
         config.setProperty("linger.ms", "20");
-        config.setProperty("batch.size", "196608");
+        config.setProperty("batch.size", System.getenv().getOrDefault("OPENTP_TEST_BATCH_BYTES", "196608"));
         config.setProperty("buffer.memory", "67108864");
         config.setProperty("compression.type", System.getenv().getOrDefault("OPENTP_TEST_CODEC", "zstd"));
         try (var admin = org.apache.kafka.clients.admin.Admin.create(config)) {

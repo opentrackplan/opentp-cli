@@ -28,6 +28,10 @@ const dir = mkdtempSync(join(tmpdir(), 'opentp-traffic-'))
 const profile = join(dir, 'local.yaml')
 const checkpoint = join(dir, 'cursor.json')
 const codec = process.env.OPENTP_TEST_CODEC ?? 'zstd'
+// A single partition with repeated padding can compress far beyond real
+// traffic. Keep these fixtures under the independent batch expansion cap.
+const batchBytes = Number(process.env.OPENTP_TEST_BATCH_BYTES ?? (Number(lanes) === 1 ? 16384 : 196608))
+assert.ok(Number.isInteger(batchBytes) && batchBytes >= 1024 && batchBytes <= 1048576)
 assert.ok(['none', 'gzip', 'snappy', 'lz4', 'zstd'].includes(codec))
 writeFileSync(
   profile,
@@ -107,7 +111,10 @@ try {
           lanes,
           ...steps,
         ],
-        { env: { ...process.env, OPENTP_TEST_CODEC: codec }, stdio: ['ignore', 'pipe', 'inherit'] },
+        {
+          env: { ...process.env, OPENTP_TEST_CODEC: codec, OPENTP_TEST_BATCH_BYTES: String(batchBytes) },
+          stdio: ['ignore', 'pipe', 'inherit'],
+        },
       )
       finish = once(producer, 'close')
       producer.once('close', (code) => {
@@ -162,6 +169,7 @@ try {
     workers: Number(workers),
     lanes: Number(lanes),
     codec,
+    batchBytes,
     mode,
     steps,
     count,

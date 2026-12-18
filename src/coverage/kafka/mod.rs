@@ -25,7 +25,23 @@ use std::{
 };
 use workers::Workers;
 
+// Highly compressible analytics data can expand past 16 MiB in a
+// single broker batch. This bound is independent of the per-hit limit.
+const MAX_DECODED_MIB: usize = 32;
+
+fn oversized_batch(error: &krafka::KrafkaError) -> bool {
+    // Krafka wraps codec errors in a protocol error. Use its local hint
+    // only to refine diagnostics. Never forward the underlying message.
+    matches!(error, krafka::KrafkaError::Protocol { message, .. }
+        if message.contains("possible compression bomb"))
+}
+
 fn problem(e: krafka::KrafkaError) -> String {
+    if oversized_batch(&e) {
+        return format!(
+            "Kafka batch exceeds the {MAX_DECODED_MIB} MiB decompression limit. Reduce the producer batch size"
+        );
+    }
     if e.is_authentication_error() {
         "Kafka authentication failed"
     } else if e.is_authorization_error() {
@@ -33,7 +49,15 @@ fn problem(e: krafka::KrafkaError) -> String {
     } else if e.is_unsupported_version() {
         "Kafka API version is unsupported"
     } else if e.is_retriable() {
-        "Kafka is unavailable after retries"
+        // Never forward the broker-supplied message, endpoints or request body.
+        return match e {
+            krafka::KrafkaError::Broker { code, .. } => format!("Kafka broker error ({code:?})"),
+            krafka::KrafkaError::Protocol { kind, .. } => {
+                format!("Kafka protocol error ({kind:?})")
+            }
+            krafka::KrafkaError::Timeout { .. } => "Kafka request timed out".into(),
+            _ => "Kafka is unavailable. Check network and broker availability".into(),
+        };
     } else {
         "Kafka request failed. Check broker settings, TLS, topic and retained offsets"
     }
@@ -69,7 +93,7 @@ impl Reader {
             .fetch_max_wait(Duration::from_millis(100))
             .fetch_max_bytes(4 * 1024 * 1024)
             .max_partition_fetch_bytes(2 * 1024 * 1024)
-            .max_decompressed_size(16 * 1024 * 1024)
+            .max_decompressed_size(MAX_DECODED_MIB * 1024 * 1024)
             .build()
             .await
             .map_err(problem)?;
@@ -245,11 +269,8 @@ impl Reader {
             .assign(&self.topic, ids.iter().copied().collect())
             .await
             .map_err(problem)?;
+        self.seek_applied(&cut).await?;
         for (&id, c) in &cut.partitions {
-            self.consumer
-                .seek(&self.topic, id, c.next)
-                .await
-                .map_err(problem)?;
             if c.done() {
                 self.consumer.pause(&self.topic, &[id]).await;
             }
@@ -261,6 +282,17 @@ impl Reader {
             available,
             topic_id: metadata.topic_id,
         })
+    }
+
+    async fn seek_applied(&self, cut: &Cut) -> Result<(), String> {
+        self.consumer
+            .seek_many(
+                cut.partitions
+                    .iter()
+                    .map(|(&id, p)| (TopicPartition::new(&self.topic, id), p.next)),
+            )
+            .await
+            .map_err(problem)
     }
 
     async fn refresh(&self, s: &mut Session<'_>, scan: &mut Scan) -> Result<(), String> {
@@ -298,6 +330,8 @@ impl Reader {
         let mut refresh = Instant::now();
         let mut progress = Instant::now();
         let mut retries = 0u32;
+        let mut retry_count = 0u64;
+        s.source_info["pollRetries"] = json!(retry_count);
         let mut latency = Latency::default();
         if let Some(file) = checkpoint {
             // Persist the starting vector even if killed before the first
@@ -321,11 +355,24 @@ impl Reader {
             }
             let records = match self.consumer.poll(Duration::from_millis(200)).await {
                 Ok(v) => {
-                    retries = 0;
+                    if retries != 0 {
+                        // Reject a replaced topic or a lost retained prefix
+                        // before admitting anything after a transport error.
+                        self.refresh(s, scan).await?;
+                        retries = 0;
+                    }
                     v
                 }
-                Err(e) if e.is_retriable() && retries < 3 => {
+                Err(e) if e.is_retriable() && !oversized_batch(&e) && retries < 3 => {
+                    if !s.active() {
+                        break End::Interrupted;
+                    }
                     retries += 1;
+                    retry_count += 1;
+                    s.source_info["pollRetries"] = json!(retry_count);
+                    // Clear any buffered suffix from the failed poll in one
+                    // atomic seek. No worker from the prior poll is in flight.
+                    self.seek_applied(&scan.cut).await?;
                     tokio::time::sleep(Duration::from_millis(200 * u64::from(retries))).await;
                     continue;
                 }
@@ -487,8 +534,7 @@ pub(super) fn run(s: &mut Session<'_>, connection: Broker) -> Result<End, String
         .request
         .options
         .workers
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
-        .min(scan.ids.len());
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
     s.source_info["workers"] = json!(count);
     let plan = s.plan.clone();
     let routing = s.request.routing.clone();

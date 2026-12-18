@@ -55,7 +55,11 @@ The last arguments specify workers, active producer partitions, mode
 (`base`, `window` or `checkpoint`) and one or more `seconds@records_per_second`
 steps. Use one active partition for skew. The last mode includes a 15-minute
 window and a temporary checkpoint. Set `OPENTP_TEST_CODEC` to `none`, `gzip`,
-`snappy`, `lz4` or `zstd` (default). The total must comprise complete cycles.
+`snappy`, `lz4` or `zstd` (default). The producer uses 192 KiB batches or
+16 KiB for a single active partition. Repeated synthetic padding can expand
+one compressed batch past the reader's 32 MiB safety limit. To vary the
+producer setting, set `OPENTP_TEST_BATCH_BYTES` to 1024-1048576. Report
+such failures separately. The total must comprise complete cycles.
 Start with a short smoke test such as `10@10000`.
 
 The producer starts only after the CLI confirms its initial cursor. The

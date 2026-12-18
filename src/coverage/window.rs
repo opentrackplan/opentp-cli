@@ -1,8 +1,10 @@
 //! Rolling coverage is derived from completed ten-second buckets. Expiring
 //! a bucket removes both its counts and its evidence of a last observation.
+mod archive;
+
 use super::{Timestamp, aggregate::Stats};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::{cell::OnceCell, collections::VecDeque};
 
 const TICK: i64 = 10_000;
 const LIMIT: usize = 128 * 1024 * 1024;
@@ -12,6 +14,8 @@ const LIMIT: usize = 128 * 1024 * 1024;
 struct Bucket {
     at: Timestamp,
     data: Stats,
+    #[serde(skip)]
+    encoded: OnceCell<archive::Encoded>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,6 +24,7 @@ pub struct Window {
     pub end: Timestamp,
     pub observing_since: Timestamp,
     pub gap: bool,
+    #[serde(rename = "bucketsZlib", with = "archive")]
     buckets: VecDeque<Bucket>,
     #[serde(skip)]
     closed_bytes: Option<usize>,
@@ -42,7 +47,8 @@ impl Window {
         targets: usize,
     ) -> Result<(), String> {
         let invalid = "Inconsistent coverage checkpoint window";
-        if self.width_ms != seconds * 1000
+        if self.observing_since < 0
+            || self.width_ms != seconds * 1000
             || self.end < 0
             || self.end % TICK != 0
             || self.buckets.len() > (self.width_ms / TICK + 1) as usize
@@ -60,7 +66,7 @@ impl Window {
                 return Err(invalid.into());
             }
             bucket.data.validate(plan, targets)?;
-            bytes += bucket.data.estimated_bytes();
+            bytes += bucket.estimated_bytes();
             if bytes > LIMIT {
                 return Err(invalid.into());
             }
@@ -86,7 +92,7 @@ impl Window {
                 .buckets
                 .iter()
                 .filter(|b| b.at < self.end)
-                .map(|b| b.data.estimated_bytes())
+                .map(Bucket::estimated_bytes)
                 .sum();
             self.closed_bytes = Some(bytes);
         }
@@ -101,9 +107,11 @@ impl Window {
             self.buckets.push_back(Bucket {
                 at: self.end,
                 data: Stats::default(),
+                encoded: OnceCell::new(),
             });
         }
         let bucket = self.buckets.back_mut().unwrap();
+        bucket.encoded.take();
         bucket.data.merge(delta)?;
         if self.closed_bytes.unwrap() + bucket.data.estimated_bytes() > LIMIT {
             return Err(
@@ -180,6 +188,35 @@ mod tests {
         assert!(!restored.gap);
         assert_eq!(restored.closed().unwrap().traffic.records, 0);
     }
+    #[test]
+    fn archived_buckets_are_stable_compact_and_invalidated_on_new_hits() {
+        let mut window = Window::new(60, 10_000);
+        let mut batch = Stats::default();
+        for n in 0..1000 {
+            batch.merge(&hit(n, 12_000)).unwrap();
+        }
+        window.apply(&batch, 12_000).unwrap();
+        let raw_len = serde_json::to_vec(&batch).unwrap().len();
+        let saved = serde_json::to_vec(&window).unwrap();
+        assert!(saved.len() < raw_len / 5);
+        assert!(window.buckets[0].encoded.get().is_some());
+        assert_eq!(saved, serde_json::to_vec(&window).unwrap());
+        let mut copy: Window = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(saved, serde_json::to_vec(&copy).unwrap());
+        copy.apply(&hit(0, 15_000), 15_000).unwrap();
+        assert!(copy.buckets[0].encoded.get().is_none());
+        let mut changed: Window =
+            serde_json::from_slice(&serde_json::to_vec(&copy).unwrap()).unwrap();
+        changed.tick(20_000).unwrap();
+        assert_eq!(changed.closed().unwrap().traffic.records, 1001);
+        assert_eq!(changed.closed().unwrap().pairs[&0].hits.current_hits, 2);
+        let mut invalid = serde_json::to_value(&window).unwrap();
+        invalid["bucketsZlib"][0] = serde_json::json!("AAEC");
+        assert!(serde_json::from_value::<Window>(invalid.clone()).is_err());
+        invalid["bucketsZlib"] = serde_json::json!(vec![""; 362]);
+        assert!(serde_json::from_value::<Window>(invalid).is_err());
+    }
+
     #[test]
     fn every_tick_matches_replay_even_with_sparse_buckets_and_capacity_errors() {
         let mut w = Window::new(60, 0);

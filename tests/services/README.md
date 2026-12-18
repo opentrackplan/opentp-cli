@@ -19,9 +19,12 @@ node ui/coverage-browser.mjs "$bin"
 - `kafka.mjs` uses a local Kafka 4.1.1 distribution, Java 21 and OpenSSL.
   It creates an isolated KRaft broker, ephemeral CA, SCRAM users and topics.
   The Java fixture owns all broker writes. It exercises uncompressed, gzip,
-  Snappy, LZ4 and Zstandard batches, open and aborted transactions, tail
-  gaps, retention, time bounds, crash recovery and a live two-client
-  session. The last check inspects existing group offsets and topic names.
+  Snappy, LZ4 and Zstandard batches, a decompression limit, open and
+  aborted transactions, tail gaps, retention, time bounds, a disconnected
+  reader, crash recovery and a live two-client session. The last check
+  inspects existing group offsets and topic names.
+  Windows replaces a topic by starting a fresh store under the same cluster ID.
+  Set `OPENTP_TEST_RESTART=1` to exercise that path on other platforms.
 - `warehouse.mjs` starts a loopback ClickHouse server in a temporary directory.
   CI uses a dedicated WSL distribution on Windows. The loader accepts the
   distribution name there. Alternatively run `node tests/services/clickhouse.mjs

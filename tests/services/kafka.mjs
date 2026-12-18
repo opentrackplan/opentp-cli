@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { createServer, createConnection } from 'node:net'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve, delimiter } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -29,9 +30,29 @@ import {
 } from './util.mjs'
 
 const libs = join(resolve(process.argv[3]), '*')
-const [plain, control, tls, sasl] = await Promise.all([port(), port(), port(), port()])
+const [plain, control, tls, sasl, local, relayPort] = await Promise.all(
+  Array.from({ length: 6 }, () => port()),
+)
 const host = '127.0.0.1'
 const address = (p) => host + ':' + p
+// Only the live reader uses this loopback path. Drop its open sockets once,
+// leaving the broker, the producer and every group untouched.
+const readers = new Set()
+let accepted = 0
+const relay = createServer((client) => {
+  const upstream = createConnection({ host, port: local })
+  accepted++
+  readers.add(client)
+  client.on('close', () => {
+    readers.delete(client)
+    upstream.destroy()
+  })
+  upstream.on('close', () => client.destroy())
+  client.on('error', () => client.destroy())
+  upstream.on('error', () => upstream.destroy())
+  client.pipe(upstream).pipe(client)
+})
+
 const java = ['-Xms96m', '-Xmx512m', '-Djava.awt.headless=true', '-cp', libs + delimiter + root]
 const writerSource = fileURLToPath(new URL('KafkaFixture.java', import.meta.url))
 const serverConfig = join(root, 'server.properties')
@@ -67,7 +88,7 @@ async function controlWriter(command) {
   }
 }
 
-async function start() {
+function prepare() {
   certificate()
   execFileSync(
     'openssl',
@@ -87,6 +108,10 @@ async function start() {
     ],
     { cwd: root, stdio: 'pipe' },
   )
+  execFileSync('javac', ['-proc:none', '-cp', libs, '-d', root, writerSource], { cwd: root, timeout: 60000 })
+}
+
+async function start(directory = 'logs') {
   const listeners = [
     ['PLAINTEXT', plain],
     ['SSL', tls],
@@ -101,11 +126,11 @@ async function start() {
       'node.id=1',
       'controller.listener.names=CONTROLLER',
       'controller.quorum.bootstrap.servers=' + address(control),
-      'listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SSL:SSL,SASL_SSL:SASL_SSL',
-      'listeners=' + listeners + ',CONTROLLER://' + address(control),
-      'advertised.listeners=' + listeners,
+      'listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SSL:SSL,SASL_SSL:SASL_SSL,LIVE:PLAINTEXT',
+      'listeners=' + listeners + ',CONTROLLER://' + address(control) + ',LIVE://' + address(local),
+      'advertised.listeners=' + listeners + ',LIVE://' + address(relayPort),
       'inter.broker.listener.name=PLAINTEXT',
-      'log.dirs=' + file('logs'),
+      'log.dirs=' + file(directory),
       'offsets.topic.num.partitions=1',
       'offsets.topic.replication.factor=1',
       'group.initial.rebalance.delay.ms=0',
@@ -129,7 +154,6 @@ async function start() {
       ),
     ].join('\n'),
   )
-  execFileSync('javac', ['-proc:none', '-cp', libs, '-d', root, writerSource], { cwd: root, timeout: 60000 })
   const scram = [256, 512].flatMap((bits) => [
     '--add-scram',
     `SCRAM-SHA-${bits}=[name=tester,password=${secret}]`,
@@ -170,7 +194,7 @@ async function start() {
   await controlWriter('ready')
 }
 
-const topics = ['events', 'transactions', 'time', 'bytes', 'tail', 'recovery', 'missing']
+const topics = ['events', 'transactions', 'time', 'bytes', 'tail', 'recovery', 'compressed', 'missing']
 function profiles() {
   const sources = {},
     connections = {}
@@ -186,6 +210,7 @@ function profiles() {
     }
   }
   for (const name of topics) add(name, name, plain, 'plaintext')
+  add('reconnect', 'tail', relayPort, 'plaintext')
   add('trusted', 'events', tls, 'tls', { caFile: cert })
   add('untrusted', 'events', tls, 'tls')
   add('wronghost', 'events', tls, 'tls', { caFile: cert, brokers: ['localhost:' + tls] })
@@ -208,6 +233,17 @@ async function finite() {
   assert.equal(after.result.traffic.records, 2, 'Skip aborted records and control batches')
   assert.equal(after.result.traffic.matchedCurrent, 2)
   assert.ok(Number(after.result.source.partitions[0].end) > 2)
+  await controlWriter('compressed')
+  const packed = await run(scan('compressed', '--partitions', '0', '--workers', '4'))
+  assert.equal(packed.result.source.workers, 4)
+  assert.equal(packed.result.traffic.matchedCurrent, 160)
+  const guard = join(root, 'compressed.json')
+  const overflow = await run(scan('compressed', '--partitions', '1', '--checkpoint', guard), 2)
+  assert.match(overflow.err, /32 MiB decompression limit/)
+  assert.equal(overflow.result, undefined)
+  const saved = JSON.parse(clean(readFileSync(guard)))
+  assert.equal(saved.payload.cut.partitions[1].next, 0)
+  console.log('20 MiB batch accepted and 36 MiB batch rejected without advancing')
   const timed = await run(['--source', 'time', '--since', '1h'])
   assert.equal(timed.result.traffic.records, 2)
   assert.equal(timed.result.diagnostics.filteredByTime, 2)
@@ -275,12 +311,13 @@ async function resume() {
 
 async function follow() {
   const checkpoint = join(root, 'tail.json')
-  const live = ['--source', 'tail', '--follow', '--window', '1m', '--checkpoint', checkpoint]
+  const live = ['--source', 'reconnect', '--follow', '--window', '1m', '--checkpoint', checkpoint]
   const child = command([...live, '--limit', '16'])
   const finish = once(child, 'close')
   const guard = setTimeout(() => child.kill('SIGKILL'), 30000)
   let stderr = ''
   child.stderr.on('data', (data) => (stderr += data))
+  let priorConnections
   const reports = []
   try {
     for await (const line of createInterface({ input: child.stdout })) {
@@ -288,11 +325,15 @@ async function follow() {
       if (reports.length === 1) {
         assert.equal(reports[0].traffic.records, 0)
         clean(readFileSync(checkpoint))
+        assert.ok(readers.size > 0)
+        priorConnections = accepted
+        for (const socket of readers) socket.destroy()
         await controlWriter('append')
       }
     }
     const [exit] = await finish
     assert.equal(exit, 0, clean(stderr))
+    assert.ok(accepted > priorConnections, 'The reader did not reconnect')
     parity(reports.at(-1))
     assert.equal(reports.at(-1).run.state, 'sample')
     assert.ok(reports.at(-1).window.warmingUp)
@@ -405,12 +446,33 @@ async function crash() {
     final.result.source.partitions.every((p) => p.next === p.end),
     true,
   )
-  await controlWriter('replace')
-  await run(args, 2)
-  console.log('Killed reader, exact recovery and topic replacement passed')
+  await controlWriter('verify')
+  console.log('Killed reader, exact recovery, unchanged group and no topic creation passed')
+
+  // Kafka 4.1 on Windows cannot reliably rename the open replica files
+  // during topic deletion. Format a new store with the same cluster ID,
+  // endpoint, name and partitions. The broker will assign a new topic ID.
+  if (process.platform === 'win32' || process.env.OPENTP_TEST_RESTART) {
+    await controlWriter('quit')
+    await writerDone
+    await stop(broker, brokerDone)
+    await start('replacement')
+    await controlWriter('abort')
+  } else {
+    await controlWriter('replace')
+  }
+  const rejected = await run(args, 2)
+  assert.match(rejected.err, /checkpoint belongs to a different plan, source/)
+  // A dead broker must never satisfy the identity test.
+  const current = await run(scan('recovery', '--limit', '1'))
+  assert.equal(current.result.traffic.records, 1)
+  console.log('Topic replacement rejected against a healthy broker')
 }
 
 try {
+  relay.listen(relayPort, host)
+  await once(relay, 'listening')
+  prepare()
   await start()
   profiles()
   await finite()
@@ -423,9 +485,16 @@ try {
   console.log('No group changes and no automatic topic creation')
 } catch (e) {
   console.error(brokerLog.join('').slice(-1800))
+  if (process.env.GITHUB_ACTIONS) {
+    const where = e.stack?.split('\n').find((line) => line.includes('kafka.mjs:')) ?? ''
+    const hint = String(e.message).replaceAll(secret, '[redacted]').split('\n')[0].slice(0, 160)
+    console.error('::error title=Kafka integration::' + hint + ' ' + where.trim())
+  }
   throw e
 } finally {
   await stop(writer, writerDone)
   await stop(broker, brokerDone)
+  for (const socket of readers) socket.destroy()
+  relay.close()
   dispose()
 }
