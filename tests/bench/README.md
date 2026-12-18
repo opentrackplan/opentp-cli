@@ -18,6 +18,13 @@ a local-only source alias and a 10,000-record cycle. Each cycle includes
 Passing a second argument to `fixture.mjs` repeats the cycle for a standalone
 file measurement. Use a single cycle for the drivers below.
 
+Pushes to `ci/*` repeat the release matcher benchmark on all four native
+targets. Each job lists the medians in its summary. The `match-<asset>`
+artifact retains all samples. The `coverage-<asset>` artifact includes
+seven new processes each for `--version` and the small file/stdin fixture.
+Use a controlled host for timing decisions. The rehearsal checks workload
+completeness and candidate counts without comparing clocks.
+
 ## File, pipe and ClickHouse
 
 `interval.mjs` compares a million narrow rows from a temporary file and

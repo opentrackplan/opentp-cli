@@ -56,6 +56,7 @@ function linkage() {
 
 try {
   const calls = []
+  const versionMs = []
   const file = join(fixture, 'silver.jsonl')
   const data = readFileSync(file)
   const base = [
@@ -66,7 +67,14 @@ try {
     join(fixture, 'coverage.example.yaml'),
     '--json',
   ]
-  const version = execFileSync(binary, ['--version'], { env: cliEnv, encoding: 'utf8' }).trim()
+  let version
+  for (let i = 0; i < 7; i++) {
+    const start = performance.now()
+    const value = execFileSync(binary, ['--version'], { env: cliEnv, encoding: 'utf8' }).trim()
+    versionMs.push(Number((performance.now() - start).toFixed(3)))
+    version ??= value
+    assert.equal(value, version)
+  }
   const prior = baseline[process.platform]
   const bytes = statSync(binary).size
   for (let i = 0; i < 7; i++) {
@@ -88,6 +96,7 @@ try {
     baseline014Bytes: prior,
     increasePercent: Number(((bytes / prior - 1) * 100).toFixed(1)),
     libraries: linkage(),
+    versionMs,
     fixtureMs: calls,
   }
   console.log(JSON.stringify(metrics))
