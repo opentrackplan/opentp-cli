@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Menu, Moon, Play, Search, Sun } from 'lucide-react'
-import { useHash, usePlan, type Trial } from './api'
+import { useHash, usePlan, useSource, type Trial } from './api'
 import { Logo, Modal, Problems } from './common'
 import { Navigation, SearchPanel } from './Navigation'
 import { DictionaryView, Reference } from './Reference'
@@ -9,11 +9,15 @@ import { Coverage } from './Coverage'
 
 export default function App() {
   const { plan, error } = usePlan()
+  const source = useSource()
   const route = useHash()
   const [trial, setTrial] = useState<Trial>()
   const [search, setSearch] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [dark, setDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
+  const [dark, setDark] = useState(
+    () =>
+      source.kind === 'snapshot' || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false),
+  )
   const main = useRef<HTMLElement>(null)
   const active = route.get('event') ?? plan?.events[0]?.key ?? ''
   const dictionary = route.get('dictionary') ?? (!active ? plan?.dictionaries[0]?.name : null) ?? null
@@ -92,9 +96,13 @@ export default function App() {
             <Search size={16} /> <span>Search events, fields, values…</span>
             <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
           </button>
-          <span className="live" title="Local server with live reload" data-live={!!plan}>
-            {plan ? 'Live' : error ? 'Paused' : 'Loading'}
-          </span>
+          {source.kind === 'snapshot' ? (
+            <span className="live">{source.label}</span>
+          ) : (
+            <span className="live" title="Local server with live reload" data-live={!!plan}>
+              {plan ? 'Live' : error ? 'Paused' : 'Loading'}
+            </span>
+          )}
           <button
             className="icon-btn"
             aria-label={dark ? 'Use light theme' : 'Use dark theme'}

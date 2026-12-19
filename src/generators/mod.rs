@@ -6,6 +6,7 @@ mod names;
 mod native;
 mod resolved;
 pub mod select;
+mod site;
 mod template;
 pub mod typescript;
 use crate::{
@@ -18,10 +19,12 @@ use crate::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::Path;
-pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts", "kotlin", "swift"];
+pub const BUILTINS: &[&str] = &["json", "yaml", "template", "ts", "kotlin", "swift", "site"];
+
+pub(crate) use site::available as site_available;
 
 pub(crate) fn resolved_export(name: &str, options: &Value) -> bool {
-    matches!(name, "json" | "yaml") && options["full"] != true
+    name == "site" || matches!(name, "json" | "yaml") && options["full"] != true
 }
 
 pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
@@ -188,6 +191,7 @@ impl Context<'_> {
                 out
             }
             "yaml" => crate::parser::yaml::stringify(&self.document()?),
+            "site" => site::generate(self)?,
             "template" => template::generate(self)?,
             "ts" => typescript::generate(self)?,
             "kotlin" | "swift" => native::generate(self, name)?,

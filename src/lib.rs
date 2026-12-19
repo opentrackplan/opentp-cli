@@ -32,22 +32,35 @@ impl Spec {
 }
 
 pub mod checks;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod cli;
 pub mod config;
+#[cfg(not(target_arch = "wasm32"))]
 mod coverage;
 pub mod diagnostics;
+#[cfg(not(target_arch = "wasm32"))]
 mod diff;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod generators;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod import;
 pub mod inspection;
+#[cfg(not(target_arch = "wasm32"))]
+mod locations;
 pub mod matching;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod migrate;
 pub mod model;
 pub mod parser;
+#[cfg(feature = "wasm")]
+pub mod portable;
 pub mod resolver;
+#[cfg(not(target_arch = "wasm32"))]
 mod revision;
 pub mod search;
+#[cfg(not(target_arch = "wasm32"))]
 mod serve;
 pub mod snapshot;
 pub mod transforms;

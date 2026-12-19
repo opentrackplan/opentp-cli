@@ -150,7 +150,7 @@ function upgradeExample(root, tag, name) {
     );
     if (created) {
       const key = Object.keys(stagedFiles).find((path) => path.endsWith("opentp.cli.yaml"));
-      assert.ok(stagedFiles[key].includes('cli: ">=0.16 <0.17"'));
+      assert.ok(stagedFiles[key].includes('cli: ">=0.17 <0.18"'));
     }
     assert.deepEqual(after, stagedFiles);
   } else {
@@ -174,7 +174,7 @@ function documentedCommands() {
         .matchAll(/^\x60{3}yaml\n([\s\S]*?)^\x60{3}/gm),
       (match) => match[1],
     );
-  const snippets = blocks("docs/getting-started.md").slice(0, 3);
+  const snippets = blocks("docs/getting-started.md").slice(1, 4);
   assert.deepEqual(blocks("README.md").slice(1, 4), snippets);
   const [plan, settings, event] = snippets;
   const root = join(tmp, "documented commands");
@@ -187,6 +187,10 @@ function documentedCommands() {
   report(root, 1);
   const scope = ["--target", "web"];
   const eventKey = "auth::login_click";
+  const site = ["generate", "site", "--offline", "-o", "dist/index.html"];
+  run(0, site, root);
+  run(0, [...site, "--check"], root);
+  assert.match(readFileSync(join(root, "dist/index.html"), "utf8"), /auth::login_click/);
   const expected = JSON.parse(run(0, ["generate", "json", ...scope], root).stdout);
   const view = expected.events[0];
   assert.equal(view.key, eventKey);

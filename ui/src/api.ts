@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
+import type { Summary, Page } from './coverageData'
 
 export type Entry = {
   key: string
@@ -122,74 +123,94 @@ export class ApiError extends Error {
     super(message)
   }
 }
-export async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, { cache: 'no-store', credentials: 'omit', ...init })
-  const value = await response.json()
-  if (!response.ok) throw new ApiError(response.status, value.error, value.issues)
-  return value
+export type Resources = {
+  event: Detail
+  dictionary: DictionaryDetail
+  overlap: Overlaps
+  search: SearchResults
+  snippet: Snippet
+  coverage: Summary
+  'coverage/events': Page
 }
-export function endpoint(name: string, generation: number, args: Record<string, string> = {}) {
-  return `/api/${name}?${new URLSearchParams({ generation: String(generation), ...args })}`
+type State = { plan?: Plan; error?: ApiError }
+export type Params = Record<string, string>
+export type ReferenceSource = {
+  read<K extends keyof Resources>(
+    name: K,
+    generation: number,
+    params: Params,
+    signal: AbortSignal,
+  ): Promise<Resources[K]>
+  match(
+    generation: number,
+    target: string,
+    currentOnly: boolean,
+    raw: string,
+    signal: AbortSignal,
+  ): Promise<Report>
+} & (
+  | { kind: 'live'; watch(set: (state: State) => void): () => void }
+  | { kind: 'snapshot'; plan: Plan; label: string }
+)
+
+export const ReferenceContext = createContext<ReferenceSource | null>(null)
+export function useSource() {
+  const source = useContext(ReferenceContext)
+  if (!source) throw new Error('Provide a reference source')
+  return source
 }
-export function useRemote<T>(url: string | null, wait = 0) {
-  type Result = { url: string; data?: T; error?: string }
+
+export function useRemote<K extends keyof Resources>(
+  name: K,
+  generation: number,
+  params: Params | null,
+  wait = 0,
+) {
+  const source = useSource()
+  const key = params && JSON.stringify(params)
+  type Result = {
+    key: string
+    source: ReferenceSource
+    generation: number
+    data?: Resources[K]
+    error?: string
+  }
   const [result, setResult] = useState<Result>()
   useEffect(() => {
-    if (!url) return
+    if (!key) return
     const controller = new AbortController()
+    const { signal } = controller
     const timer = setTimeout(async () => {
       try {
-        const data = await request<T>(url, { signal: controller.signal })
-        if (!controller.signal.aborted) setResult({ url, data })
+        const data = await source.read(name, generation, JSON.parse(key), signal)
+        if (!signal.aborted) setResult({ key, generation, source, data })
       } catch (e) {
-        if (!controller.signal.aborted)
-          setResult({ url, error: e instanceof ApiError ? e.message : 'Local server unavailable' })
+        if (!signal.aborted)
+          setResult({
+            key,
+            generation,
+            source,
+            error: e instanceof ApiError ? e.message : 'Reference unavailable',
+          })
       }
     }, wait)
     return () => {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [url, wait])
-  return url === result?.url ? result : undefined
+  }, [source, name, key, generation, wait])
+  return result?.key === key && result.generation === generation && result.source === source
+    ? result
+    : undefined
 }
 
-export function usePlan() {
-  const [state, set] = useState<{ plan?: Plan; error?: ApiError }>({})
+export function usePlan(): State {
+  const source = useSource()
+  const [state, set] = useState<State>({})
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    let generation: number | undefined
-    const controller = new AbortController()
-    async function poll() {
-      try {
-        const init = { signal: controller.signal }
-        const status = await request<{ generation: number }>('/api/status', init)
-        if (generation !== status.generation) {
-          const plan = await request<Plan>('/api/plan', init)
-          generation = plan.generation
-          if (!controller.signal.aborted) set({ plan })
-        }
-      } catch (err) {
-        generation = undefined
-        if (!controller.signal.aborted) {
-          set({
-            error:
-              err instanceof ApiError
-                ? err
-                : new ApiError(0, 'Connection lost. Waiting for the local server.'),
-          })
-        }
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 1200)
-      }
-    }
-    void poll()
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-    }
-  }, [])
-  return state
+    if (source.kind === 'live') return source.watch(set)
+  }, [source])
+  return source.kind === 'snapshot' ? { plan: source.plan } : state
 }
 
 export function eventLink(key: string, target?: string, version?: string | null, field?: string) {

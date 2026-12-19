@@ -13,6 +13,12 @@ pub(super) fn read_only(args: &Value) -> Result<(), String> {
     {
         return Err("MCP returns generated text only. Use a configured run or run opentp generate --check in a terminal.".into());
     }
+    if args["generator"] == "site" {
+        return Err(
+            "For an offline HTML reference run 'opentp generate site -o index.html' in a terminal"
+                .into(),
+        );
+    }
     if let Some(name) = args.get("generator")
         && !matches!(name.as_str(), Some("json" | "yaml"))
     {
@@ -56,6 +62,9 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
             return Err(format!("opentp.cli.yaml: {}", problems.join("; ")));
         }
         let name = text(&entry["generator"]);
+        if name == "site" {
+            return Err("For an offline HTML reference run 'opentp generate site -o index.html' in a terminal".into());
+        }
         if let Some(other) = requested
             && other != name
         {

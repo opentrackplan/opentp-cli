@@ -25,6 +25,7 @@ pub struct Validator<'a> {
     pub checks: Checks<'a>,
     pub(super) contracts: super::contract::Cache,
     pub key_checks: bool,
+    pub(crate) locations: bool,
     pub unknown: Severity,
     pub overlap: Severity,
     pub unmatched_event_path: Severity,
@@ -48,6 +49,7 @@ impl<'a> Validator<'a> {
                 &plan.tracker_origin,
             ),
             key_checks: plan.pinned.is_none(),
+            locations: false,
             unknown: severity(&plan.settings, fail_on, "unknownCheck"),
             overlap: severity(&plan.settings, fail_on, "overlap"),
             unmatched_event_path: severity(&plan.settings, fail_on, UNMATCHED_EVENT_PATH),
@@ -227,6 +229,9 @@ impl<'a> Validator<'a> {
             }
         }
         for issue in &mut out {
+            if issue.origin.is_none() {
+                issue.origin = Some(Box::new(crate::diagnostics::Origin::Event));
+            }
             issue.event.clone_from(&e.path)
         }
         out
@@ -255,7 +260,7 @@ impl<'a> Validator<'a> {
                             "event.key",
                             format!("Duplicate event key '{}' (already used in '{prev}')", e.key),
                         )
-                        .at(&e.path),
+                        .for_event(&e.path),
                     )
                 } else {
                     keys.insert(&e.key, &e.path);
@@ -304,7 +309,7 @@ impl<'a> Validator<'a> {
                 self.plan
                     .unmatched_event_paths
                     .iter()
-                    .map(|path| issue.clone().at(path)),
+                    .map(|path| issue.clone().for_event(path)),
             );
         }
         out.extend(self.validate(&self.plan.events));

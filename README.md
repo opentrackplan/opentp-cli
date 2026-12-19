@@ -1,45 +1,25 @@
 # OpenTrackPlan
 
-**Open standard for describing tracking plans.** Schema-first analytics event specifications.
+**Tracking plans in Git.** Define analytics events in YAML, test real hits and review changes before merge.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![CI](https://github.com/opentrackplan/opentp-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/opentrackplan/opentp-cli/actions/workflows/ci.yml)
 
-## The Problem
+## Catch analytics mistakes before merge
 
-Analytics tracking is broken:
+A web checkout sends `{"event_name":"pay","kind":"express"}`. A change lets the ordinary payment accept any string for `kind`. Now one hit fits both `checkout::pay` and `checkout::express`.
 
-1. **Analysts** describe events in Google Docs, Notion, or Confluence
-2. **Developers** implement what they *think* was meant
-3. **QA** checks manually, missing edge cases
-4. **Data** in analytics diverges from specs
-5. **Nobody knows** which events are active, deprecated, or broken
+[Try the checkout example](https://opentp.dev/demo/) without installing anything. The proposed change fails the [CI review](docs/ci.md) with one new overlapping pair. The fix accepts `normal` and `gift` on the ordinary event and leaves `express` to the express event. Both required policies pass.
 
-## The Solution
+After extracting the example, run this from its directory with [OpenTP](#installation).
 
-**Schema-first tracking plans.** Define your events in YAML, validate automatically.
-
-```yaml
-# events/auth/login_click.yaml
-opentp: 2026-11
-
-event:
-  key: auth::login_click
-
-  taxonomy:
-    action: User clicks the login button
-
-  payload:
-    schema:
-      event_name:
-        value: login_click
-      auth_method:
-        required: true
+```sh
+opentp serve --root proposed --coverage hits.jsonl --port 0
 ```
 
-`auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
+[Start with one event](#first-event) or [review it with an agent](docs/agents.md). You can also [generate a single offline HTML reference](docs/generate.md#offline-reference) for a teammate.
 
-CLI 0.16.1 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.17.0 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +42,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.1 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.17.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.16.1"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.17.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -95,15 +75,70 @@ cargo build --release --locked --features embed-ui
 ./target/release/opentp --version
 ```
 
-Node.js 24 and npm build the reference UI once. The executable runs standalone, including `serve`. For development on the other commands, `cargo build --release --locked` works with Rust alone and omits the UI. Git is needed for a Git baseline or an uncached Git dependency.
+Node.js 24 and npm build the reference UI once. The executable runs standalone, including `serve` and `generate site`. For development on the other commands, `cargo build --release --locked` works with Rust alone and omits both UI features. Git is needed for a Git baseline or an uncached Git dependency.
 
 See [Contributing](CONTRIBUTING.md) and the [executable checks](tests/compat/README.md) to test the Rust CLI.
 
-## Start a plan
+## First event
 
-Preview a web plan with `opentp init --root tracking --title Store --target web --dry-run --json`. Review the three proposed files and repeat without `--dry-run` to create them. See [init](docs/init.md) and the [first event walkthrough](docs/agents.md#review-a-first-event). The manual example below adds a catalog and a fuller taxonomy.
+Assume a web application sends `{"event_name":"logout"}`. Start in an empty directory with the [installed CLI](#installation). For an existing plan, check the selected root and its CLI range first. Validate offline, review any skipped checks and try a redacted hit from a known target.
 
-## Quick Start
+```sh
+opentp --version
+opentp init --root tracking --target web --event-field event_name
+```
+
+Save these seven lines as `batch.yaml` beside `tracking/`. The taxonomy chooses the file path. The payload rule decides which hits belong to this event.
+
+```yaml
+opentp: 2026-11
+event:
+  key: auth::logout
+  taxonomy: {area: auth, event: logout}
+  payload:
+    schema:
+      event_name: {value: logout}
+```
+
+```sh
+opentp import batch.yaml --root tracking --dry-run --json
+```
+
+Read the proposed `events/auth/logout.yaml`, the action, checks and diagnostics. Only after approving this exact proposal, paste its `previewId` at the prompt. Stop on any error or changed input and review again.
+
+### Bash
+
+```bash
+read -r -p 'Approved previewId: ' preview_id
+opentp import batch.yaml --root tracking --expect-preview "$preview_id" --json &&
+  opentp validate --root tracking --offline --json &&
+  printf '%s\n' '{"event_name":"logout"}' | opentp match - --root tracking --target web --current-only --expect auth::logout --json
+```
+
+### PowerShell
+
+```powershell
+$preview_id = Read-Host 'Approved previewId'
+opentp import batch.yaml --root tracking --expect-preview "$preview_id" --json
+if ($LASTEXITCODE -ne 0) { throw 'Import failed' }
+opentp validate --root tracking --offline --json
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+'{"event_name":"logout"}' | opentp match - --root tracking --target web --current-only --expect auth::logout --json
+if ($LASTEXITCODE -ne 0) { throw 'Unexpected match' }
+```
+
+Expect one event, `complete: true` and one current match. For a UTF-8 file, replace the pipe and `match -` with `opentp match hit.json` and the same flags. Replacing `logout` with `login` in the hit must exit 1. Importing the same path again reports a conflict. An existing event can be reviewed in place.
+
+```sh
+opentp generate site --root tracking --offline -o dist/index.html
+opentp serve --root tracking --port 0
+```
+
+Open `tracking/dist/index.html` to browse offline. The last command prints the live local address. Stop it with Ctrl+C.
+
+## Manual example
+
+The following example adds a field catalog and a fuller taxonomy. Use a separate directory.
 
 ### 1. Create `opentp.yaml`
 
@@ -173,7 +208,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.16 <0.17"
+cli: ">=0.17 <0.18"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -238,7 +273,7 @@ opentp migrate --root ./copy --to 2026-11 --check
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.16 <0.17"`,
+Update the plan and application pins, for example `cli: ">=0.17 <0.18"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.

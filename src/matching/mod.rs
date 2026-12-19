@@ -1,31 +1,32 @@
 //! Recognition is the OR of version predicates. Validate every recognized
 //! version independently, even when a different key already has a valid hit.
 pub mod input;
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod prepared;
 #[cfg(test)]
 mod tests;
 mod validate;
 pub(crate) use validate::Verdict;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::{
     cli::Options,
-    config::plan::Plan,
     diagnostics::{Log, count, report, stdout},
-    model::{entries, text},
+    model::text,
+};
+use crate::{
+    config::plan::Plan,
+    model::entries,
     resolver::{Shape, Target},
     snapshot::Snapshot,
     validation::overlap::{Predicate, VersionPredicate, value_token},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{
-    collections::{HashMap, HashSet},
-    fmt::Write,
-    fs::File,
-    io,
-    path::Path,
-};
+use std::collections::{HashMap, HashSet};
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::{fmt::Write, fs::File, io, path::Path};
 const ISSUE_LIMIT: usize = 100;
 
 pub(crate) fn tokens(hit: &Value) -> HashMap<&str, String> {
@@ -227,6 +228,7 @@ impl Report {
     pub fn success(&self) -> bool {
         self.outcome == "matched" && self.expectation_met != Some(false)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     fn render(&self) -> String {
         let mut out = format!(
             "{}  {}  {}  {}  {}\n",
@@ -307,6 +309,7 @@ impl Report {
         out
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
     let s = Snapshot::inspect(o, log)?;
     let target = match o.target.as_deref() {

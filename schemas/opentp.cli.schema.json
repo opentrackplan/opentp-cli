@@ -11,7 +11,7 @@
       "description": "Must equal the plan's opentp"
     },
     "cli": {
-      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.16 <0.17' for OpenTrackPlan 2026-11",
+      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.17 <0.18' for OpenTrackPlan 2026-11",
       "type": "string",
       "minLength": 1
     },
@@ -408,8 +408,20 @@
               "output"
             ],
             "not": {
-              "required": ["package"],
-              "properties": { "generator": { "not": { "const": "kotlin" } } }
+              "anyOf": [
+                {
+                  "required": ["package"],
+                  "properties": { "generator": { "not": { "const": "kotlin" } } }
+                },
+                {
+                  "properties": { "generator": { "const": "site" } },
+                  "anyOf": [
+                    { "required": ["file"] },
+                    { "required": ["pretty"] },
+                    { "required": ["full"] }
+                  ]
+                }
+              ]
             },
             "additionalProperties": false
           }

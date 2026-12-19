@@ -108,6 +108,8 @@ Notes:
 
 Use `{"run":3,"keys":["auth::login"]}` to return the fourth configured output for that event. A configured Kotlin, Swift or TypeScript run applies its own target, filters and package. A direct generator request accepts only JSON and YAML. File paths and `--check` belong to the terminal. The tool returns the source without reading or changing the destination.
 
+For a [single HTML reference](/cli/generate#offline-reference), use `opentp generate site -o index.html` in a terminal. MCP rejects direct and configured HTML exports. Other tools and generator runs remain available.
+
 The `generate` tool uses the [resolved JSON and YAML format](/cli/generate#json-and-yaml) introduced in 0.13. Pass `{"generator":"json","full":true}` to include raw payloads and version history. When passing `run`, set `full` on that configured entry. Existing templates keep their authoring view.
 
 The server also offers two resources: `opentp://plan/summary` (the same as `describe_plan`) and `opentp://events/{key}` (the same as `get_event`; the key is URL-encoded, and an unknown key is a "resource not found" error).

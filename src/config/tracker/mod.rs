@@ -677,7 +677,7 @@ pub fn path_errors(p: &Plan, event: &Event, binding: &Value) -> Vec<Issue> {
                 } else {
                     format!("payload.{t}.{k}.schema")
                 };
-                out.push(Issue::new(format!("{prefix}.{name}"), msg).at(&event.path))
+                out.push(Issue::new(format!("{prefix}.{name}"), msg).for_event(&event.path))
             }
         }
     }

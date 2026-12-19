@@ -22,3 +22,7 @@ tests/services/** text eol=lf
 tests/bench/** text eol=lf
 tests/agents/** text eol=lf
 skills/** text eol=lf
+action.yml text eol=lf
+action/*.mjs text eol=lf
+examples/ci/** text eol=lf
+tests/ci/** text eol=lf

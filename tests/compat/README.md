@@ -75,6 +75,10 @@ node tests/compat/serve.mjs "$bin"
 node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs "$bin"
 node ui/coverage-browser.mjs "$bin"
+node tests/compat/site.mjs "$bin"
+node ui/site-browser.mjs "$bin"
+node tests/ci/start.mjs "$bin"
+node tests/ci/review.mjs "$bin"
 ```
 
 The HTTP checks run the CLI with an empty PATH, compare all assets and the
@@ -102,3 +106,23 @@ argument for a strict type check. The CLI itself is a standalone Rust executable
 ## Local agent workflows
 
 `offline.mjs` exercises all MCP tools and resources, file reload, import and offline terminal commands against an isolated request counter. The trusted validation control must reach the loopback webhook exactly once. `reload.mjs` checks cached pins and recovery when a checkout disappears. See the [agent fixtures and checks](../agents/README.md) for guarded imports, skill installation and labelled lexical search.
+
+## Portable reference
+
+This optional check compares the Rust engine with the native HTTP reference. The library projection includes raw plan constraints and dictionary entries. Use only a reviewed synthetic plan. Never treat its output as a redacted export. Clients must verify their own manifest, source version and digest before loading it. Keep the module in a dedicated worker with a hard timeout and a maximum memory of 32 MiB.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo test --locked --lib --features wasm portable::
+cargo build --locked --example portable --features wasm
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/src" \
+  cargo rustc --locked --lib --features wasm --profile browser \
+  --target wasm32-unknown-unknown --crate-type cdylib -- -C link-arg=--max-memory=33554432
+node tests/compat/portable.mjs "$bin" target/debug/examples/portable target/wasm32-unknown-unknown/browser/opentp.wasm
+```
+
+Run on a trusted checkout. The editor test uses its own locked dependencies and exercises the YAML language server over stdio with a local catalog. The CI adapter test simulates downloads using the supplied binary, temporary repositories and a local GitLab runner environment. It never writes to the actual hosted review.
+
+```sh
+(cd tests/editor && npm ci --ignore-scripts && npm test)
+```

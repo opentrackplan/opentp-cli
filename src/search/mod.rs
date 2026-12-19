@@ -8,6 +8,28 @@ use serde_json::Value;
 use std::{collections::HashMap, sync::LazyLock};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
+pub(crate) fn reference(s: &crate::snapshot::Snapshot, q: &str) -> Value {
+    let keys = s
+        .ranked(q, s.plan.events.len())
+        .into_iter()
+        .map(|(e, _, _)| &e.key)
+        .collect::<Vec<_>>();
+    let query = crate::search::normalize(q);
+    let names = s
+        .plan
+        .dicts
+        .iter()
+        .filter(|(k, vals)| {
+            crate::search::normalize(k).contains(&query)
+                || vals
+                    .iter()
+                    .any(|v| crate::search::normalize(&display(v)).contains(&query))
+        })
+        .map(|(k, _)| k)
+        .collect::<std::collections::BTreeSet<_>>();
+    serde_json::json!({"keys":keys,"dictionaries":names})
+}
+
 pub fn normalize(s: &str) -> String {
     s.nfkd()
         .filter(|&c| !is_combining_mark(c))

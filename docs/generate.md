@@ -27,6 +27,7 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 |--------|-------------|
 | `json` | Plan metadata and the `events` array, with full taxonomy and current resolved fields. Add `--full` for version history |
 | `yaml` | The same data as YAML |
+| `site` | A single [offline HTML reference](#offline-reference) with all selected versions |
 | `template` | A text file rendered from a template (`--file`) |
 | `ts` | One import-free TypeScript module per target |
 | `kotlin` | A typed Kotlin file for a Snowplow Android tracker or a generic callback |
@@ -151,6 +152,34 @@ Prints YAML to stdout. Use `--output` to write a file.
 ```bash
 opentp generate json --output ./dist/events.json
 ```
+
+## Offline reference
+
+```sh
+opentp generate site --offline -o dist/index.html
+opentp generate site --offline --target web --taxonomy area=checkout -o dist/web.html
+opentp generate site --offline --target web --taxonomy area=checkout -o dist/web.html --check
+```
+
+Open the file directly from disk or place it under a static subdirectory. Local scripts render the reference and filter included text. No server, worker, remote font, external stylesheet or data connection is required. The file works after moving or renaming it. Use [serve](/cli/serve) for live reload, hit checks, dictionary values and code snippets.
+
+The page includes plan and version labels, event keys, lifecycle status, resolved taxonomy, targets, current and historical versions, field names, types, presence, protection indicators, constraint kinds and referenced dictionary names and types. **Review these names and taxonomy before sharing.** This is an internal reference. It omits descriptions, values, examples, patterns, dictionary contents, hits, extension data, settings, source paths and code. A protection indicator does not anonymize the remaining labels.
+
+```yaml
+opentp: 2026-11
+generate:
+  run:
+    - generator: site
+      target: web
+      events: {area: checkout}
+      output: dist/web.html
+```
+
+All events are validated before filtering. The target restricts event selection and every embedded payload. Repeated taxonomy values for one field are alternatives. Filters for different fields must all match. An empty selection produces an empty reference. The maximum file size is 32 MiB. Narrow the selection if needed. No `--file`, `--pretty`, `--no-pretty`, `--package` or `--full` option applies.
+
+Without `-o`, stdout carries identical HTML bytes including the final LF. Named `--check` needs an output path. Configured runs use the settings directory. The CLI checks feature availability and duplicate destinations before writing. A later render or I/O error can leave earlier configured outputs in place. `--check` never refreshes files. External checks are outside the export. A successful export cannot prove they passed.
+
+Release executables include the template. For a development checkout run `npm ci --ignore-scripts` and `npm run build` in `ui`, then `cargo build --features embed-ui` in the CLI root. An unavailable template or invalid option exits 2. Invalid plans, render errors and check drift exit 1. HTML export is terminal-only, including configured runs selected through MCP.
 
 ## Output Format
 

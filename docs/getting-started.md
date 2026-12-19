@@ -7,6 +7,8 @@ sidebar:
 
 # Getting Started
 
+[Try the checkout example](https://opentp.dev/demo/) without installing anything. For your own plan, [review one event](#first-event), [use the agent skill](/cli/agents) or [enable a pull request check](/cli/ci).
+
 ## Installation
 
 The `opentp` CLI is distributed only as standalone binaries for macOS (arm64 and x64), Linux (x64) and Windows (x64). They do not need Node.js.
@@ -25,18 +27,18 @@ irm https://opentp.dev/install.ps1 | iex
 
 The installers download the latest GitHub release into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release. Releases up to 0.7.4 have no `SHA256SUMS` and are installed with a warning; for any later release a missing `SHA256SUMS` or a checksum mismatch aborts the install. Two optional environment variables change what is installed. Set them on the shell that runs the installer, not on `curl`:
 
-- `OPENTP_VERSION` pins a release, e.g. `0.16.1` (`0.9.1` is the last release for `2026-01` plans).
+- `OPENTP_VERSION` pins a release, e.g. `0.17.0` (`0.9.1` is the last release for `2026-01` plans).
 - `OPENTP_DOWNLOAD_BASE` points at an internal mirror of the release assets (its `.../releases/download` URL). A pinned version is downloaded from `$OPENTP_DOWNLOAD_BASE/v<version>/`; the latest release is resolved only when the base ends with `/releases/download` and redirects `latest/download/<asset>` to `<tag>/<asset>` (GitHub and GitHub Enterprise), so set `OPENTP_VERSION` for any other mirror layout.
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.1 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.17.0 bash
 
 curl -fsSL https://opentp.dev/install | \
   OPENTP_DOWNLOAD_BASE="https://github.mycompany.com/<org>/opentp-cli/releases/download" bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.16.1"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.17.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -60,21 +62,81 @@ Building from source needs rustup, a C/C++ toolchain and CMake. The repository p
 ```bash
 git clone https://github.com/opentrackplan/opentp-cli.git
 cd opentp-cli
-cargo build --release --locked
+(cd ui && npm ci --ignore-scripts && npm run build)
+cargo build --release --locked --features embed-ui
 ./target/release/opentp --version
 ```
 
-The executable includes the schemas and all checks, transforms and generators. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
+Node.js 24 and npm build both interfaces once. The executable includes the schemas and all checks, transforms and generators. A Rust-only build omits `serve` and `generate site`. It needs no JavaScript runtime. Fetching an uncached Git plan requires Git.
+
+## First event
+
+Assume a web application sends `{"event_name":"logout"}`. Start in an empty directory with the [installed CLI](#installation). For an existing plan, check the selected root and its CLI range first. Validate offline, review any skipped checks and try a redacted hit from a known target.
+
+```sh
+opentp --version
+opentp init --root tracking --target web --event-field event_name
+```
+
+Save these seven lines as `batch.yaml` beside `tracking/`. The taxonomy chooses the file path. The payload rule decides which hits belong to this event.
+
+```yaml
+opentp: 2026-11
+event:
+  key: auth::logout
+  taxonomy: {area: auth, event: logout}
+  payload:
+    schema:
+      event_name: {value: logout}
+```
+
+```sh
+opentp import batch.yaml --root tracking --dry-run --json
+```
+
+Read the proposed `events/auth/logout.yaml`, the action, checks and diagnostics. Only after approving this exact proposal, paste its `previewId` at the prompt. Stop on any error or changed input and review again.
+
+### Bash
+
+```bash
+read -r -p 'Approved previewId: ' preview_id
+opentp import batch.yaml --root tracking --expect-preview "$preview_id" --json &&
+  opentp validate --root tracking --offline --json &&
+  printf '%s\n' '{"event_name":"logout"}' | opentp match - --root tracking --target web --current-only --expect auth::logout --json
+```
+
+### PowerShell
+
+```powershell
+$preview_id = Read-Host 'Approved previewId'
+opentp import batch.yaml --root tracking --expect-preview "$preview_id" --json
+if ($LASTEXITCODE -ne 0) { throw 'Import failed' }
+opentp validate --root tracking --offline --json
+if ($LASTEXITCODE -ne 0) { throw 'Validation failed' }
+'{"event_name":"logout"}' | opentp match - --root tracking --target web --current-only --expect auth::logout --json
+if ($LASTEXITCODE -ne 0) { throw 'Unexpected match' }
+```
+
+Expect one event, `complete: true` and one current match. For a UTF-8 file, replace the pipe and `match -` with `opentp match hit.json` and the same flags. Replacing `logout` with `login` in the hit must exit 1. Importing the same path again reports a conflict. An existing event can be reviewed in place.
+
+```sh
+opentp generate site --root tracking --offline -o dist/index.html
+opentp serve --root tracking --port 0
+```
+
+Open `tracking/dist/index.html` to browse offline. The last command prints the live local address. Stop it with Ctrl+C.
+
+[Review HTML disclosure limits](/cli/generate#offline-reference) before sharing the file.
 
 ## Quick Start
 
-CLI 0.16.1 reads `2026-11` and `2026-09`. Use the same `opentp` header in
+CLI 0.17.0 reads `2026-11` and `2026-09`. Use the same `opentp` header in
 every file of your plan, including tool settings. For an existing `2026-01`
 or `2026-09` plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy with `opentp migrate --to 2026-11 --dry-run --json`. Plain
 `opentp migrate` keeps the original January to September route.
 
-For an empty project you can start with [init](/cli/init). The [agent guide](/cli/agents#review-a-first-event) adds a reviewed event to that scaffold. The manual example below includes a field catalog and a fuller taxonomy.
+Use a separate directory for the following manual example with a field catalog and a fuller taxonomy.
 
 ### 1. Create `opentp.yaml`
 
@@ -148,7 +210,7 @@ Settings of the CLI live next to the plan in [`opentp.cli.yaml`](/cli/config). T
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.16 <0.17"
+cli: ">=0.17 <0.18"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -254,6 +316,20 @@ Available schemas:
 - `https://opentp.dev/schemas/2026-11/event.schema.json`: events
 - `https://opentp.dev/schemas/2026-11/dict.schema.json`: dictionaries
 - `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`)
+
+For [VS Code YAML](https://github.com/redhat-developer/vscode-yaml) or another compatible client, keep modelines on individual documents. An opt-in editor association for one known directory can also work.
+
+```json
+{
+  "yaml.schemas": {
+    "https://opentp.dev/schemas/2026-11/opentp.schema.json": "tracking/opentp.yaml",
+    "https://opentp.dev/schemas/cli/opentp.cli.schema.json": "tracking/opentp.cli.yaml",
+    "https://opentp.dev/schemas/2026-11/event.schema.json": "tracking/events/**/*.yaml"
+  }
+}
+```
+
+Adjust the paths to the actual plan. September plans need September modelines. Event and dictionary paths are configurable. The repository's editor tests use a local catalog proposal. Automatic discovery depends on the client and an upstream catalog update. Always run `opentp validate` for semantics.
 
 ## Next Steps
 

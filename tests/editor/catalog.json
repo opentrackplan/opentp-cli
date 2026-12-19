@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "schemas": [
+    {
+      "name": "OpenTrackPlan",
+      "description": "Analytics tracking plan",
+      "fileMatch": ["opentp.yaml", "opentp.yml"],
+      "url": "https://opentp.dev/schemas/cli/editor/opentp.schema.json",
+      "versions": {
+        "2026-11": "https://opentp.dev/schemas/2026-11/opentp.schema.json",
+        "2026-09": "https://opentp.dev/schemas/2026-09/opentp.schema.json"
+      }
+    },
+    {
+      "name": "OpenTrackPlan CLI settings",
+      "description": "Tool settings for the OpenTrackPlan CLI",
+      "fileMatch": ["opentp.cli.yaml", "opentp.cli.yml"],
+      "url": "https://opentp.dev/schemas/cli/opentp.cli.schema.json"
+    }
+  ]
+}

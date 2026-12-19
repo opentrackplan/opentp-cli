@@ -74,9 +74,25 @@ opentp validate --fail-on overlap,unknownCheck
 
 stdout holds only the JSON document, also with `--verbose`; logs stay on stderr. `--fail-on` turns warnings of those rules into errors, so the job fails on them.
 
+## Source locations
+
+```sh
+opentp validate --offline --json --locations
+```
+
+This adds a stable `code` to each issue, using the existing rule ID or a fallback category such as `configuration`, `settings`, `dictionary`, `eventFile` or `event`. A verified declaration can include the following `location`.
+
+```json
+{"file":"events/auth/login.yaml","segments":["event","payload","v1.0","schema","user.id","value"],"line":11,"column":17}
+```
+
+Paths are relative to that side's plan root and use forward slashes. String keys stay literal. Array positions are zero-based numbers. Lines and columns start at one. Columns count Unicode scalar values, excluding a leading BOM. Use only the line when an editor expects a different unit. A missing field may point to its owning mapping. An alias can point at its use. A changed file, unreadable document or ambiguous declaration may have just a file and an empty segment list. External settings may have no location. Startup errors still use stderr and exit 2.
+
+This option also works with [diff JSON](/cli/diff#source-locations). It requires `--json` and is unavailable with `--fix`. Omitting it preserves the previous JSON contract.
+
 ## November validation
 
-CLI 0.16.1 selects the rules from `opentp.yaml`. It never falls back
+CLI 0.17.0 selects the rules from `opentp.yaml`. It never falls back
 to September after finding a November error. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
@@ -272,7 +288,7 @@ See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.
 `validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.16.1 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.17.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output

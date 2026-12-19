@@ -1,6 +1,6 @@
 import { Fragment, useId, useRef, useState } from 'react'
 import { ChevronRight, CodeXml } from 'lucide-react'
-import { endpoint, eventLink, useRemote, type Language, type Snippet, type Version } from './api'
+import { eventLink, useRemote, type Language, type Version } from './api'
 import { CopyButton } from './common'
 
 const titles = { ts: 'TypeScript', kotlin: 'Kotlin', swift: 'Swift' }
@@ -63,12 +63,12 @@ function ClientCall({ event, target, generation, version }: Props) {
   const [run, setRun] = useState('')
   const [previous] = useState(lastLanguage)
   const args = { key: event, target }
-  const initial = useRemote<Snippet>(picked ? null : endpoint('snippet', generation, args))
+  const initial = useRemote('snippet', generation, picked ? null : args)
   const language = picked ?? (initial?.data?.preferred ? initial.data.language : previous)
   const request = picked || (initial?.data && language !== initial.data.language) || run
-  const url = request ? endpoint('snippet', generation, { ...args, language, ...(run && { run }) }) : null
-  const selected = useRemote<Snippet>(url)
-  const result = url ? selected : initial
+  const params = request ? { ...args, language, ...(run && { run }) } : null
+  const selected = useRemote('snippet', generation, params)
+  const result = params ? selected : initial
   const data = result?.data
   function select(lang: Language) {
     lastLanguage = lang

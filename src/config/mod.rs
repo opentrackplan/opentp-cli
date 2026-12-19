@@ -5,10 +5,7 @@ use crate::{
     parser::{self, Document},
     validation::schema::valid_version,
 };
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 pub mod files;
 pub mod plan;
@@ -41,7 +38,11 @@ pub fn find(root: &Path) -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 pub fn read(path: &Path) -> Result<Document, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{e}: {}", path.display()))?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let text = crate::locations::read(path);
+    #[cfg(target_arch = "wasm32")]
+    let text = std::fs::read_to_string(path);
+    let text = text.map_err(|e| format!("{e}: {}", path.display()))?;
     parser::parse(&text)
 }
 pub fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Document, String> {
@@ -69,8 +70,10 @@ pub fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Document, Str
     ));
     Ok(doc)
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub mod application;
 pub mod settings;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod source;
 pub mod tracker;
 

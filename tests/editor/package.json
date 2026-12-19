@@ -1,0 +1,12 @@
+{
+  "name": "opentp-editor-tests",
+  "private": true,
+  "scripts": {
+    "test": "node metadata.mjs && node language-server.mjs"
+  },
+  "devDependencies": {
+    "vscode-jsonrpc": "9.0.3",
+    "yaml-language-server": "2.0.0",
+    "yaml": "2.8.3"
+  }
+}

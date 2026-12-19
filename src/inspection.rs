@@ -1,11 +1,14 @@
 //! Evidence for the separate overlap command, plan comparison and local UI.
+#[cfg(not(target_arch = "wasm32"))]
 use crate::{
     cli::Options,
+    diagnostics::{Log, count, report, stdout},
+};
+use crate::{
     config::{
         plan::Plan,
         settings::{Severity, severity},
     },
-    diagnostics::{Log, count, report, stdout},
     matching,
     model::{array, numbers::literal, text},
     resolver::{Shape, Target, layers::allowed, origin::Source},
@@ -15,6 +18,7 @@ use crate::{
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+#[cfg(not(target_arch = "wasm32"))]
 use std::fmt::Write;
 
 pub(crate) type Intersection = BTreeMap<String, BTreeSet<String>>;
@@ -277,6 +281,7 @@ pub fn inspect(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn render(data: &Value) -> String {
     let mut out = format!(
         "{}, {}\n",
@@ -389,6 +394,7 @@ fn render(data: &Value) -> String {
     }
     out
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
     let snapshot = Snapshot::inspect(o, log)?;
     let result = inspect(

@@ -13,16 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import {
-  dictionaryLink,
-  endpoint,
-  eventLink,
-  label,
-  useRemote,
-  type Entry,
-  type Plan,
-  type SearchResults,
-} from './api'
+import { dictionaryLink, eventLink, label, useRemote, type Entry, type Plan } from './api'
 import { Modal, Problems } from './common'
 
 type NavProps = {
@@ -239,10 +230,7 @@ const pageSize = 60
 export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) {
   const [input, setInput] = useState('')
   const search = input.trim()
-  const response = useRemote<SearchResults>(
-    search ? endpoint('search', plan.generation, { q: search }) : null,
-    85,
-  )
+  const response = useRemote('search', plan.generation, search ? { q: search } : null, 120)
   const [cursor, setSelected] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const entries = useMemo(() => new Map(plan.events.map((e) => [e.key, e])), [plan])

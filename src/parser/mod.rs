@@ -426,4 +426,5 @@ fn scalar_length(raw: &str, style: ScalarStyle) -> usize {
         _ => raw.split_once(" #").map_or(raw, |p| p.0).trim_end().len(),
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub mod write;

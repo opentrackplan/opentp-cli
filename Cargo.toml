@@ -1,6 +1,6 @@
 [package]
 name = "opentp"
-version = "0.16.1"
+version = "0.17.0"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -9,29 +9,42 @@ repository = "https://github.com/opentrackplan/opentp-cli"
 
 [features]
 embed-ui = []
+wasm = []
 
 [build-dependencies]
 serde_json = "1"
 sha2 = "0.10"
 
 [dependencies]
-ctrlc = { version = "3", features = ["termination"] }
-httparse = "1"
 indexmap = { version = "2", features = ["serde"] }
 memchr = "2"
 node-semver = "2.2"
 regex = "1"
 regress = { package = "southstar-regress", version = "1.0.13", default-features = false, features = ["std", "utf16", "prohibit-unsafe"] }
 ryu-js = "1"
-same-file = "1.0.6"
 saphyr-parser = "0.4"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-tempfile = "3"
 time = { version = "0.3.55", features = ["formatting"] }
 unicode-normalization = "0.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ctrlc = { version = "3", features = ["termination"] }
+httparse = "1"
+same-file = "1.0.6"
+tempfile = "3"
 ureq = { version = "3", features = ["json"] }
+
+[[example]]
+name = "portable"
+required-features = ["wasm"]
+
+[profile.browser]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"
 
 [profile.release]
 lto = "thin"

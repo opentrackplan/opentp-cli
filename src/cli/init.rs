@@ -64,7 +64,7 @@ fn scaffold(root: &Path, o: &InitOptions) -> Result<([String; 3], Plan), String>
         config["spec"]["targets"] =
             json!({"all":{"schema":{(name):{"type":"string","policy":"fixed"}}}});
     }
-    let settings = json!({"opentp":SPEC_VERSION,"cli":crate::migrate::cli_range(VERSION),"keygen":{"template":"{area}::{event}"}});
+    let settings = json!({"opentp":SPEC_VERSION,"keygen":{"template":"{area}::{event}"}});
     let texts = [
         format!(
             "# yaml-language-server: $schema=https://opentp.dev/schemas/{SPEC_VERSION}/opentp.schema.json\n{}",
@@ -150,6 +150,9 @@ fn inspect(
     files: &mut [File<'_>],
 ) -> Result<(), String> {
     let conflict = |path: &str| {
+        if path == "opentp.cli.yaml" {
+            return "Conflict at opentp.cli.yaml. Inspect the existing settings and CLI range. No existing settings were changed.".to_owned();
+        }
         format!(
             "Conflict at {path}. Keep the existing project and inspect it, or select an empty --root."
         )

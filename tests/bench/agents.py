@@ -165,36 +165,34 @@ def bench(exe, work, size, spec, mode, old, quick):
         sample_memory()
         if size == 1000:
             bytes_and_time('dictionary-page', lambda: call('get_dictionary', name='catalog'))
-            if not old:
-                def full():
-                    found = []
-                    raw = bytearray()
-                    args = {'name': 'catalog'}
-                    while True:
-                        page = call('get_dictionary', **args)
-                        raw.extend(page)
-                        data = load(page)
-                        found.extend(data['values'])
-                        if 'nextCursor' not in data:
-                            break
-                        args['cursor'] = data['nextCursor']
-                    assert found == list(range(24000))
-                    return raw
-                bytes_and_time('dictionary-all', full, True)
+            def full():
+                found = []
+                raw = bytearray()
+                args = {'name': 'catalog'}
+                while True:
+                    page = call('get_dictionary', **args)
+                    raw.extend(page)
+                    data = load(page)
+                    found.extend(data['values'])
+                    if 'nextCursor' not in data:
+                        break
+                    args['cursor'] = data['nextCursor']
+                assert found == list(range(24000))
+                return raw
+            bytes_and_time('dictionary-all', full, True)
         sample_memory()
         if mode == 'pin':
             return
-        if not old:
-            for n in (1, 10, 100):
-                source = '---\n'.join(event(spec, size + i, broad) for i in range(n))
-                review = load(call('preview_import', yaml=source))
-                assert review['errorCount'] == 0 and review['eventCount'] == n, str(review)[:240]
-                bytes_and_time(f'mcp-preview-{n}', lambda: call('preview_import', yaml=source), True)
+        for n in (1, 10, 100):
+            source = '---\n'.join(event(spec, size + i, broad) for i in range(n))
+            review = load(call('preview_import', yaml=source))
+            assert review['errorCount'] == 0 and review['eventCount'] == n, str(review)[:240]
+            bytes_and_time(f'mcp-preview-{n}', lambda: call('preview_import', yaml=source), True)
         sample_memory()
     finally:
         emit(**tag, operation='mcp-memory', sampledPeakKiB=peak or None)
         close(proc)
-    local = [] if old else ['--offline']
+    local = ['--offline']
     bytes_and_time('cli-validate', lambda: command('validate', '--json', *local), True)
     bytes_and_time('cli-export', lambda: command('generate', 'json', *local), True)
     if mode != 'sparse':
@@ -206,7 +204,7 @@ def bench(exe, work, size, spec, mode, old, quick):
         def preview():
             return command('import', batch, '--dry-run', '--json')
         bytes_and_time(f'cli-preview-{n}', preview, True)
-        flag = [] if old else ['--expect-preview', json.loads(preview())['previewId']]
+        flag = ['--expect-preview', json.loads(preview())['previewId']]
 
         def apply():
             return command('import', batch, '--json', *flag)
@@ -224,13 +222,13 @@ def bench(exe, work, size, spec, mode, old, quick):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('candidate', type=Path)
-    parser.add_argument('control', type=Path, help='verified published v0.15.0 binary')
+    parser.add_argument('control', type=Path, help='verified published v0.16.1 binary')
     parser.add_argument('--quick', action='store_true', help='one untimed qualification pass')
     parser.add_argument('--sizes', nargs='+', type=int, default=[100, 1000, 10000])
     options = parser.parse_args()
     for path in (options.candidate, options.control):
         version = subprocess.check_output([path.resolve(), '--version'], text=True).split()[1]
-        assert version == ('v0.15.0' if path == options.control else 'v0.16.1')
+        assert version == ('v0.16.1' if path == options.control else 'v0.17.0')
         emit(version=version, bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     profiles = [(n,'2026-11','sparse') for n in options.sizes]
     profiles += [(100,'2026-11','broad'),(1000,'2026-09','legacy'),(1000,'2026-11','pin')]

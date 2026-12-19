@@ -46,6 +46,7 @@ pub struct Options {
     pub cli_config: Option<PathBuf>,
     pub verbose: bool,
     pub json: bool,
+    pub locations: bool,
     pub fail_on: Vec<String>,
     pub check: bool,
     pub offline: bool,
@@ -116,6 +117,7 @@ const STRINGS: &[&str] = &[
 const SWITCHES: &[&str] = &[
     "offline",
     "follow",
+    "locations",
     "json",
     "full",
     "current-only",
@@ -305,6 +307,11 @@ impl Options {
         if has("base") && has("base-dir") {
             return Err("Use either --base or --base-dir".into());
         }
+        if has("locations")
+            && (!has("json") || has("fix") || !matches!(command, Command::Validate | Command::Diff))
+        {
+            return Err("--locations requires validate --json or diff --json without --fix".into());
+        }
         if has("format") && has("json") {
             return Err("Use either --format or --json".into());
         }
@@ -351,6 +358,7 @@ impl Options {
                 "limit" => command == Command::Coverage,
                 "offline" => matches!(command, Command::Validate | Command::Generate),
                 "fix" => matches!(command, Command::Validate | Command::Fix),
+                "locations" => matches!(command, Command::Validate | Command::Diff),
                 "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
                 "check" => matches!(command, Command::Migrate | Command::Generate),
                 "accept-required-values" | "to" => command == Command::Migrate,
@@ -377,6 +385,7 @@ impl Options {
                 "root" => o.root = v.into(),
                 "cli-config" => o.cli_config = Some(v.into()),
                 "verbose" => o.verbose = true,
+                "locations" => o.locations = true,
                 "json" => o.json = true,
                 "full" => o.full = true,
                 "current-only" => o.current_only = true,
@@ -503,6 +512,13 @@ impl Options {
                         return Err("--package requires generate kotlin".into());
                     }
                     crate::config::settings::kotlin_package(value)?;
+                }
+                if o.generator.as_deref() == Some("site")
+                    && (o.pretty.is_some() || o.file.is_some())
+                {
+                    return Err(
+                        "generate site does not accept --pretty, --no-pretty or --file".into(),
+                    );
                 }
                 if o.full && !matches!(o.generator.as_deref(), Some("json" | "yaml")) {
                     return Err("--full requires generate json or generate yaml".into());

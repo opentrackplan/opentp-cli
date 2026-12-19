@@ -167,7 +167,7 @@ pub(super) fn dictionaries_with(
                     "",
                     format!("Both {first} and {rel} exist; keep one ({first} is used)"),
                 )
-                .at(&label),
+                .for_dictionary(&label),
             );
             continue;
         }
@@ -175,13 +175,16 @@ pub(super) fn dictionaries_with(
         let doc = match read(&file) {
             Ok(d) => d,
             Err(msg) => {
-                issues.push(Issue::new("", msg).at(&label));
+                issues.push(Issue::new("", msg).for_dictionary(&label));
                 continue;
             }
         };
         let v = &doc.value;
         if !v.is_object() {
-            issues.push(Issue::new("", "Expected a mapping with 'opentp' and 'dict'").at(&label));
+            issues.push(
+                Issue::new("", "Expected a mapping with 'opentp' and 'dict'")
+                    .for_dictionary(&label),
+            );
             continue;
         }
         let mut current = Walk::new(&doc, false).issues;
@@ -228,7 +231,7 @@ pub(super) fn dictionaries_with(
                 },
             ));
         }
-        issues.extend(current.into_iter().map(|e| e.at(&label)));
+        issues.extend(current.into_iter().map(|e| e.for_dictionary(&label)));
     }
     Ok((dicts, issues))
 }

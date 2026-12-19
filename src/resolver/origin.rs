@@ -95,7 +95,18 @@ fn keyword<'a>(field: &Value, key: &'a str) -> Option<&'a str> {
 /// Follow the actual reference chain determined by the resolver. A field
 /// may acquire its presence and its value from different declarations.
 pub fn field(p: &Plan, e: &Event, shape: &Shape<'_>, name: &str, key: &str) -> Source {
-    let (mut t, mut v) = (shape.target, shape.version);
+    field_at(p, e, shape.target, shape.version, name, key)
+}
+
+pub(crate) fn field_at(
+    p: &Plan,
+    e: &Event,
+    target: &Target,
+    payload: &Version,
+    name: &str,
+    key: &str,
+) -> Source {
+    let (mut t, mut v) = (target, payload);
     let mut seen = std::collections::HashSet::new();
     while seen.insert((v.selector.as_deref(), v.key.as_str())) {
         if let Some(def) = v.own_schema.get(name)
@@ -124,7 +135,7 @@ pub fn field(p: &Plan, e: &Event, shape: &Shape<'_>, name: &str, key: &str) -> S
         v = &t.versions[parent];
     }
     for path in [
-        ["spec", "targets", &shape.target.target, "schema"],
+        ["spec", "targets", &target.target, "schema"],
         ["spec", "targets", "all", "schema"],
         ["spec", "events", "payload", "schema"],
     ] {
@@ -137,8 +148,8 @@ pub fn field(p: &Plan, e: &Event, shape: &Shape<'_>, name: &str, key: &str) -> S
         }
     }
     if key.is_empty() {
-        version(p, e, shape.target, shape.version)
+        version(p, e, target, payload)
     } else {
-        field(p, e, shape, name, "")
+        field_at(p, e, target, payload, name, "")
     }
 }

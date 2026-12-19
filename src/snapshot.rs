@@ -1,20 +1,23 @@
 //! Each successful reload owns a new set of derived indexes and cached checks.
+#[cfg(not(target_arch = "wasm32"))]
 use crate::{
     cli::Options,
-    config::{self, application, files, plan::Plan, settings, tracker},
-    diagnostics::{Issue, Log},
+    config::{self, application, files, settings},
+    diagnostics::Log,
     generators,
-    model::{Event, array},
     parser::Document,
     revision::{Signature, confine},
+};
+use crate::{
+    config::{plan::Plan, tracker},
+    diagnostics::Issue,
+    model::{Event, array},
     search::{self, TrigramIndex},
     validation::{Validator, overlap::OverlapIndex},
 };
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
-};
+use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
+#[cfg(not(target_arch = "wasm32"))]
+use std::{path::Path, sync::Arc};
 
 pub struct Snapshot {
     pub plan: Plan,
@@ -32,6 +35,7 @@ pub struct Snapshot {
     overlap: OnceLock<OverlapIndex>,
 }
 impl Snapshot {
+    #[cfg(not(target_arch = "wasm32"))]
     fn new(
         mut plan: Plan,
         fail_on: Vec<String>,
@@ -42,6 +46,29 @@ impl Snapshot {
             confine(&plan)?;
         }
         plan.load(quiet())?;
+        let mut snapshot = Self::from_loaded(plan, fail_on, generation, inspection);
+        let (problems, warnings) = if inspection {
+            let mut validator = Validator::new(&snapshot.plan, &[], false);
+            validator.overlap = settings::Severity::Off;
+            validator.all().into_iter().partition(Issue::is_error)
+        } else {
+            (
+                generators::load_errors(&snapshot.plan, &snapshot.tracker),
+                Vec::new(),
+            )
+        };
+        snapshot.problems = problems;
+        snapshot.warnings = warnings;
+        Ok(snapshot)
+    }
+
+    /// The caller loads and verifies the plan. Both targets build identical indexes here.
+    pub(crate) fn from_loaded(
+        mut plan: Plan,
+        fail_on: Vec<String>,
+        generation: u64,
+        inspection: bool,
+    ) -> Self {
         plan.events
             .sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         let mut keys = HashMap::new();
@@ -68,29 +95,23 @@ impl Snapshot {
             &plan.config,
             &plan.tracker_origin,
         );
-        let (problems, warnings) = if inspection {
-            let mut validator = Validator::new(&plan, &[], false);
-            validator.overlap = settings::Severity::Off;
-            validator.all().into_iter().partition(Issue::is_error)
-        } else {
-            (generators::load_errors(&plan, &tracker), Vec::new())
-        };
-        Ok(Self {
+        Self {
             plan,
             fail_on,
             generation,
             revision: String::new(),
             tracker,
-            problems,
-            warnings,
+            problems: Vec::new(),
+            warnings: Vec::new(),
             inspection,
             keys,
             aliases,
             search: OnceLock::new(),
             validation: OnceLock::new(),
             overlap: OnceLock::new(),
-        })
+        }
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn inspect(options: &Options, log: Log) -> Result<Self, String> {
         let root = files::absolute(&options.root);
         if options.command == crate::cli::Command::Diff && config::find(&root).is_none() {
@@ -145,6 +166,7 @@ impl Snapshot {
         }
         Ok(())
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn ambiguous_alias(&self, key: &str) -> bool {
         !self.keys.contains_key(key) && self.aliases.get(key) == Some(&None)
     }
@@ -208,9 +230,11 @@ impl Snapshot {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn quiet() -> Log {
     Log::new("fatal", false).expect("known level")
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Document, String> {
     let file =
         config::find(root).ok_or_else(|| format!("opentp.yaml not found in {}", root.display()))?;
@@ -224,6 +248,7 @@ pub(crate) fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Docume
         )
     })
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Store {
     inspection: bool,
     root: PathBuf,
@@ -232,6 +257,7 @@ pub struct Store {
     snapshot: Option<(Signature, Arc<Snapshot>)>,
     generation: u64,
 }
+#[cfg(not(target_arch = "wasm32"))]
 impl Store {
     pub fn new(options: &Options) -> Self {
         Self {

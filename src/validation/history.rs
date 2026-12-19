@@ -24,7 +24,11 @@ pub(crate) fn issues<'a>(
             let message = format!(
                 "The same logical event path also exists as '{other}'. Keep a single YAML file."
             );
-            out.push(Issue::new("", message).with_rule("eventPath").at(&e.path));
+            out.push(
+                Issue::new("", message)
+                    .with_rule("eventPath")
+                    .for_event(&e.path),
+            );
         }
         let key = if proposed_keys {
             e.expected.as_deref().unwrap_or(&e.key)
@@ -38,7 +42,7 @@ pub(crate) fn issues<'a>(
                     format!("Duplicate event key '{key}' (already used in '{first}')"),
                 )
                 .with_rule("historyAlias")
-                .at(&e.path),
+                .for_event(&e.path),
             );
         } else {
             owners.insert(key, format!("{} event.key", e.path));
@@ -57,7 +61,7 @@ pub(crate) fn issues<'a>(
                 out.push(
                     Issue::new(&at, format!("Alias '{name}' is already owned by {owner}"))
                         .with_rule("historyAlias")
-                        .at(&event.path),
+                        .for_event(&event.path),
                 );
             } else {
                 owners.insert(name, format!("{} {at}", event.path));
@@ -73,7 +77,7 @@ pub(crate) fn issues<'a>(
                 out.push(
                     Issue::new(SUCCESSOR, message)
                         .with_rule("replacement")
-                        .at(&event.path),
+                        .for_event(&event.path),
                 );
             }
         }
@@ -99,7 +103,7 @@ pub(crate) fn issues<'a>(
                         format!("Replacement cycle: {cycle} -> {}", event.path),
                     )
                     .with_rule("replacement")
-                    .at(&event.path),
+                    .for_event(&event.path),
                 );
                 break;
             }

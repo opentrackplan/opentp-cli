@@ -130,16 +130,19 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
         local = dir;
         (local.path().to_owned(), Some(hash))
     };
-    let base = Snapshot::inspect(
-        &Options {
-            command: Command::Diff,
-            root,
-            ..Options::default()
-        },
-        log,
-    )
-    .map_err(|e| format!("Base plan: {e}"))?;
-    let head = Snapshot::inspect(o, log).map_err(|e| format!("Working plan: {e}"))?;
+    let (base, mut before) = crate::locations::capture(o.locations, || {
+        Snapshot::inspect(
+            &Options {
+                command: Command::Diff,
+                root,
+                ..Options::default()
+            },
+            log,
+        )
+    });
+    let base = base.map_err(|e| format!("Base plan: {e}"))?;
+    let (head, mut after) = crate::locations::capture(o.locations, || Snapshot::inspect(o, log));
+    let head = head.map_err(|e| format!("Working plan: {e}"))?;
     let mut data = compare(&base, &head, commit)?;
     let failed: Vec<_> = o
         .fail_on
@@ -153,6 +156,11 @@ pub(crate) fn run(o: &Options, log: Log) -> Result<u8, String> {
         })
         .collect();
     data["failedPolicies"] = json!(failed);
+    if o.locations {
+        before.changes(&base, &mut data, "before");
+        after.changes(&head, &mut data, "after");
+        after.pairs(&head, &mut data);
+    }
     if o.json {
         report(&data)?;
     } else {

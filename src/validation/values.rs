@@ -9,6 +9,7 @@ use crate::{
     resolver::{
         Effective, effective,
         layers::{Base, BaseField, restriction},
+        origin,
     },
 };
 use serde_json::{Value, json};
@@ -266,11 +267,15 @@ impl Validator<'_> {
                 for (&name, entry) in &fields {
                     let Some(w) = entry.event else { continue };
                     let at = format!("{prefix}.{name}");
+                    let first_issue = out.len();
                     if entry.base.is_none() {
                         out.push(Issue::new(
                             at,
                             unknown_field(name, target, base.fields.keys().map(String::as_str)),
                         ));
+                        if self.locations {
+                            out[first_issue].declaration(origin::field_at(p, e, t, v, name, ""));
+                        }
                         continue;
                     }
                     if p.profile() == crate::Spec::November {
@@ -337,6 +342,40 @@ impl Validator<'_> {
                     } else if p.profile() == crate::Spec::November {
                         self.check_metadata(&site, true, out);
                     }
+                    if self.locations && out.len() > first_issue {
+                        let own = format!("{}.{name}", v.written_path);
+                        for issue in &mut out[first_issue..] {
+                            // Target selectors, field names and version IDs may contain dots.
+                            // Resolve the effective field before discarding the typed context.
+                            let suffix = issue
+                                .path
+                                .strip_prefix(&at)
+                                .or_else(|| issue.path.strip_prefix(&own))
+                                .and_then(|s| s.strip_prefix('.'))
+                                .unwrap_or_default();
+                            let key = if suffix.starts_with("items.") {
+                                "items"
+                            } else if suffix.starts_with("enum[") {
+                                "enum"
+                            } else {
+                                suffix
+                            };
+                            let mut source = origin::field_at(p, e, t, v, name, key);
+                            if source.segments.last().is_some_and(|s| s == "items")
+                                && let Some(part) = suffix.strip_prefix("items.")
+                            {
+                                source.segments.push(part.to_owned());
+                            }
+                            if key == "enum"
+                                && let Some(index) = suffix
+                                    .strip_prefix("enum[")
+                                    .and_then(|s| s.strip_suffix(']'))
+                            {
+                                source.segments.push(index.to_owned());
+                            }
+                            issue.declaration(source);
+                        }
+                    }
                 }
                 if !exempt {
                     for (name, b) in &base.fields {
@@ -349,7 +388,14 @@ impl Validator<'_> {
                             out.push(Issue::new(
                                 format!("{prefix}.{name}"),
                                 format!("Field '{name}' has policy '{policy}': {need}"),
-                            ))
+                            ));
+                            if self.locations {
+                                let mut source = origin::version(p, e, t, v).append(&["schema"]);
+                                if v.own_schema.get(name).is_some() {
+                                    source.segments.push(name.to_owned());
+                                }
+                                out.last_mut().unwrap().declaration(source);
+                            }
                         }
                     }
                 }

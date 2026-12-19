@@ -33,6 +33,10 @@ for (const [installer, pin] of [
     assert.ok(read(file).includes(pin), `${file} must show the current installer pin: ${pin}`);
   }
 }
+assert.ok(read("action.yml").includes(`default: '${version}'`));
+assert.ok(read("examples/ci/github.yml").includes(`uses: opentrackplan/opentp-cli@v${version}`));
+assert.ok(read("examples/ci/gitlab/job.yml").includes(`OPENTP_VERSION: "${version}"`));
+assert.ok(read("examples/ci/gitlab/review-tracking-plan.sh").includes(`version=${version}\n`));
 const skill = "skills/opentp-tracking-plan";
 const agentGuide = read("docs/agents.md");
 assert.ok(agentGuide.includes(`opentp-cli-${version}/skills/opentp-tracking-plan`));

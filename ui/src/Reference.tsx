@@ -12,15 +12,12 @@ import {
 } from 'lucide-react'
 import {
   dictionaryLink,
-  endpoint,
   eventLink,
   groupName,
   label,
   useRemote,
   type Detail,
-  type DictionaryDetail,
   type Field,
-  type Overlaps,
   type Plan,
   type Trial,
   type Version,
@@ -106,7 +103,7 @@ function Pairs({
   version: Version
   onTry: Try
 }) {
-  const response = useRemote<Overlaps>(endpoint('overlap', plan.generation, { event: detail.key, target }))
+  const response = useRemote('overlap', plan.generation, { event: detail.key, target })
   const pairs = response?.data?.pairs.flatMap((pair) => {
     const i = pair.keys.indexOf(detail.key)
     return pair.relations
@@ -280,7 +277,7 @@ function FieldRow({ f, selected }: { f: Field; selected: boolean }) {
 }
 type Props = { plan: Plan; route: URLSearchParams; onTry: Try; eventKey: string }
 export function Reference({ plan, route, onTry, eventKey }: Props) {
-  const result = useRemote<Detail>(endpoint('event', plan.generation, { key: eventKey }))
+  const result = useRemote('event', plan.generation, { key: eventKey })
   const e = result?.data
   if (!e)
     return (
@@ -453,7 +450,7 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
 }
 
 export function DictionaryView({ plan, name }: { plan: Plan; name: string }) {
-  const response = useRemote<DictionaryDetail>(endpoint('dictionary', plan.generation, { name }))
+  const response = useRemote('dictionary', plan.generation, { name })
   const [q, setQ] = useState('')
   const d = response?.data
   if (!d) return <div className="empty">{response?.error || 'Loading dictionary…'}</div>

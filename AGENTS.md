@@ -1,6 +1,6 @@
 # opentp-cli contributor guide
 
-OpenTrackPlan's reference CLI is a single Rust package with two Cargo targets, the command in
+OpenTrackPlan's reference CLI is a single Rust package with the command in
 `src/main.rs` and its internal library in `src/lib.rs`. The distribution is one standalone binary
 per platform. Keep `publish = false`. The obsolete npm package is unrelated to this distribution.
 The [contributor guide](CONTRIBUTING.md) contains the module map and release checklist.
@@ -59,6 +59,11 @@ python3 tests/agents/search.py ./target/release/opentp
 node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs ./target/release/opentp
 node ui/coverage-browser.mjs ./target/release/opentp
+node ui/site-browser.mjs ./target/release/opentp
+node tests/compat/site.mjs ./target/release/opentp
+node tests/ci/start.mjs ./target/release/opentp
+node tests/ci/review.mjs ./target/release/opentp
+(cd tests/editor && npm ci --ignore-scripts && npm test)
 node tests/services/native.mjs ./target/release/opentp
 node tests/services/live.mjs ./target/release/opentp
 node --test scripts/release-guards.test.mjs
@@ -75,6 +80,11 @@ and September tags. Historical input formats are covered by specification exampl
 Keep expected results independent of the code under test. Add new cases to Rust tests
 or the executable checks. Exercise all mutating commands on copies. Check status,
 both streams and the file tree after success and failure.
+
+The [portable engine checks](tests/compat/README.md#portable-reference) are separate.
+The optional `wasm` feature exposes a build-time fixture projection. No WebAssembly
+or example archive ships inside the native executable. The reusable views use the
+source interface in `ui/src/api.ts`. Keep local HTTP transport in `ui/src/live.ts`.
 
 ## Supported plan versions
 

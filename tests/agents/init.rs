@@ -47,7 +47,9 @@ fn init_previews_empty_and_populated_checkouts_without_guessing_an_identity() {
     );
     let (mut store, _) = start(&project);
     let p = &store.current().unwrap().plan;
-    assert_eq!(p.settings["cli"], ">=0.16 <0.17");
+    assert!(p.settings.get("cli").is_none());
+    assert_eq!(p.settings["opentp"], "2026-11");
+    assert_eq!(p.settings["keygen"]["template"], "{area}::{event}");
     assert_eq!(p.config["info"]["title"], "Shop: 'go' #1");
     assert_eq!(p.config["info"]["version"], "1");
     assert_eq!(
@@ -180,4 +182,64 @@ fn init_rejects_links_and_dangling_links() {
     let before = tree(root);
     report(root, &args, 1);
     assert_eq!(tree(root), before);
+}
+
+#[test]
+fn init_never_replaces_a_previous_or_custom_cli_range() {
+    for pin in [">=0.16 <0.17", ">=0.16.1 <0.18", "0.17.0"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let args = ["init", "--target", "web"];
+        report(root, &args, 0);
+        let path = root.join("opentp.cli.yaml");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# yaml-language-server: $schema="));
+        fs::write(&path, format!("{text}cli: \"{pin}\"\n")).unwrap();
+        let before = tree(root);
+        for mode in [vec!["init", "--target", "web", "--dry-run"], args.to_vec()] {
+            let conflict = report(root, &mode, 1);
+            assert_eq!(conflict["written"], false);
+            assert!(conflict.to_string().contains("CLI range"));
+            assert_eq!(tree(root), before);
+        }
+        let result = run(
+            root,
+            &["validate", "--offline", "--json"],
+            if pin.ends_with("<0.17") { 2 } else { 0 },
+        );
+        if pin.ends_with("<0.17") {
+            assert!(String::from_utf8_lossy(&result.stderr).contains(pin));
+        }
+        assert_eq!(tree(root), before);
+    }
+}
+
+#[test]
+fn site_respects_profile_and_preflights_every_output() {
+    for version in PROFILES {
+        let dir = fixture(version);
+        let root = dir.path();
+        let file = root.join("opentp.cli.yaml");
+        let text = fs::read_to_string(&file).unwrap();
+        fs::write(&file,format!("{text}generate:\n  run:\n    - {{generator: json, output: out/plan.json}}\n    - {{generator: site, output: out/index.html}}\n")).unwrap();
+        let before = tree(root);
+        let code = if cfg!(feature = "embed-ui") { 0 } else { 2 };
+        let stdout = run(root, &["generate", "site", "--offline"], code);
+        let all = run(root, &["generate", "--offline"], code);
+        if cfg!(feature = "embed-ui") {
+            assert_eq!(
+                stdout.stdout,
+                fs::read(root.join("out/index.html")).unwrap()
+            );
+            let html = String::from_utf8(stdout.stdout).unwrap();
+            assert!(html.contains(&format!("\"spec\":\"{version}\"")));
+            assert!(html.contains("\"events\":[]"));
+            run(root, &["generate", "--check", "--offline"], 0);
+        } else {
+            for result in [stdout, all] {
+                assert!(String::from_utf8_lossy(&result.stderr).contains("--features embed-ui"));
+            }
+            assert_eq!(tree(root), before);
+        }
+    }
 }

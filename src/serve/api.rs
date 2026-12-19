@@ -8,7 +8,7 @@ use crate::{
     config::plan::Plan,
     inspection::{inspect, protected},
     matching,
-    model::{Event, array, display, entries, numbers, text},
+    model::{Event, array, entries, numbers, text},
     resolver::{
         EventView,
         origin::{self, Source},
@@ -16,7 +16,6 @@ use crate::{
     snapshot::{Snapshot, Store},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 
 fn select(v: &Value, keys: &[&str]) -> Value {
     Value::Object(
@@ -151,27 +150,6 @@ fn event(p: &Plan, e: &Event) -> Value {
     out["payload"] = Value::Array(payload);
     out
 }
-fn search(s: &Snapshot, q: &str) -> Value {
-    let keys = s
-        .ranked(q, s.plan.events.len())
-        .into_iter()
-        .map(|(e, _, _)| &e.key)
-        .collect::<Vec<_>>();
-    let query = crate::search::normalize(q);
-    let names = s
-        .plan
-        .dicts
-        .iter()
-        .filter(|(k, vals)| {
-            crate::search::normalize(k).contains(&query)
-                || vals
-                    .iter()
-                    .any(|v| crate::search::normalize(&display(v)).contains(&query))
-        })
-        .map(|(k, _)| k)
-        .collect::<BTreeSet<_>>();
-    json!({"keys":keys,"dictionaries":names})
-}
 pub(super) fn request(
     store: &mut Store,
     path: &str,
@@ -249,7 +227,7 @@ pub(super) fn request(
                 .ok_or((404, "Unknown event"))?;
             event(&s.plan, e)
         }
-        "/api/search" => search(
+        "/api/search" => crate::search::reference(
             s,
             get("q")
                 .filter(|q| !q.trim().is_empty() && q.len() <= 1024)

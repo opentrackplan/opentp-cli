@@ -3,22 +3,24 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { fixture as makePlan } from './review.mjs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const [candidate, baseline, output] = process.argv.slice(2)
 const hashes = {
-  'darwin-arm64': '27fda475f7c53dded565e15a450cc44d8a97042329e39cd9d469dbd21529bcab',
-  'darwin-x64': '2ac2e86db8410e625783b0103f51f441c47397c74d4983b2b3b3dcab2184eeae',
-  'linux-x64': '3e27874ab045b04bc4f18b7a67567969371539f664bad673a456f3c3512514ea',
-  'win32-x64': '7938fea139967b4b6a7533f00d18d231a5619191af5d80a9183d04ff50183fcf',
+  'darwin-arm64': '506d46e853240e143ee206a247e0dc46b9409c6d59db8cd3a3158213dd2bf4b1',
+  'darwin-x64': '6c519dd9de269de155e48997822b095499f8275403b01034733abc8eac56e770',
+  'linux-x64': '0d94a9dd5fe1eae24665eaccfc2ae4ee2a78248247508359b716df96ec12a42b',
+  'win32-x64': 'fe14fdfc1f4143b11504267bafc990a211e8e8d461ea766f75399a4161d2fad8',
 }
 const target = process.platform + '-' + process.arch
 assert.equal(
   createHash('sha256').update(readFileSync(baseline)).digest('hex'),
   hashes[target],
-  'The comparison executable must match the published 0.15.0 checksum',
+  'The comparison executable must match the published 0.16.1 checksum',
 )
 
 const fixture = fileURLToPath(new URL('../data/silver/', import.meta.url))
@@ -44,19 +46,38 @@ const builds = [baseline, candidate].map((path) => {
   assert.match(version, /^v\d+\.\d+\.\d+$/)
   return { exe, version, bytes, versionMs: [], matchMs: [] }
 })
-assert.equal(builds[0].version, 'v0.15.0')
+assert.equal(builds[0].version, 'v0.16.1')
 const control = launch(builds[0].exe, args).text
 assert.equal(JSON.parse(control).outcome, 'matched')
 assert.ok(launch(builds[1].exe, args).text === control, 'The fixture report changed')
-for (let sample = 0; sample < 9; sample++) {
-  for (const build of sample % 2 ? builds.toReversed() : builds) {
-    build.versionMs.push(launch(build.exe, ['--version']).ms)
-    const result = launch(build.exe, args)
-    assert.ok(result.text === control, 'The fixture report changed')
-    build.matchMs.push(result.ms)
+const plan = mkdtempSync(join(tmpdir(), 'opentp-startup-'))
+const validation = ['validate', '--root', join(fixture, 'plan'), '--offline', '--json']
+const comparison = ['diff', '--root', plan, '--base-dir', plan, '--json']
+const extras = ['validationMs', 'comparisonMs']
+for (const build of builds) for (const key of extras) build[key] = []
+try {
+  makePlan(plan, 1000)
+  const expected = [validation, comparison].map((cmd) => launch(builds[0].exe, cmd).text)
+  for (const [i, cmd] of [validation, comparison].entries())
+    assert.equal(launch(builds[1].exe, cmd).text, expected[i])
+  for (let sample = 0; sample < 9; sample++) {
+    for (const build of sample % 2 ? builds.toReversed() : builds) {
+      build.versionMs.push(launch(build.exe, ['--version']).ms)
+      const result = launch(build.exe, args)
+      assert.ok(result.text === control, 'The fixture report changed')
+      build.matchMs.push(result.ms)
+      for (const [i, cmd] of [validation, comparison].entries()) {
+        const next = launch(build.exe, cmd)
+        assert.equal(next.text, expected[i])
+        build[extras[i]].push(next.ms)
+      }
+    }
   }
+} finally {
+  rmSync(plan, { recursive: true, force: true })
 }
-const results = builds.map(({ version, bytes, versionMs, matchMs }) => ({ version, bytes, versionMs, matchMs }))
+const results = builds.map(({ exe, ...data }) => data)
+assert.ok(results[1].bytes - results[0].bytes <= 512 * 1024, 'Executable grew by more than 512 KiB')
 const summary = JSON.stringify({ target, results })
 console.log(summary)
 writeFileSync(output, summary + '\n')
@@ -67,9 +88,12 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     '',
     'Medians of nine fresh processes after warm-up. Both versions returned the same match report.',
     '',
-    '| Release | Bytes | Version (ms) | One hit (ms) |',
-    '| --- | ---: | ---: | ---: |',
-    ...results.map((r) => `| ${r.version} | ${r.bytes} | ${median(r.versionMs)} | ${median(r.matchMs)} |`),
+    '| Release | Bytes | Version (ms) | One hit (ms) | Validate (ms) | Diff 1,000 (ms) |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |',
+    ...results.map(
+      (r) =>
+        `| ${r.version} | ${r.bytes} | ${median(r.versionMs)} | ${median(r.matchMs)} | ${median(r.validationMs)} | ${median(r.comparisonMs)} |`,
+    ),
     '',
   ]
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')

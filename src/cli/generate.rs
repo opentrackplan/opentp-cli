@@ -190,7 +190,11 @@ pub(super) fn run(o: &Options, log: Log) -> Result<u8, String> {
     if !problems.is_empty() {
         return Err(problems.join("\n✗ "));
     }
-    if o.check {
+    let site = runs.iter().any(|r| r.name == "site");
+    if site {
+        generators::site_available()?;
+    }
+    if o.check || site {
         unique_destinations(&runs, &o.root)?;
     }
     if plan.template().is_empty()

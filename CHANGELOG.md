@@ -8,6 +8,20 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.17.0] - 2026-12-20
+
+### Added
+
+- Review one plan in GitHub Actions with the versioned repository action. Pull requests validate offline and compare the selected head with its merge base. Choose a counts-only summary for private plans. A tested GitLab job uses the same CLI policies.
+- Add `--locations` to `validate --json` and `diff --json` for relative declarations and one-based positions when available. Existing JSON invocations remain unchanged.
+- Export a searchable, single-file HTML reference with `opentp generate site --offline -o index.html`. Check the same bytes with `--check`. Review names and taxonomy before sharing.
+- Reuse the Rust matcher and search over reviewed reference data in a WebAssembly build. The native executable remains standalone.
+
+### Changed
+
+- New `opentp init` settings retain the specification header and key template and omit the optional CLI range. Existing files are never widened or overwritten. Migration keeps its separate range policy.
+- CLI 0.17 reads 2026-09 and 2026-11. Before switching a pinned 0.16 repository, verify both executables and land a compatible range in a separate change. Use that commit as the comparison base. See [versions and upgrades](https://github.com/opentrackplan/opentp-cli/blob/v0.17.0/docs/compatibility.md).
+
 ## [0.16.1] - 2026-12-19
 
 ### Fixed

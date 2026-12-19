@@ -135,7 +135,8 @@ struct OfflineReport {
 }
 
 fn validate(options: &Options, log: Log) -> Result<u8, String> {
-    let mut plan = open(options, log)?;
+    let (plan, mut sources) = crate::locations::capture(options.locations, || open(options, log));
+    let mut plan = plan?;
     let mut blocked = Vec::new();
     if options.command == Command::Fix {
         let november = plan.profile() == crate::Spec::November;
@@ -160,7 +161,8 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
         }
     }
     log.debug("Starting validation");
-    let validator = Validator::new(&plan, &options.fail_on, !options.offline);
+    let mut validator = Validator::new(&plan, &options.fail_on, !options.offline);
+    validator.locations = options.locations;
     let mut results = validator.all();
     let skipped = validator.checks.skipped_ids();
     results.extend(blocked);
@@ -173,13 +175,20 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
         skipped_checks: crate::checks::skipped_checks(&skipped),
     });
     if options.json {
-        report(&ValidationReport {
+        let result = ValidationReport {
             success,
             offline,
             events,
             errors,
             warnings,
-        })?;
+        };
+        if options.locations {
+            let mut json = serde_json::to_value(&result).map_err(|e| e.to_string())?;
+            sources.diagnostics(&plan, &mut json, &result.errors, &result.warnings);
+            report(&json)?;
+        } else {
+            report(&result)?;
+        }
     } else {
         for issues in [&errors, &warnings] {
             if !issues.is_empty() {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Play, Trash2 } from 'lucide-react'
-import { ApiError, endpoint, eventLink, request, type Plan, type Report, type Trial } from './api'
+import { ApiError, useSource, eventLink, type Plan, type Report, type Trial } from './api'
 import { Modal } from './common'
 
-function Results({ report, close }: { report: Report; close: () => void }) {
+export function Results({ report, close }: { report: Report; close: () => void }) {
   const Valid = report.outcome === 'matched' ? CircleCheck : CircleAlert
   return (
     <section aria-label="Match results" className="results">
@@ -50,6 +50,7 @@ function Results({ report, close }: { report: Report; close: () => void }) {
 }
 
 export default function TryHit({ trial, plan, close }: { trial: Trial; plan?: Plan; close: () => void }) {
+  const source = useSource()
   const [target, setTarget] = useState(trial.target)
   const [raw, setRaw] = useState(trial.raw)
   const [current, setCurrent] = useState(false)
@@ -79,15 +80,7 @@ export default function TryHit({ trial, plan, close }: { trial: Trial; plan?: Pl
     setBusy(true)
     try {
       // Preserve duplicate keys and numeric tokens for Rust.
-      const res = await request<Report>(
-        endpoint('match', plan.generation, { target, currentOnly: String(current) }),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: raw,
-          signal: controller.signal,
-        },
-      )
+      const res = await source.match(plan.generation, target, current, raw, controller.signal)
       if (!controller.signal.aborted) setResult(res)
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof ApiError ? e.message : 'Local server unavailable')

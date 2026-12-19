@@ -30,6 +30,7 @@ Generators:
   yaml                   Export the same resolved plan as YAML
   template               Render events using a template file
   kotlin                 Typed Kotlin calls for Snowplow or a generic tracker
+  site                   Single offline HTML reference with local search and version history
   swift                  Typed Swift calls for Snowplow or a generic tracker
   ts                     TypeScript module of one target: a typed function per event that calls
                          the tracker (snowplow, generic; imports nothing)
@@ -55,6 +56,7 @@ Options (validate, generate):
 Options (validate, fix):
   -f, --fix                        Same as the 'fix' command
   --json                           Print the result as one JSON document on stdout
+  --locations                      Include source locations with validate --json
   --fail-on <id>[,<id>...]         Report these tool rules as errors:
                                    overlap, unknownCheck, unmatchedEventPath
                                    (repeatable; default severity: warning)
@@ -66,7 +68,7 @@ Options (generate):
   --pretty / --no-pretty           Pretty-print JSON (default: --pretty)
   --full                           Include raw payloads and version history (json and yaml)
   --package <name>                 Kotlin package (default: opentp.generated)
-  --target <id>                    Limit resolved JSON/YAML or generated code to this target
+  --target <id>                    Limit JSON/YAML, site or generated code to this target
                                    (with --full, filter events and retain all covered targets)
   --taxonomy <field>=<value>       Only events whose taxonomy field has this value (repeatable;
                                    the same field twice matches either value)
@@ -92,6 +94,7 @@ Options (coverage):
 Options (diff):
   --base <ref>                     Exact local Git revision (default: HEAD)
   --base-dir <dir>                 Compare with another plan directory instead of Git
+  --locations                      Include before and after locations with diff --json
   --json, --format <format>        Use --json or --format text|json|markdown
   --fail-on <id>[,<id>...]         Exit 1 for breaking or new-overlap (repeatable)
   Each side uses its own settings. The --cli-config option is unavailable.

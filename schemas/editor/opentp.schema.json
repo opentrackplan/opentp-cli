@@ -1,0 +1,10 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://opentp.dev/schemas/cli/editor/opentp.schema.json",
+  "title": "OpenTrackPlan editor selector",
+  "description": "Use the declared format of a tracking plan. A versioned modeline can select a single schema directly.",
+  "oneOf": [
+    { "$ref": "https://opentp.dev/schemas/2026-11/opentp.schema.json" },
+    { "$ref": "https://opentp.dev/schemas/2026-09/opentp.schema.json" }
+  ]
+}

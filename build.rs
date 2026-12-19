@@ -89,7 +89,14 @@ fn main() {
     let mut assets = vec![];
     files(&dist, &dist, &mut assets);
     assets.sort();
-    assets.retain(|name| name != "opentp.json");
+    // This file is verified by the shared manifest but never routed by serve.
+    assert_eq!(data["site"].as_object().unwrap().len(), 1);
+    assert_eq!(
+        digest(dist.join("site.template")),
+        data["site"]["site.template"],
+        "changed offline template"
+    );
+    assets.retain(|name| !matches!(name.as_str(), "opentp.json" | "site.template"));
     assert_eq!(
         assets.len(),
         data["assets"].as_object().unwrap().len(),

@@ -1,5 +1,6 @@
 pub mod pattern;
 pub mod rules;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod webhook;
 
 use crate::{
@@ -47,17 +48,23 @@ pub struct Checks<'a> {
     bindings: &'a Value,
     pub plan_webhooks: &'a [String],
     pub skipped: RefCell<IndexSet<String>>,
+    #[cfg(not(target_arch = "wasm32"))]
     webhooks: bool,
+    #[cfg(not(target_arch = "wasm32"))]
     client: webhook::Client,
 }
 impl<'a> Checks<'a> {
     pub fn new(spec: &'a Value, bindings: &'a Value, webhooks: bool) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let _ = webhooks;
         Self {
             spec,
             bindings,
             plan_webhooks: &[],
             skipped: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
             webhooks,
+            #[cfg(not(target_arch = "wasm32"))]
             client: Default::default(),
         }
     }
@@ -177,6 +184,8 @@ impl<'a> Checks<'a> {
         )
     }
     pub fn run(&self, value: &Value, checks: &Value, ctx: &Value) -> Vec<Value> {
+        #[cfg(target_arch = "wasm32")]
+        let _ = ctx;
         let mut results = vec![];
         for (id, params) in entries(checks) {
             if params == false {
@@ -202,12 +211,19 @@ impl<'a> Checks<'a> {
                     )
                 }
                 Kind::Binding if self.is_webhook(id) => {
-                    if !self.webhooks {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if self.webhooks {
+                        self.client
+                            .call(value, &self.bindings[id]["webhook"], ctx, params)
+                    } else {
                         self.skipped.borrow_mut().insert(id.clone());
                         continue;
                     }
-                    self.client
-                        .call(value, &self.bindings[id]["webhook"], ctx, params)
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        self.skipped.borrow_mut().insert(id.clone());
+                        continue;
+                    }
                 }
                 kind => {
                     let (name, params) = if kind == Kind::Binding {

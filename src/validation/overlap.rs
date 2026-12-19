@@ -498,7 +498,7 @@ impl Attached {
         let count: usize = self.counts.iter().sum();
         let make = |message: String| {
             let issue = Issue::new("payload", message)
-                .at(&event.path)
+                .for_event(&event.path)
                 .with_rule("overlap");
             if error { issue } else { issue.warning() }
         };

@@ -23,7 +23,11 @@ opentp diff --base-dir ../old-plan --root ./new-plan
 
 Git runs locally to read committed trees and blobs. No checkout, filters, hooks, remote fetches or generator runs are needed. Git input requires a regular UTF-8 tree without links or submodules under the selected root. The limits are 32 MiB for the tree listing, 8 MiB per YAML file and 128 MiB of YAML in total. Invalid or incomplete inputs, including incompatible CLI ranges, stop the comparison. Fix the indicated side first.
 
-When upgrading to 0.16, review the [CLI range](/cli/config#upgrading-the-cli) in a separate change. Use that commit as the baseline. A pin ending at `<0.16` excludes this binary. Only allow `>=0.15 <0.17` if your settings and workflows support both lines.
+When upgrading from 0.16, review the [CLI range](/cli/compatibility) in a separate change. Use that commit as the baseline. A pin ending at `<0.17` excludes this binary.
+
+## Source locations
+
+Use `opentp diff --base "$base_sha" --json --locations` for [CI](/cli/ci). Existing `beforeSource` and `afterSource` declarations stay unchanged. Optional `beforeLocation` and `afterLocation` describe the corresponding side. A deletion can have only a base location. For each new overlap, `locations` follows `keys` order and refers to the related head-side event definitions. An entry can be null when unknown. Inspect the change itself to identify the cause. See [position conventions](/cli/validate#source-locations).
 
 ## Read the report
 

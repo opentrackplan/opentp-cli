@@ -478,3 +478,27 @@ fn configured_client_runs_apply_local_options_and_never_write_files() {
     assert!(oversized.contains("256 KB"), "{oversized}");
     assert!(!root.join("out").exists());
 }
+
+#[test]
+fn configured_site_is_terminal_only_and_does_not_block_other_tools() {
+    let dir = plan();
+    let setting = dir.path().join("opentp.cli.yaml");
+    let mut cfg = opentp::parser::parse(&fs::read_to_string(&setting).unwrap())
+        .unwrap()
+        .value;
+    cfg["generate"] = json!({"run":[{"generator":"site","output":"build/reference.html"}]});
+    fs::write(&setting, cfg.to_string()).unwrap();
+    let (mut store, groups) = start(dir.path()).unwrap();
+    let snapshot = store.current().unwrap();
+    for args in [json!({"generator":"site"}), json!({"run":0})] {
+        let msg = snapshot.call(groups, "generate", &args).unwrap_err();
+        assert!(msg.contains("terminal"), "{msg}");
+    }
+    assert!(
+        snapshot
+            .call(groups, "generate", &json!({"generator":"json"}))
+            .is_ok()
+    );
+    assert!(snapshot.call(groups, "describe_plan", &json!({})).is_ok());
+    assert!(!dir.path().join("build").exists());
+}

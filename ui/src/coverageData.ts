@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, endpoint, request } from './api'
+import { ApiError, useSource } from './api'
 
 type Counts = { eligible: number; covered: number }
 export type Evidence = {
@@ -74,10 +74,11 @@ export type Summary = Totals & {
   window?: Totals & { start: string; end: string; warmingUp: boolean; seconds: number }
 }
 
-type Page = { generation: number; sequence: number; total: number; offset: number; events: Evidence[] }
+export type Page = { generation: number; sequence: number; total: number; offset: number; events: Evidence[] }
 type Result = { query: string; generation: number; summary?: Summary; page?: Page; error?: string }
 
 export function useCoverage(generation: number, params: Record<string, string>) {
+  const source = useSource()
   const [view, setView] = useState<Result>()
   const query = JSON.stringify(params)
   useEffect(() => {
@@ -87,7 +88,7 @@ export function useCoverage(generation: number, params: Record<string, string>) 
     async function poll(retry = true) {
       let delay = 2500
       try {
-        const summary = await request<Summary>(endpoint('coverage', generation), { signal })
+        const summary = await source.read('coverage', generation, {}, signal)
         const args = JSON.parse(query) as Record<string, string>
         if (summary.generation !== generation) throw new ApiError(409, 'Plan changed')
         let page: Page | undefined
@@ -95,9 +96,11 @@ export function useCoverage(generation: number, params: Record<string, string>) 
           if (args.target && !summary.source.targets.includes(args.target)) {
             page = { generation, sequence: summary.run.sequence, events: [], total: 0, offset: 0 }
           } else {
-            page = await request<Page>(
-              endpoint('coverage/events', generation, { ...args, sequence: String(summary.run.sequence) }),
-              { signal },
+            page = await source.read(
+              'coverage/events',
+              generation,
+              { ...args, sequence: String(summary.run.sequence) },
+              signal,
             )
             if (page.generation !== generation || page.sequence !== summary.run.sequence)
               throw new ApiError(409, 'Report changed')
@@ -109,20 +112,24 @@ export function useCoverage(generation: number, params: Record<string, string>) 
         if (!['starting', 'running', 'delayed'].includes(summary.status)) return
       } catch (e) {
         if (signal.aborted) return
+        if (source.kind === 'snapshot') {
+          setView({ query, generation, error: 'Coverage report unavailable.' })
+          return
+        }
         if (e instanceof ApiError && e.status === 409 && retry) {
           timer = setTimeout(() => void poll(false), 80)
           return
         }
         setView({ query, generation, error: 'Waiting for a consistent coverage report. Retrying…' })
       }
-      timer = setTimeout(() => void poll(), delay)
+      if (source.kind === 'live') timer = setTimeout(() => void poll(), delay)
     }
     timer = setTimeout(() => void poll(), 120)
     return () => {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [generation, query])
+  }, [source, generation, query])
   return view?.generation === generation
     ? { ...view, page: view.query === query ? view.page : undefined }
     : undefined

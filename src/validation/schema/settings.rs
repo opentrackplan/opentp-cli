@@ -141,6 +141,13 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
     if v == "" && rule.min_length.is_some() {
         out.push(problem("Too small: expected string to have >=1 characters"))
     }
+    if at.starts_with("generate.run[") && at.ends_with(']') && v["generator"] == "site" {
+        for key in ["file", "pretty", "full"] {
+            if v.get(key).is_some() {
+                out.push(problem(&format!("site does not accept {key}")));
+            }
+        }
+    }
     if at.starts_with("generate.run[")
         && at.ends_with(']')
         && let Some(package) = v.get("package").and_then(Value::as_str)

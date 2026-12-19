@@ -37,6 +37,7 @@ pub struct Plan {
     pub bases: crate::resolver::Bases,
 }
 impl Plan {
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn from_project(project: super::application::Project) -> Result<Self, String> {
         use crate::validation::Validator;
         let settings = project.settings;
@@ -134,6 +135,7 @@ impl Plan {
         self.load_events(log)
     }
     /// Migration verifies the proposed documents through the same loading path.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn load_with(&mut self, log: Log, read: &mut Reader) -> Result<(), String> {
         self.load_dictionaries(log, read)?;
         self.load_events_with(log, Some(read))
@@ -267,7 +269,11 @@ impl EventLoader<'_> {
             .map_or(1, usize::from)
             .min(8);
         let chunk = paths.len().div_ceil(workers).max(64);
+        #[cfg(not(target_arch = "wasm32"))]
+        let capture = crate::locations::active();
         let read_batch = |files: &[(String, PathBuf)]| {
+            #[cfg(not(target_arch = "wasm32"))]
+            let _guard = crate::locations::enter(capture.clone());
             let batch = self.batch(files, &mut read);
             // Each worker owns these events, so the lazy resolution cache
             // can be filled here without locks.
@@ -324,7 +330,7 @@ impl EventLoader<'_> {
                 .and_then(|d| self.event(rel, file, d, &vars))
             {
                 Ok(event) => batch.events.push(event),
-                Err(issue) => batch.errors.push(issue.at(rel)),
+                Err(issue) => batch.errors.push(issue.for_event(rel)),
             }
         }
         batch

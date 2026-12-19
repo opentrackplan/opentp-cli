@@ -7,11 +7,11 @@ sidebar:
 
 # Tracking plans with coding agents
 
-Use the CLI by itself or give a coding agent the [OpenTrackPlan skill](https://github.com/opentrackplan/opentp-cli/tree/v0.16.1/skills/opentp-tracking-plan). The skill describes how to start a plan, review a table and check an application change. [MCP](/cli/mcp) is optional. The CLI works without an agent, an API key or a model download.
+Use the CLI by itself or give a coding agent the [OpenTrackPlan skill](https://github.com/opentrackplan/opentp-cli/tree/v0.17.0/skills/opentp-tracking-plan). The skill describes how to start a plan, review a table and check an application change. [MCP](/cli/mcp) is optional. The CLI works without an agent, an API key or a model download.
 
 ## Install for one project
 
-Run `opentp --version`. For these instructions use [CLI 0.16.x](/cli/getting-started#installation) and the matching [source tag](https://github.com/opentrackplan/opentp-cli/releases/tag/v0.16.1). Extract the source archive outside the project. These examples assume a sibling directory named `opentp-cli-0.16.1`. Run them from the project root. Copy all four Markdown files together. No shell script from the archive runs during installation.
+Run `opentp --version`. For these instructions use [CLI 0.17.x](/cli/getting-started#installation) and the matching [source tag](https://github.com/opentrackplan/opentp-cli/releases/tag/v0.17.0). Extract the source archive outside the project. These examples assume a sibling directory named `opentp-cli-0.17.0`. Run them from the project root. Copy all four Markdown files together. No shell script from the archive runs during installation.
 
 | Host | Project directory | Explicit prompt |
 |---|---|---|
@@ -23,7 +23,7 @@ Choose one destination or copy the same source twice. For Claude Code, change `.
 ### macOS and Linux
 
 ```sh
-src="../opentp-cli-0.16.1/skills/opentp-tracking-plan"
+src="../opentp-cli-0.17.0/skills/opentp-tracking-plan"
 dest=".agents/skills/opentp-tracking-plan"
 test -f "$src/SKILL.md" && mkdir -p "$(dirname "$dest")" &&
   mkdir "$dest" && cp -R "$src/." "$dest/"
@@ -33,7 +33,7 @@ test -f "$src/SKILL.md" && mkdir -p "$(dirname "$dest")" &&
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$src = '../opentp-cli-0.16.1/skills/opentp-tracking-plan'
+$src = '../opentp-cli-0.17.0/skills/opentp-tracking-plan'
 $dest = '.agents/skills/opentp-tracking-plan'
 if (!(Test-Path -LiteralPath "$src/SKILL.md" -PathType Leaf)) { throw 'Check the source directory' }
 New-Item -ItemType Directory -Path $dest | Out-Null

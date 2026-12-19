@@ -83,6 +83,7 @@ fn write_output(f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> Result<(), 
         _ => Ok(()),
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn count(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
@@ -181,8 +182,18 @@ mod tests {
         );
     }
 }
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum Origin {
+    #[default]
+    Document,
+    Event,
+    Dictionary,
+    Declaration(crate::resolver::origin::Source),
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Issue {
+    #[serde(skip)]
+    pub(crate) origin: Option<Box<Origin>>,
     pub event: String,
     pub path: String,
     pub message: String,
@@ -193,6 +204,7 @@ pub struct Issue {
 impl Issue {
     pub fn new(path: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
+            origin: None,
             event: String::new(),
             path: path.into(),
             message: message.into(),
@@ -203,6 +215,19 @@ impl Issue {
     pub fn at(mut self, file: &str) -> Self {
         self.event = file.to_owned();
         self
+    }
+    pub(crate) fn for_event(mut self, file: &str) -> Self {
+        self.event = file.to_owned();
+        self.origin = Some(Box::new(Origin::Event));
+        self
+    }
+    pub(crate) fn for_dictionary(mut self, file: &str) -> Self {
+        self.event = file.to_owned();
+        self.origin = Some(Box::new(Origin::Dictionary));
+        self
+    }
+    pub(crate) fn declaration(&mut self, source: crate::resolver::origin::Source) {
+        self.origin = Some(Box::new(Origin::Declaration(source)));
     }
     pub fn warning(mut self) -> Self {
         self.severity = "warning";

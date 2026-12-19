@@ -1,7 +1,8 @@
-import { render, screen, within, waitFor } from '@testing-library/react'
+import { render } from './testSource'
+import { render as mount, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
-import { eventLink, type Plan } from './api'
+import { eventLink, ReferenceContext, type ReferenceSource, type Plan } from './api'
 import { Navigation, SearchPanel } from './Navigation'
 import TryHit from './TryHit'
 import App from './App'
@@ -10,7 +11,7 @@ const plan: Plan = {
   info: { title: 'Review', version: '1' },
   generation: 11,
   opentp: '2026-11',
-  cli: '0.16.1',
+  cli: '0.17.0',
   targets: ['web', 'ios'],
   taxonomy: [],
   warnings: [],
@@ -159,4 +160,33 @@ it('keeps every event and dictionary reachable across search pages', async () =>
   expect((await screen.findByText('dict-40')).closest('a')).toHaveAttribute('aria-posinset', '1')
   await user.keyboard('{Enter}')
   expect(location.hash).toEqual('#dictionary=dict-40')
+})
+it('loads and searches a snapshot without contacting a local server', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('fetch', vi.fn())
+  const source: ReferenceSource = {
+    kind: 'snapshot',
+    label: 'Offline',
+    plan: { ...plan, events: [], dictionaries: [] },
+    read: vi.fn().mockResolvedValue({ keys: [], dictionaries: [] }),
+    match: vi.fn(),
+  }
+  mount(
+    <ReferenceContext.Provider value={source}>
+      <App />
+    </ReferenceContext.Provider>,
+  )
+  expect(screen.getByText('Offline')).toBeVisible()
+  expect(screen.getByText('No events in this plan yet.')).toBeVisible()
+  await user.keyboard('{Control>}k{/Control}')
+  await user.type(within(screen.getByRole('dialog')).getByRole('combobox'), 'example')
+  await waitFor(() =>
+    expect(source.read).toHaveBeenCalledWith(
+      'search',
+      plan.generation,
+      expect.objectContaining({ q: 'example' }),
+      expect.any(AbortSignal),
+    ),
+  )
+  expect(fetch).not.toHaveBeenCalled()
 })
