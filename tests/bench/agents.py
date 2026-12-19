@@ -51,7 +51,8 @@ spec:
 
 
 def bench(exe, work, size, spec, mode, old, quick):
-    env = {k: v for k, v in os.environ.items() if k in ('SystemRoot','TEMP','TMP','TMPDIR')}
+    system = ('SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR')
+    env = {name: os.environ[name] for name in system if name in os.environ}
     env.update(HOME=str(work), USERPROFILE=str(work), PATH='', OPENTP_CACHE_DIR=str(work / 'cache'))
     plan = work / 'plan'
     cwd = work

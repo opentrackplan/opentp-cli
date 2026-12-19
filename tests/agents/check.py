@@ -25,8 +25,11 @@ def check(work):
         assert not path.is_symlink() and not path.name.startswith('opentp.cli.')
     base = shutil.copytree(SOURCE, work / 'base')
     root = shutil.copytree(base, work / 'draft')
-    env = {k: v for k, v in os.environ.items() if k in ('PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR')}
-    env.update(HOME=str(work), OPENTP_CACHE_DIR=str(work / 'cache'))
+    # Windows normalizes environment keys to uppercase. Look up each name directly.
+    system = ('PATH', 'SystemRoot', 'SystemDrive', 'WINDIR', 'ComSpec', 'PATHEXT',
+              'TEMP', 'TMP', 'TMPDIR')
+    env = {name: os.environ[name] for name in system if name in os.environ}
+    env.update(HOME=str(work), USERPROFILE=str(work), OPENTP_CACHE_DIR=str(work / 'cache'))
 
     def run(*args, status=0, stdin=''):
         res = subprocess.run([BIN, *args], cwd=root, text=True, encoding="utf-8", input=stdin, env=env,
@@ -87,7 +90,8 @@ import {trackAuthLogout} from './events.gen.mts'
 trackAuthLogout({send(key, payload) {console.log(JSON.stringify({key, payload}))}}, {sessionId: 'sample'})
 """
     node = subprocess.run(['node', '--input-type=module', '-e', example], text=True,
-                          cwd=root, env=env, capture_output=True, timeout=15, check=True)
+                          cwd=root, env=env, encoding='utf-8', capture_output=True, timeout=15)
+    assert node.returncode == 0, (node.returncode, node.stderr, node.stdout)
     emitted = json.loads(node.stdout)
     assert emitted == {'key': EXPECT['hits'][0]['key'], 'payload': EXPECT['hits'][0]['hit']}
     run('match', '-', '--target', 'web', '--current-only', '--expect', emitted['key'],

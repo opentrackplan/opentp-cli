@@ -49,7 +49,8 @@ def fixture(root):
 
 
 def check(exe,root):
-    env={k:v for k,v in os.environ.items() if k in ('SystemRoot','TEMP','TMP','TMPDIR')}
+    system = ('SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR')
+    env = {name: os.environ[name] for name in system if name in os.environ}
     env.update(HOME=str(root),USERPROFILE=str(root),PATH='')
     subprocess.run([exe,'validate','--root',root],check=True,capture_output=True,env=env)
     with subprocess.Popen([exe,'mcp','--root',root],env=env,stdin=subprocess.PIPE,
