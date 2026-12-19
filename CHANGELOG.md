@@ -8,6 +8,12 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.16.1] - 2026-12-19
+
+### Fixed
+
+- On macOS, `opentp mcp` now exits cleanly when a client disconnects its output socket with replies still queued. Large CLI exports also handle this early close without reporting `Socket is not connected (os error 57)`. Input errors and failed file writes still surface.
+
 ## [0.16.0] - 2026-12-19
 
 ### Added

@@ -13,10 +13,10 @@ September route. On `2026-11`, both commands review the plan in place without
 changing the version. To keep the September format while upgrading the CLI,
 see [Upgrading the CLI](/cli/config#upgrading-the-cli).
 
-When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.16.0, it exits with code `2`.
+When you run `opentp validate --root .` on a `2026-01` plan with opentp 0.16.1, it exits with code `2`.
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.16.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.16.1 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 An event or dictionary file still on `2026-01` inside a `2026-09` plan gets a validation error that ends with `Run "opentp migrate" to upgrade it.` In an application repository (`plan:` in `opentp.cli.yaml`), which migrate refuses, the error ends with `Pin a plan ref whose files are all on 2026-09.`
@@ -46,7 +46,7 @@ Any other option is a usage error (exit code `2`).
 
 ## November upgrade
 
-Use CLI 0.16.0 or newer. Confirm that `opentp --version` reports `2026-11`.
+These examples use CLI 0.16.1. Confirm that `opentp --version` reports `2026-11`.
 Keep an independent snapshot. Run these commands on a copy of the plan
 repository. Review the JSON output before changing any files.
 

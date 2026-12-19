@@ -39,7 +39,7 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-CLI 0.16.0 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.16.1 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +62,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.1 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.16.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.16.1"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:

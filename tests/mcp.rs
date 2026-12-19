@@ -37,6 +37,52 @@ fn start(root: &Path) -> Result<(Store, Groups), String> {
     Store::start(&options, Log::new("fatal", false).unwrap())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_not_connected_is_a_clean_exit_only_on_stdout() {
+    use std::{
+        io::Write,
+        os::{fd::OwnedFd, unix::net::UnixListener},
+        process::{Command, Stdio},
+    };
+
+    // A listener has no connected peer. macOS returns ENOTCONN reliably here,
+    // unlike the race between a client's disconnect and the next reply.
+    let dir = tempfile::tempdir().unwrap();
+    let socket = UnixListener::bind(dir.path().join("mcp")).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    let fd = || OwnedFd::from(socket.try_clone().unwrap());
+    let error = fs::File::from(fd()).write_all(b"probe").unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::ENOTCONN));
+
+    let run = |input: Stdio| {
+        Command::new(env!("CARGO_BIN_EXE_opentp"))
+            .args(["mcp", "--root", "tests/data/coverage-valid"])
+            .env_clear()
+            .env("OPENTP_LOG_LEVEL", "error")
+            .stdin(input)
+            .stdout(fd())
+            .output()
+            .unwrap()
+    };
+    let request = dir.path().join("request");
+    fs::write(
+        &request,
+        b"{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":1}\n",
+    )
+    .unwrap();
+    let result = run(fs::File::open(request).unwrap().into());
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert!(result.stderr.is_empty(), "{result:?}");
+
+    // Keep stdout a socket too. An input failure must never hit the write guard.
+    let result = run(fd().into());
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains(&format!("os error {}", libc::ENOTCONN))
+    );
+}
+
 #[test]
 fn refresh_all_indexes_on_size_time_creation_and_deletion() {
     let dir = plan();

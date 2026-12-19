@@ -23,7 +23,7 @@ set -euo pipefail
 #
 # Examples:
 #   curl -fsSL https://opentp.dev/install | bash
-#   curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.0 bash
+#   curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.1 bash
 #   curl -fsSL https://opentp.dev/install | \
 #     OPENTP_DOWNLOAD_BASE="https://github.mycompany.com/org/opentp-cli/releases/download" bash
 

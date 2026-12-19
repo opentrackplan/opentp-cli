@@ -230,7 +230,7 @@ if __name__ == '__main__':
     options = parser.parse_args()
     for path in (options.candidate, options.control):
         version = subprocess.check_output([path.resolve(), '--version'], text=True).split()[1]
-        assert version == ('v0.15.0' if path == options.control else 'v0.16.0')
+        assert version == ('v0.15.0' if path == options.control else 'v0.16.1')
         emit(version=version, bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     profiles = [(n,'2026-11','sparse') for n in options.sizes]
     profiles += [(100,'2026-11','broad'),(1000,'2026-09','legacy'),(1000,'2026-11','pin')]

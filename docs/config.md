@@ -15,7 +15,7 @@ The file is optional, and the plan stays meaningful without it: these settings a
 
 The tool file is optional. When present it requires the same `opentp` value
 as the plan, including when `plan:` names a pinned application dependency.
-The optional `cli` range checks the executable independently. CLI 0.16.0
+The optional `cli` range checks the executable independently. CLI 0.16.1
 reads `2026-09` and `2026-11`. For November plans, keep both application and
 plan ranges at `">=0.16 <0.17"` or another range that excludes old readers.
 See [November upgrade](/cli/migrate#november-upgrade).
@@ -112,7 +112,7 @@ Any other key stops `validate`, `fix`, `generate` and `mcp` with exit code `2` (
 ✗ opentp.cli.yaml: opentp: '2026-01' does not match the plan's opentp '2026-11' (opentp.yaml)
 ```
 
-The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.16 <0.17"`, `"^0.16.0"` or `"0.16.0"`. A version outside that range exits with code `2`.
+The `cli` setting pins the versions allowed in the repository and its CI. It accepts npm semver ranges such as `">=0.16 <0.17"`, `"^0.16.1"` or `"0.16.1"`. A version outside that range exits with code `2`.
 
 ```
 ✗ opentp.cli.yaml: cli: this plan needs opentp >=0.16 <0.17, but this is opentp 0.11.0 (install a matching version, e.g. with OPENTP_VERSION)
@@ -690,7 +690,7 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.16.0 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.16.1 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
 - **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. A Git pin needs an existing local checkout in the cache. If unavailable at startup the server exits with code `2`. Use a trusted terminal to prepare it separately.
 

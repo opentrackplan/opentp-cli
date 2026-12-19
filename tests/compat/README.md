@@ -38,7 +38,11 @@ registry. Use only a trusted binary and test installers in disposable homes.
   against the specification before changing an expected digest.
 - [Pipes](streams.mjs), [replacement](replace.mjs), [MCP requests](protocol.mjs),
   [cache reloads](reload.mjs) and [installers](install.mjs) exercise real processes.
-  The MCP checks cover both supported protocol revisions.
+  The MCP checks cover both supported protocol revisions. The stream test sends
+  512 queued requests, checks every reply in order after closing stdin and
+  repeats the same workload with an early disconnect on stdout. Rust tests
+  cover the macOS socket error separately so the regression check does not
+  depend on the timing of a client disconnect.
 - [Overlap tests](../overlap.rs) use an exhaustive hit comparison on 1,000
   events, including missing values and disjoint targets. They also check
   summary counts and the number of comparisons.

@@ -43,7 +43,8 @@ impl Log {
 }
 
 /// A pipeline consumer can stop reading normally, for example after one line.
-/// A Windows named pipe can also report the other end already disconnected.
+/// Windows named pipes and macOS socket pairs can report a disconnected peer
+/// instead of a broken pipe. Only apply the socket exception to socket output.
 pub(crate) fn closed_pipe(error: &io::Error) -> bool {
     #[cfg(windows)]
     {
@@ -56,7 +57,23 @@ pub(crate) fn closed_pipe(error: &io::Error) -> bool {
             return true;
         }
     }
+    #[cfg(target_os = "macos")]
+    if disconnected_socket(error, io::stdout()) {
+        return true;
+    }
     error.kind() == io::ErrorKind::BrokenPipe
+}
+
+#[cfg(target_os = "macos")]
+fn disconnected_socket(error: &io::Error, output: impl std::os::fd::AsFd) -> bool {
+    use std::{fs::File, os::unix::fs::FileTypeExt};
+
+    error.raw_os_error() == Some(libc::ENOTCONN)
+        && output
+            .as_fd()
+            .try_clone_to_owned()
+            .and_then(|fd| File::from(fd).metadata())
+            .is_ok_and(|metadata| metadata.file_type().is_socket())
 }
 
 fn write_output(f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> Result<(), String> {
@@ -95,6 +112,29 @@ mod tests {
         }
         for code in [232, 233] {
             assert_eq!(closed_pipe(&Error::from_raw_os_error(code)), cfg!(windows));
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        assert!(!closed_pipe(&Error::from_raw_os_error(libc::ENOTCONN)));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_disconnect_is_specific_to_socket_output() {
+        use std::{io::Error, os::unix::net::UnixStream};
+
+        let (writer, reader) = UnixStream::pair().unwrap();
+        drop(reader);
+        let disconnect = Error::from_raw_os_error(libc::ENOTCONN);
+        assert!(super::disconnected_socket(&disconnect, &writer));
+        let file = tempfile::tempfile().unwrap();
+        assert!(!super::disconnected_socket(&disconnect, &file));
+        let (_reader, pipe) = std::io::pipe().unwrap();
+        assert!(!super::disconnected_socket(&disconnect, &pipe));
+        for code in [libc::EIO, libc::EACCES, libc::ENOSPC] {
+            assert!(!super::disconnected_socket(
+                &Error::from_raw_os_error(code),
+                &writer
+            ));
         }
     }
 

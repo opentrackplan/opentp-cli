@@ -67,12 +67,15 @@ async function streams(args, status, expected, close) {
   }
 }
 
-// A stdio client may disconnect between replies while the next requests
-// are already queued. Use a response stream larger than any pipe buffer.
-async function disconnectMcp() {
+// Use the same queue for a normal EOF and a client that stops reading.
+// The replies exceed the pipe buffer, so the server is still writing at close.
+const queued = Array.from({ length: 512 }, (_, id) =>
+  JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id }) + "\n",
+);
+async function queuedMcp(close) {
   const child = spawn(binary, ["mcp", "--root", valid], {
     cwd: root,
-    env,
+    env: { ...env, OPENTP_LOG_LEVEL: "error" },
     stdio: ["pipe", "pipe", "pipe"],
     timeout: 30000,
   });
@@ -80,14 +83,28 @@ async function disconnectMcp() {
   child.stderr.on("data", (chunk) => errors.push(chunk));
   const finished = once(child, "close");
   try {
-    const request = JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id: 1 });
-    child.stdin.end((request + "\n").repeat(512));
-    await Promise.race([once(child.stdout, "readable"), finished]);
-    assert.ok(child.stdout.readableLength > 0);
-    child.stdout.destroy();
+    child.stdin.end(queued.join(""));
+    if (close) {
+      await Promise.race([once(child.stdout, "readable"), finished]);
+      assert.ok(child.stdout.readableLength > 0);
+      child.stdout.destroy();
+    } else {
+      const chunks = [];
+      for await (const chunk of child.stdout) chunks.push(chunk);
+      const replies = Buffer.concat(chunks).toString().split("\n");
+      assert.equal(replies.pop(), "");
+      assert.equal(replies.length, queued.length);
+      for (const [id, line] of replies.entries()) {
+        const reply = JSON.parse(line);
+        assert.equal(reply.jsonrpc, "2.0");
+        assert.equal(reply.id, id);
+        assert.ok(reply.result.tools.length > 0);
+      }
+    }
     const [exit, signal] = await finished;
     assert.equal(signal, null);
     assert.equal(exit, 0, Buffer.concat(errors).toString());
+    assert.equal(Buffer.concat(errors).toString(), "");
   } finally {
     if (child.exitCode === null && !child.signalCode) child.kill();
     await finished;
@@ -167,7 +184,9 @@ async function check(args, status) {
 }
 
 try {
-  await disconnectMcp();
+  await queuedMcp(false);
+  for (let attempt = 0; attempt < 10; attempt++) await queuedMcp(true);
+  console.log("MCP drained 512 ordered replies and handled 10 early disconnects");
   const normal = sync(["validate", "--json"], { OPENTP_ROOT: valid });
   assert.equal(normal.status, 0);
   assert.equal(JSON.parse(normal.stdout).events, 4);

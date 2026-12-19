@@ -68,13 +68,13 @@ pub fn run(options: &crate::cli::Options, log: crate::diagnostics::Log) -> Resul
         "OpenTrackPlan MCP server ready on stdio root={}",
         crate::config::files::quoted(&root)
     ));
-    match server.serve(
-        io::stdin().lock(),
-        io::BufWriter::new(io::stdout().lock()),
-        log,
-    ) {
-        Ok(()) => Ok(0),
-        Err(e) if crate::diagnostics::closed_pipe(&e) => Ok(0),
-        Err(e) => Err(e.to_string()),
-    }
+    server
+        .serve_with_disconnect(
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+            log,
+            crate::diagnostics::closed_pipe,
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(0)
 }

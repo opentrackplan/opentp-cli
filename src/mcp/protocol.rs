@@ -245,11 +245,18 @@ impl Server {
             },
         )
     }
-    pub fn serve(
+    pub fn serve(&mut self, input: impl BufRead, output: impl Write, log: Log) -> io::Result<()> {
+        self.serve_with_disconnect(input, output, log, |_| false)
+    }
+
+    // Only the stdio transport recognizes a closed response pipe. Input errors
+    // and errors from arbitrary library writers must still reach the caller.
+    pub(super) fn serve_with_disconnect(
         &mut self,
         mut input: impl BufRead,
         mut output: impl Write,
         log: Log,
+        disconnected: impl Fn(&io::Error) -> bool,
     ) -> io::Result<()> {
         let mut buf = vec![];
         loop {
@@ -282,12 +289,84 @@ impl Server {
                     continue;
                 }
             };
-            if let Some(reply) = self.respond(&message) {
-                crate::model::numbers::write(&mut output, &reply, false)?;
-                output.write_all(b"\n")?;
-                output.flush()?;
+            if let Some(reply) = self.respond(&message)
+                && let Err(error) = write_reply(&mut output, &reply)
+            {
+                if disconnected(&error) {
+                    break;
+                }
+                return Err(error);
             }
         }
         Ok(())
+    }
+}
+
+fn write_reply(output: &mut impl Write, reply: &Value) -> io::Result<()> {
+    crate::model::numbers::write(&mut *output, reply, false)?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diagnostics::closed_pipe;
+    use std::io::{BufReader, ErrorKind};
+
+    struct Failure(ErrorKind);
+
+    impl Read for Failure {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+    }
+
+    impl Write for Failure {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    const PING: &[u8] = b"{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":1}\n";
+
+    #[test]
+    fn stdio_stops_on_a_disconnected_reply_without_reading_the_next_request() {
+        let mut server = Server::new(Store::new(&Default::default()), Groups::all());
+        let requests = PING.repeat(2);
+        let mut input = &requests[..];
+        let output = io::BufWriter::new(Failure(ErrorKind::BrokenPipe));
+        server
+            .serve_with_disconnect(&mut input, output, Log::default(), closed_pipe)
+            .unwrap();
+        assert_eq!(input, PING);
+    }
+
+    #[test]
+    fn input_errors_and_other_output_errors_propagate() {
+        let mut server = Server::new(Store::new(&Default::default()), Groups::all());
+        let log = Log::default();
+        let input = BufReader::new(Failure(ErrorKind::BrokenPipe));
+        let error = server
+            .serve_with_disconnect(input, io::sink(), log, closed_pipe)
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::BrokenPipe);
+        for kind in [
+            ErrorKind::StorageFull,
+            ErrorKind::PermissionDenied,
+            ErrorKind::WriteZero,
+        ] {
+            let error = server
+                .serve_with_disconnect(PING, Failure(kind), log, closed_pipe)
+                .unwrap_err();
+            assert_eq!(error.kind(), kind);
+        }
+        let error = server
+            .serve(PING, Failure(ErrorKind::BrokenPipe), log)
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::BrokenPipe);
     }
 }

@@ -222,4 +222,4 @@ The server checks the exact serialized skeleton, including its final key. `unfil
 - Local rules still honor configured bindings and severity. No tool executes webhooks. Inspect `complete` and `skippedChecks` before reporting success.
 - In an application repository (`plan:` in `opentp.cli.yaml`), the server works on the pinned plan; see [Application repositories](/cli/config#application-repositories).
 - stdout carries only the MCP protocol. Logs go to stderr.
-- The server exits with code `0` when the client closes stdin.
+- The server exits with code `0` when the client closes stdin or disconnects the response pipe, including a macOS socket with replies still queued. To receive every reply, close stdin and keep reading stdout until EOF. Read errors and failed file writes still exit with code `2`.
