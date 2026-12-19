@@ -420,7 +420,16 @@ impl Source {
             return self.directory(Log::default());
         };
         let dir = cache_dir(&cache_root(), url, reference);
-        let head = fs::read_to_string(dir.join(".git/HEAD")).unwrap_or_default();
+        let head = if dir.is_symlink()
+            || [".git", ".git/HEAD", ".git/objects"]
+                .iter()
+                .any(|name| dir.join(name).is_symlink())
+            || !dir.join(".git/HEAD").is_file()
+        {
+            String::new()
+        } else {
+            fs::read_to_string(dir.join(".git/HEAD")).unwrap_or_default()
+        };
         let head = head.trim();
         if !object_id(head)
             || (*sha && !reference.eq_ignore_ascii_case(head))

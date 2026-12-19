@@ -1,6 +1,6 @@
 [package]
 name = "opentp"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -40,6 +40,9 @@ codegen-units = 1
 
 [profile.dev]
 debug = 1
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
 
 [target."cfg(windows)".dependencies]
 winapi-util = "0.1.11"

@@ -94,3 +94,7 @@ node tests/compat/generated.mjs "$bin" "$spec/examples"
 [The generated module test](generated.mjs) calls the public TypeScript output
 with generic and Snowplow test trackers. Pass the path to `tsc` as a third
 argument for a strict type check. The CLI itself is a standalone Rust executable.
+
+## Local agent workflows
+
+`offline.mjs` exercises all MCP tools and resources, file reload, import and offline terminal commands against an isolated request counter. The trusted validation control must reach the loopback webhook exactly once. `reload.mjs` checks cached pins and recovery when a checkout disappears. See the [agent fixtures and checks](../agents/README.md) for guarded imports, skill installation and labelled lexical search.

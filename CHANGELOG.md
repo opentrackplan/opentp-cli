@@ -8,6 +8,27 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [0.16.0] - 2026-12-19
+
+### Added
+
+- Preview and create a small plan with `opentp init --target web`. Choose concrete targets explicitly and opt into a fixed event field when the application uses one. A repeat on a matching plan leaves existing events alone.
+- Review a YAML batch with `opentp import task.yaml --dry-run --json`. Apply it with `--expect-preview` and the original review ID. Reports include source lines, skipped checks and the paths actually published, including on partial write failure.
+- Run `opentp validate --offline --json` and `opentp generate --offline --check` without contacting webhooks or fetching Git pins. Inspect `localValid`, `complete` and `skippedChecks`. An incomplete offline validation exits 1.
+- Use the optional [tracking plan skill](https://github.com/opentrackplan/opentp-cli/tree/v0.16.0/skills/opentp-tracking-plan) from the matching source tag. It covers evidence from call sites, review of tickets and tables, and verification of generated clients. No agent is required to run the CLI.
+- Preview batches with the read-only MCP tool `preview_import`. Page through large dictionaries with `get_dictionary` and compare plan revisions across tool and resource results.
+
+### Changed
+
+- **MCP is offline.** Prepare pinned Git plans separately using a trusted terminal. MCP never runs webhook bindings. A validation with skipped checks now reports `valid: false` even if local checks passed. Ordinary `opentp validate` retains its configured behavior.
+- Local lexical search gives more weight to close spellings of short keys. Search, validation and exports refresh when file contents change, even after restoring the original size and timestamp in MCP.
+- Check both application and plan CLI ranges before upgrading. A pin ending at `<0.16` excludes this release. A new plan uses `>=0.16 <0.17`. Keep the existing `2026-09` or `2026-11` specification header.
+
+### Fixed
+
+- Replacement imports compare overlaps and identity ownership against the proposed final batch. Old definitions being replaced together no longer create spurious conflicts.
+- MCP suggestions check the final serialized YAML, list placeholders and retain distinct per-target requirements. Ambiguous aliases cannot silently select the first matching event.
+
 ## [0.15.0] - 2026-12-18
 
 ### Added

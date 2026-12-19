@@ -1,0 +1,19 @@
+opentp: 2026-11
+event:
+  key: auth::logout
+  taxonomy: {area: auth, action: logout}
+  payload:
+    web:
+      schema:
+        event_name: {value: logout}
+        session_id: {required: true}
+---
+opentp: 2026-11
+event:
+  key: catalog::filter
+  taxonomy: {area: catalog, action: filter}
+  payload:
+    android:
+      schema:
+        event_name: {value: apply_filter}
+        kind: {}

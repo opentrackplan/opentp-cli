@@ -20,3 +20,5 @@ ui/** text eol=lf
 tests/data/silver/** text eol=lf
 tests/services/** text eol=lf
 tests/bench/** text eol=lf
+tests/agents/** text eol=lf
+skills/** text eol=lf

@@ -370,17 +370,4 @@ pub(super) fn linked(root: &Path, path: &Path) -> bool {
             .any(|p| p.symlink_metadata().is_ok_and(|m| m.is_symlink()))
 }
 
-pub(super) fn multiple_links(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        fs::metadata(path).is_ok_and(|m| m.nlink() > 1)
-    }
-    #[cfg(windows)]
-    {
-        match fs::File::open(path).and_then(winapi_util::file::information) {
-            Ok(info) => info.number_of_links() > 1,
-            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
-        }
-    }
-}
+pub(super) use crate::parser::write::multiple_links;

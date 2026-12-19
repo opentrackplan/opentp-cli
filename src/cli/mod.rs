@@ -2,12 +2,13 @@ mod args;
 mod fix;
 mod generate;
 mod import;
+mod init;
 mod migrate;
 use crate::{
     SEPTEMBER_VERSION, SPEC_VERSION, VERSION,
     diagnostics::{Log, stdout},
 };
-pub use args::{Command, CoverageOptions, Options};
+pub use args::{Command, CoverageOptions, InitOptions, Options};
 
 const HELP: &str = concat!(include_str!("help.txt"), "\n");
 
@@ -63,6 +64,7 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
         Command::Serve => return crate::serve::run(options, log),
         Command::Generate => return generate::run(options, log),
         Command::Import => return import::run(options, log),
+        Command::Init => return init::run(options, log),
         Command::Migrate => return migrate::run(options, log),
         Command::Mcp => return crate::mcp::run(options, log),
     }
@@ -84,7 +86,14 @@ fn prepare(options: &Options, log: Log) -> Result<Plan, String> {
         Command::Migrate => Some("migrate"),
         _ => None,
     };
-    let project = config::application::project(root, explicit, writer, log)?;
+    let project = config::application::project_using(
+        root,
+        explicit,
+        writer,
+        log,
+        config::load,
+        options.offline,
+    )?;
     let settings = &project.settings;
     if options.command == Command::Generate
         && options.generator.is_none()
@@ -95,7 +104,11 @@ fn prepare(options: &Options, log: Log) -> Result<Plan, String> {
     if options.command == Command::Fix && !settings.value["keygen"].is_object() {
         return Err("fix needs keygen in opentp.cli.yaml (key generation is a tool setting: add a keygen section with template and transforms)".into());
     }
-    Plan::from_project(project)
+    let plan = Plan::from_project(project)?;
+    if options.offline {
+        crate::revision::confine(&plan)?;
+    }
+    Ok(plan)
 }
 
 pub fn open(options: &Options, log: Log) -> Result<Plan, String> {
@@ -107,10 +120,20 @@ pub fn open(options: &Options, log: Log) -> Result<Plan, String> {
 #[derive(Serialize)]
 struct ValidationReport<'a> {
     success: bool,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    offline: Option<OfflineReport>,
     events: usize,
     errors: Vec<&'a Issue>,
     warnings: Vec<&'a Issue>,
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfflineReport {
+    local_valid: bool,
+    complete: bool,
+    skipped_checks: Vec<serde_json::Value>,
+}
+
 fn validate(options: &Options, log: Log) -> Result<u8, String> {
     let mut plan = open(options, log)?;
     let mut blocked = Vec::new();
@@ -137,14 +160,22 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
         }
     }
     log.debug("Starting validation");
-    let mut results = Validator::new(&plan, &options.fail_on, true).all();
+    let validator = Validator::new(&plan, &options.fail_on, !options.offline);
+    let mut results = validator.all();
+    let skipped = validator.checks.skipped_ids();
     results.extend(blocked);
     let (errors, warnings): (Vec<_>, Vec<_>) = results.iter().partition(|e| e.is_error());
     let events = plan.events.len();
-    let success = errors.is_empty();
+    let success = errors.is_empty() && skipped.is_empty();
+    let offline = options.offline.then(|| OfflineReport {
+        local_valid: errors.is_empty(),
+        complete: skipped.is_empty(),
+        skipped_checks: crate::checks::skipped_checks(&skipped),
+    });
     if options.json {
         report(&ValidationReport {
             success,
+            offline,
             events,
             errors,
             warnings,
@@ -154,6 +185,9 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
             if !issues.is_empty() {
                 stdout(&format!("{}\n", format::validation(issues)))?
             }
+        }
+        if !skipped.is_empty() {
+            log.warn(format!("Validation incomplete. Skipped offline webhook checks ({}). Run 'opentp validate' only in a trusted environment.", skipped.join(", ")));
         }
         if success {
             let warning = if warnings.is_empty() {

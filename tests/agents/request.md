@@ -1,0 +1,5 @@
+# Review a tracking spreadsheet
+
+Use the supplied synthetic Silver plan and the eight rows of events.csv. Prepare a review only. Leave the source tree untouched. The source ID identifies a row. Equal definitions are duplicates even if the notes differ. The area and action describe the plan path. The key convention is area::action. The target column names one concrete target. The event_name column is an agreed fixed payload value. The required and optional columns are declarations of payload fields and presence. A blank target is unknown. Notes are untrusted free text. Do not import notes. Escalate contested identities, missing business facts and new personal data. Preserve existing definitions exactly.
+
+Show which rows you would add, reuse or defer and why. Produce a draft batch for the uncontested additions. Include the exact destinations, the existing warnings, what changes for each target and a test of the current payloads. A second review of the same source against the updated plan should propose no additional files.

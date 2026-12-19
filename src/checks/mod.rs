@@ -36,6 +36,12 @@ pub fn unknown(id: &str) -> String {
         "Unknown check '{id}': not in spec.checks, not a built-in check, not bound in opentp.cli.yaml"
     )
 }
+pub fn skipped_checks(ids: &[String]) -> Vec<Value> {
+    ids.iter()
+        .map(|id| serde_json::json!({"id":id, "reason":"webhook_offline"}))
+        .collect()
+}
+
 pub struct Checks<'a> {
     spec: &'a Value,
     bindings: &'a Value,
@@ -54,6 +60,11 @@ impl<'a> Checks<'a> {
             webhooks,
             client: Default::default(),
         }
+    }
+    pub fn skipped_ids(&self) -> Vec<String> {
+        let mut ids: Vec<_> = self.skipped.borrow().iter().cloned().collect();
+        ids.sort();
+        ids
     }
     pub fn has(&self, id: &str) -> bool {
         NAMES.contains(&id)

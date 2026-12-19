@@ -239,7 +239,7 @@ fn discovery_and_execution_obey_the_same_tool_groups() {
     let (mut store, _) = start(dir.path()).unwrap();
     let snap = store.current().unwrap();
     let full = Groups::all().tools();
-    assert_eq!(full.len(), 9);
+    assert_eq!(full.len(), 10);
     for (group, enabled) in [
         (
             "describe",
@@ -252,7 +252,10 @@ fn discovery_and_execution_obey_the_same_tool_groups() {
             ][..],
         ),
         ("search", &["search_events"][..]),
-        ("validate", &["validate_plan", "validate_event_draft"][..]),
+        (
+            "validate",
+            &["validate_plan", "validate_event_draft", "preview_import"][..],
+        ),
         ("generate", &["generate"][..]),
     ] {
         let groups = Groups::new([group]);

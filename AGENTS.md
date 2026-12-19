@@ -52,6 +52,10 @@ The private UI package also supplies Playwright for browser tests.
 ```sh
 node tests/compat/compare.mjs ./target/release/opentp
 node tests/compat/serve.mjs ./target/release/opentp
+node tests/compat/offline.mjs ./target/release/opentp
+node tests/agents/skill.mjs ./target/release/opentp
+python3 tests/agents/check.py ./target/release/opentp
+python3 tests/agents/search.py ./target/release/opentp
 node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs ./target/release/opentp
 node ui/coverage-browser.mjs ./target/release/opentp
@@ -156,6 +160,11 @@ jobs require the annotated tag to point to that same commit.
   source changes. `build.rs` verifies sources and asset digests when embedding.
 - Keep the default JSON and YAML projection in `src/generators/resolved.rs` aligned
   with configured runs and MCP. Preserve `--full` and template authoring views.
+- `src/cli/init.rs` and `src/import/` stage files before publication. Keep preview and apply
+  decisions in sync with MCP. Reports must identify partial writes. See `tests/agents/README.md`.
+- `skills/opentp-tracking-plan/` is the release-tagged source for project-local skills.
+  Maintain the version, references, `docs/agents.md` recipes and release guards together.
+  Public CI exercises the files and CLI locally. Never launch paid agents in CI.
 - `src/mcp/` and `src/search/` expose read-only tools. Preserve the protocol versions,
   startup tool groups, resource limits, index invalidation and clean shutdown. Test reloads
   after timestamp, size, creation, deletion and Git pin changes. Never serve stale successes.

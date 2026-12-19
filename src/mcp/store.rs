@@ -32,7 +32,7 @@ impl Store {
             None,
             log,
             initial,
-            false,
+            true,
         )?;
         let cfg = &project.settings;
         let groups = Groups::new(settings::groups(&cfg.value));

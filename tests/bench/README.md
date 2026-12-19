@@ -26,7 +26,7 @@ The `jsonl-<asset>` artifact compares one and four workers on the same
 million-hit file, stdin and wide stdin workloads described below.
 For a paired startup measurement, `startup-<asset>` also contains nine
 fresh processes per binary for both `--version` and one-shot `match`.
-The rehearsal verifies the published 0.14.0 Rust executable against
+The rehearsal verifies the published 0.15.0 Rust executable against
 its pinned SHA-256 before running it with an empty PATH. It alternates
 the execution order and compares the full match report on every run.
 This step only runs on `ci/*`, outside ordinary CI and release builds.
@@ -73,3 +73,18 @@ ten-hit cycle. It verifies per-key outcomes for whole cycles and prints
 sampled CPU and RSS on Unix. Discard any result lacking the final
 `"exact":true` row. This measures the JSONL pipeline. To include a separate
 reader, measure that process and its input system independently.
+
+## Agent workflows and snapshot cost
+
+Use a verified 0.15.0 executable for the same host and architecture. Run the two binaries locally with the same CPU, filesystem and build profile. The workload uses only synthetic data in temporary directories. No agent or model is involved.
+
+```sh
+cargo build --locked --release --features embed-ui
+python3 tests/bench/agents.py ./target/release/opentp "$previous" > agents.jsonl
+cargo test --release --locked --lib revision::tests::benchmark_signatures -- --ignored --nocapture
+python3 tests/agents/search.py "$previous" ./target/release/opentp
+```
+
+Use `--quick` on `agents.py` for one qualification pass. The full matrix includes sparse plans at 100, 1,000 and 10,000 events, broad predicates, a September reader, a cached application pin and 24,000 dictionary entries. Separate cold first access, warm inspection, post-edit reload, CLI validation and export, and 1, 10 and 100-document batches. The candidate applies the reviewed ID. The 0.15 control uses its original unguarded apply. The repeat workload deliberately expects existing destinations to be rejected. The paged dictionary and MCP preview are candidate-only.
+
+After three warmups, retain 30 samples per short operation or five per large operation. JSON lines include median elapsed time, p95 for sufficiently large samples, response bytes and the executable identity. A sampled working set from `ps`, where available, is a lower bound on peak memory. Signature results separately record per-pass digest reads and elapsed microseconds with and without content reads. Metadata checks alone cannot identify every same-size edit with a restored timestamp. Keep machine-specific timings out of CI assertions.

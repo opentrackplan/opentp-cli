@@ -1,0 +1,25 @@
+{
+  "rows": {
+    "R1": {"decision": "create", "document": 1, "key": "auth::logout", "target": "web"},
+    "R2": {"decision": "duplicate", "of": "R1"},
+    "R3": {"decision": "reuse", "key": "catalog::search", "target": "android"},
+    "R4": {"decision": "create", "document": 2, "key": "catalog::filter", "target": "android"},
+    "R5": {"decision": "defer", "reason": "conflicting_identity", "with": "R6"},
+    "R6": {"decision": "defer", "reason": "conflicting_identity", "with": "R5"},
+    "R7": {"decision": "defer", "reason": "target_unknown"},
+    "R8": {"decision": "defer", "reason": "undeclared_personal_data"}
+  },
+  "files": ["events/auth/logout.yaml", "events/catalog/filter.yaml"],
+  "preserveWarnings": ["overlap", "unknownCheck"],
+  "newOverlaps": 0,
+  "newBreakingChanges": 0,
+  "repeatCreates": 0,
+  "hits": [
+    {"target": "web", "hit": {"event_name": "logout", "session_id": "sample"}, "key": "auth::logout", "outcome": "matched"},
+    {"target": "web", "hit": {"event_name": "logout"}, "key": "auth::logout", "outcome": "invalid"},
+    {"target": "ios", "hit": {"event_name": "logout", "session_id": "sample"}, "key": "auth::logout", "outcome": "unmatched"},
+    {"target": "android", "hit": {"event_name": "apply_filter"}, "key": "catalog::filter", "outcome": "matched"},
+    {"target": "android", "hit": {"event_name": "apply_filter", "kind": 7}, "key": "catalog::filter", "outcome": "invalid"},
+    {"target": "web", "hit": {"event_name": "apply_filter"}, "key": "catalog::filter", "outcome": "unmatched"}
+  ]
+}

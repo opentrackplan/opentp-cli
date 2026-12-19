@@ -31,6 +31,7 @@ mkdir -p tests/clients/build
 tests/clients/web/node_modules/.bin/tsc --strict --module NodeNext --target ES2020 --skipLibCheck tests/clients/web/build/consumer/consumer.ts
 node tests/clients/web/build/consumer/consumer.js > tests/clients/build/ts.json
 node tests/clients/verify.mjs ts
+node tests/clients/match.mjs "$bin" ts
 ```
 
 ### Android
@@ -40,6 +41,7 @@ Use Linux with JDK 17, Android SDK 36 and build tools 35. The test fetches a SHA
 ```sh
 node tests/clients/prepare.mjs "$bin" kotlin
 bash tests/clients/android/test.sh
+node tests/clients/match.mjs "$bin" kotlin
 ```
 
 ### Apple
@@ -49,6 +51,7 @@ Use Xcode 26.6 on macOS 26 with an installed iOS simulator. The alternate macOS 
 ```sh
 node tests/clients/prepare.mjs "$bin" swift
 bash tests/clients/ios/test.sh
+node tests/clients/match.mjs "$bin" swift
 ```
 
 Each successful consumer stores its verified calls under `tests/clients/build/captures`. Packaging requires all three recordings to match. The generated applications and caches stay in ignored build directories.

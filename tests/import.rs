@@ -69,14 +69,12 @@ fn writes_and_rechecks_after_preflight() {
     fs::write(&late, "created after planning").unwrap();
     let err = write(&plan, &prop).unwrap_err();
     assert!(
-        err.contains("EEXIST") && err.contains("Already written: events/catalog/filters.yaml"),
+        err.contains("EEXIST") && err.contains("Nothing was written"),
         "{err}"
     );
     assert_eq!(fs::read_to_string(&late).unwrap(), "created after planning");
-    assert_eq!(
-        fs::read_to_string(plan.root.join(&prop.events[0].file)).unwrap(),
-        a
-    );
+    assert!(!plan.root.join(&prop.events[0].file).exists());
+    write(&plan, &propose(&plan, &a, false, &[]).unwrap()).unwrap();
     let next = propose(&plan, &b, true, &[]).unwrap();
     fs::write(&late, "changed by another writer").unwrap();
     assert!(write(&plan, &next).unwrap_err().contains("changed since"));

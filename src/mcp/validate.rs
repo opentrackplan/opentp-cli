@@ -8,7 +8,7 @@ use crate::{
     model::{Event, strings, text},
     parser,
     transforms::template,
-    validation::{Validator, draft},
+    validation::draft,
 };
 use indexmap::IndexSet;
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ pub fn require_template(p: &Plan) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "spec.paths.events.template in opentp.yaml is unusable ({}): fix it first (see validate_plan)",
+        "spec.paths.events.template in opentp.yaml is unusable ({}). Fix the template first.",
         problems.join("; ")
     ))
 }
@@ -103,7 +103,8 @@ pub fn plan(s: &Snapshot, args: &Value) -> Result<Value, String> {
             }
         }
     }
-    let mut result = json!({"valid":total==0,"eventCount":p.events.len(),"errorCount":total});
+    let skipped = s.skipped_checks();
+    let mut result = json!({"valid":total==0 && skipped.is_empty(),"localValid":total==0,"complete":skipped.is_empty(),"skippedChecks":crate::checks::skipped_checks(skipped),"eventCount":p.events.len(),"errorCount":total});
     if !wanted.is_empty() {
         let mut valid = true;
         let mut files = vec![];
@@ -152,18 +153,11 @@ pub struct DraftResult {
     skipped: Vec<String>,
 }
 
-pub fn check(s: &Snapshot, e: &Event, overlap: bool) -> DraftResult {
+pub fn check(s: &Snapshot, e: &Event) -> DraftResult {
     let p = &s.plan;
-    let events = std::slice::from_ref(e);
-    let (issues, skipped) = if overlap {
-        let index =
-            (severity(&p.settings, &s.fail_on, "overlap") != Severity::Off).then(|| s.overlap());
-        draft::validate(p, events, &s.fail_on, index)
-    } else {
-        let mut validator = Validator::new(p, &s.fail_on, false);
-        validator.overlap = Severity::Off;
-        (validator.validate(events), vec![])
-    };
+    let index =
+        (severity(&p.settings, &s.fail_on, "overlap") != Severity::Off).then(|| s.overlap());
+    let (issues, skipped) = draft::validate(p, std::slice::from_ref(e), &s.fail_on, index);
     let mut errors = vec![];
     let mut warnings = vec![];
     let mut plan_problems = 0;
@@ -213,7 +207,7 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         }
     };
     let failed = |at: &str, message: &str| {
-        let mut result = json!({"valid":false,"file":file});
+        let mut result = json!({"valid":false,"localValid":false,"complete":true,"skippedChecks":[],"file":file});
         existing(&mut result);
         result["errors"] = json!([{"path":at,"message":message}]);
         result["warnings"] = json!([]);
@@ -242,8 +236,8 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         Ok(e) => e,
         Err(e) => return failed(&e.path, &e.message),
     };
-    let checked = check(s, &event, true);
-    let mut result = json!({"valid":checked.errors.is_empty(),"file":file,"key":event.raw()["key"],"expectedKey":event.expected,"taxonomy":event.taxonomy});
+    let checked = check(s, &event);
+    let mut result = json!({"valid":checked.errors.is_empty() && checked.skipped.is_empty(),"localValid":checked.errors.is_empty(),"complete":checked.skipped.is_empty(),"skippedChecks":crate::checks::skipped_checks(&checked.skipped),"file":file,"key":event.raw()["key"],"expectedKey":event.expected,"taxonomy":event.taxonomy});
     existing(&mut result);
     result["errors"] = Value::Array(checked.errors);
     result["warnings"] = Value::Array(checked.warnings);

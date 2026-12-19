@@ -7,6 +7,37 @@ use std::{
 };
 use tempfile::Builder;
 
+/// Store a stable file identity without keeping a handle across a rename.
+pub(crate) type FileId = (u64, u64);
+pub(crate) fn file_id(path: &Path) -> io::Result<FileId> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = fs::metadata(path)?;
+        Ok((m.dev(), m.ino()))
+    }
+    #[cfg(windows)]
+    {
+        let info = winapi_util::file::information(fs::File::open(path)?)?;
+        Ok((info.volume_serial_number(), info.file_index()))
+    }
+}
+
+pub(crate) fn multiple_links(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(path).is_ok_and(|m| m.nlink() > 1)
+    }
+    #[cfg(windows)]
+    {
+        match fs::File::open(path).and_then(winapi_util::file::information) {
+            Ok(info) => info.number_of_links() > 1,
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        }
+    }
+}
+
 pub fn checked(path: &Path, before: Option<&[u8]>, after: &[u8]) -> io::Result<()> {
     Prepared::new(path, before, after, ".opentp-")?.commit()
 }
@@ -42,6 +73,9 @@ impl<'a> Prepared<'a> {
             actual,
             temp: Some(temp),
         })
+    }
+    pub(crate) fn temporary(&self) -> &Path {
+        self.temp.as_ref().expect("uncommitted file").path()
     }
     pub(crate) fn destination(&self) -> &Path {
         &self.actual

@@ -2,9 +2,10 @@
 OpenTrackPlan CLI v{version} (spec {spec})
 Also reads: 2026-09
 
-Usage: opentp [validate | fix | generate [<name>] | match <file> | coverage [<file>] | overlap | diff | serve | mcp | migrate | import <file> | help | version] [options]
+Usage: opentp [init | validate | fix | generate [<name>] | match <file> | coverage [<file>] | overlap | diff | serve | mcp | migrate | import <file> | help | version] [options]
 
 Commands:
+  init                   Create an empty tracking plan with explicit targets
   validate               Validate the tracking plan (default)
   fix                    Rewrite event keys from keygen in opentp.cli.yaml, then validate
                          (plan repositories only)
@@ -15,7 +16,7 @@ Commands:
   overlap                Explain event pairs that can recognize the same hit
   diff                   Compare the working plan with HEAD or another local snapshot
   serve                  Browse and test the plan in a read-only local web UI
-  mcp                    Serve the tracking plan to AI agents over MCP (stdio, read-only tools)
+  mcp                    Serve the tracking plan over MCP (stdio, offline, read-only tools)
   migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest
                          format (plan repositories only)
   import <file>          Validate a YAML batch (documents separated by ---) before writing any
@@ -35,11 +36,21 @@ Generators:
 
 Options (all commands):
   -r, --root <path>                Project root (default: $OPENTP_ROOT, else the current directory)
-  --cli-config <path>              opentp.cli.yaml to use (default: opentp.cli.yaml or
-                                   opentp.cli.yml in the project root, if present)
+  --cli-config <path>              Use a specific settings file (except init and diff)
   -v, --verbose                    Debug logs
   -h, --help                       Show this help message
   -V, --version                    Show version
+
+Options (init):
+  --target <id>                    Concrete target (required, repeatable)
+  --title <title>                  Human-readable title (default: Tracking plan)
+  --event-field <name>             Require a fixed string field in every event
+  --dry-run                        Preview the files without creating the directory
+  --json                           Print file actions, conflicts and writes as JSON
+
+Options (validate, generate):
+  --offline                        Use local plans and cached pins only. Validation skips webhooks
+                                   and exits 1 if incomplete. Cannot be used with --fix.
 
 Options (validate, fix):
   -f, --fix                        Same as the 'fix' command
@@ -94,7 +105,8 @@ Options (mcp):
   --fail-on <id>[,<id>...]         Report these tool rules as errors (see validate)
 
 Options (import):
-  --dry-run                        Validate and show the files; write nothing
+  --dry-run                        Review the batch locally without writing files
+  --expect-preview <id>            Apply only the reviewed inputs from --dry-run --json
   --force                          Replace event files that are already at an event's path
   --json                           Print the result as one JSON document on stdout
 
@@ -111,11 +123,10 @@ document, generator output, or the MCP protocol for 'mcp').
 Application repositories: an opentp.cli.yaml with plan: and no opentp.yaml next to it uses the
 plan that plan: names: a directory (relative to opentp.cli.yaml) or a git URL with a tag or commit
 SHA (git+ssh://, git+https:// or git+file://, e.g. git+ssh://git@example.com/acme/plan.git#v1.0.0).
-A git plan is cloned once into the cache and never refreshed (delete it to fetch again). validate,
-generate and mcp work there (no key checks; the plan repository's tracker, rule bindings and
-check severity are merged in, its webhook bindings never run); fix and migrate run in
-the plan repository. match, coverage, overlap and serve use local plans or a cached pin.
-diff needs plan directories. These read-only commands never call webhooks.
+Run trusted validate or generate to populate the cache. MCP, match, coverage, overlap, serve and
+--offline use local plans or cached pins. Application settings inherit the plan tracker, rule
+bindings and severity only. A pinned plan cannot supply webhook calls or key generation.
+Use import, fix, diff and migrate in the source plan. Diff needs local plan directories.
 
 Environment:
   OPENTP_ROOT            Default for --root
@@ -127,7 +138,8 @@ Environment:
 
 Exit codes:
   0  Success (warnings do not change the exit code)
-  1  Validation errors, an incomplete plan, generator failure or drift in generate --check
+  1  Validation errors, incomplete checks, generator failure or drift in generate --check
+     init or import: conflict, stale review or write failure
      migrate: --check found files to migrate, or the plan cannot be migrated (nothing written)
      match: no unique valid match or failed expectation
      diff: at least one requested policy failed
@@ -138,6 +150,9 @@ Exit codes:
   130  Coverage interrupted by the operator
 
 Examples:
+  opentp init --target web --root ./tracking --dry-run --json
+  opentp validate --offline
+  opentp import events.yaml --dry-run --json
   opentp validate
   opentp validate --root ./my-project
   opentp validate --json > report.json

@@ -3,8 +3,8 @@
 use super::{Snapshot, validate};
 use crate::{
     config::plan::Plan,
-    model::{Object, display, entries, text},
-    parser::{Document, yaml},
+    model::{display, entries, text},
+    parser::{self, Document, yaml},
     resolver::layers::BaseField,
     transforms::template::{self, Part},
     validation::draft,
@@ -31,14 +31,31 @@ fn placeholder(base: &BaseField) -> Value {
         json!({"enum":["<...>"]})
     }
 }
-fn payload(p: &Plan) -> Value {
+fn payload(p: &Plan, unfilled: &mut Vec<Value>) -> Value {
     let mut targets = json!({});
     let mut names = IndexSet::new();
     for (id, base) in &p.bases {
         let mut fields = json!({});
         for (k, v) in &base.fields {
             if v.policy.is_some() {
-                fields[k] = placeholder(v);
+                let field = placeholder(v);
+                if v.field.get("value").is_none() {
+                    for (constraint, value) in entries(&field) {
+                        let mut path = vec![
+                            json!("event"),
+                            json!("payload"),
+                            json!(id),
+                            json!("schema"),
+                            json!(k),
+                            json!(constraint),
+                        ];
+                        if value.is_array() {
+                            path.push(json!(0))
+                        }
+                        unfilled.push(json!({"target":id,"path":path}));
+                    }
+                }
+                fields[k] = field;
                 names.insert(k);
             }
         }
@@ -46,48 +63,45 @@ fn payload(p: &Plan) -> Value {
     }
     let mut shared = json!({});
     for name in names {
-        let field = entries(&targets)
-            .find_map(|(_, v)| v["schema"].get(name))
-            .expect("field with policy");
+        let mut policy = None;
+        let mut shape = None;
         for (id, base) in &p.bases {
-            if let Some(written) = targets[id]["schema"].get(name) {
-                if written != field {
-                    return targets;
-                }
-            } else {
-                let Some(b) = base.fields.get(name) else {
-                    return targets;
-                };
-                if entries(field).next().is_some()
-                    && ["value", "enum", "dict"]
-                        .iter()
-                        .any(|k| b.field.get(*k).is_some())
-                {
-                    return targets;
-                }
+            let Some(b) = base.fields.get(name) else {
+                return targets;
+            };
+            let Some(written) = targets[id]["schema"].get(name) else {
+                return targets;
+            };
+            if policy.is_some_and(|(earlier, kind)| earlier != &b.field || kind != &b.policy)
+                || shape.is_some_and(|previous| previous != written)
+            {
+                return targets;
             }
+            policy = Some((&b.field, &b.policy));
+            shape = Some(written);
         }
+        let field = shape.expect("field with policy");
         shared[name] = field.clone()
+    }
+    for item in unfilled {
+        item["path"]
+            .as_array_mut()
+            .expect("placeholder path")
+            .remove(2);
     }
     json!({"schema":shared})
 }
 fn requirements(p: &Plan) -> Value {
-    let mut fields = Object::new();
+    let mut fields: Vec<Value> = vec![];
+    let mut groups = HashMap::<String, usize>::new();
     for (id, base) in &p.bases {
         for (name, b) in &base.fields {
             let required = b.common && b.field["required"] == true;
             if b.policy.is_none() && !required {
                 continue;
             }
-            if let Some(v) = fields.get_mut(name) {
-                v["targets"]
-                    .as_array_mut()
-                    .expect("target ids")
-                    .push(json!(id));
-                continue;
-            }
             let f = &b.field;
-            let mut item = json!({"name":name,"type":f["type"],"targets":[id]});
+            let mut item = json!({"name":name,"type":f["type"]});
             if let Some(policy) = &b.policy {
                 item["policy"] = json!(policy)
             }
@@ -103,10 +117,20 @@ fn requirements(p: &Plan) -> Value {
             if f["dict"].is_string() {
                 item["dict"] = f["dict"].clone()
             }
-            fields.insert(name.clone(), item);
+            // Group only equivalent requirements. Different targets may
+            // narrow the same field to different dictionaries or policies.
+            let index = *groups.entry(item.to_string()).or_insert_with(|| {
+                item["targets"] = json!([]);
+                fields.push(item);
+                fields.len() - 1
+            });
+            fields[index]["targets"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(id));
         }
     }
-    Value::Array(fields.into_iter().map(|(_, v)| v).collect())
+    Value::Array(fields)
 }
 fn path(p: &Plan, names: &[String], input: &Value, problems: &mut Vec<String>) -> Option<String> {
     for name in names {
@@ -178,7 +202,8 @@ pub fn suggest(s: &Snapshot, input: &Value) -> Result<Value, String> {
             missing.insert(name);
         }
     }
-    let mut doc = json!({"opentp":p.config["opentp"],"event":{"key":"","taxonomy":taxonomy,"payload":payload(p)}});
+    let mut unfilled = vec![];
+    let mut doc = json!({"opentp":p.config["opentp"],"event":{"key":"","taxonomy":taxonomy,"payload":payload(p,&mut unfilled)}});
     let mut key = None;
     let mut note = None;
     let mut errors = vec![];
@@ -190,17 +215,22 @@ pub fn suggest(s: &Snapshot, input: &Value) -> Result<Value, String> {
             root: None,
         };
         match draft::load(p, &rel, d) {
-            Some(Ok(mut e)) => {
+            Some(Ok(e)) => {
                 key = e.expected.clone();
                 if p.taxonomy.key.is_none() {
                     note=Some("Key generation is not configured or not usable (keygen in opentp.cli.yaml): choose a key that follows spec.events.key".to_owned());
                 } else if let Some(reason) = &e.key_error {
                     note = Some(format!("The key could not be generated: {reason}"));
                 }
-                e.key = key.as_deref().unwrap_or("TODO").to_owned();
-                e.doc["event"]["key"] = json!(e.key);
-                doc["event"]["key"] = json!(e.key);
-                errors = validate::check(s, &e, false).errors;
+                doc["event"]["key"] = json!(key.as_deref().unwrap_or("TODO"));
+                // Structural diagnostics belong to the serialized suggestion,
+                // never to the empty key used to compute the generated key.
+                let final_doc = parser::parse(&yaml::stringify(&doc))?;
+                match draft::load(p, &rel, final_doc) {
+                    Some(Ok(event)) => errors = validate::check(s, &event).errors,
+                    Some(Err(issue)) => problems.push(issue.message),
+                    None => (),
+                }
             }
             Some(Err(issue)) => problems.push(issue.message),
             None => (),
@@ -232,7 +262,11 @@ pub fn suggest(s: &Snapshot, input: &Value) -> Result<Value, String> {
     );
     result["requiredPayloadFields"] = requirements(p);
     result["skeleton"] = yaml::stringify(&doc).into();
+    if key.is_none() {
+        unfilled.push(json!({"path":["event","key"]}));
+    }
+    result["unfilled"] = Value::Array(unfilled);
     result["skeletonErrors"] = Value::Array(errors);
-    result["next"]="Fill in the payload (and any missing taxonomy), write the file, then call validate_event_draft or validate_plan.".into();
+    result["next"]="Fill in all placeholders and missing taxonomy. Validate the draft and review the proposed changes before writing.".into();
     Ok(result)
 }

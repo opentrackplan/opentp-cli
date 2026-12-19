@@ -29,9 +29,10 @@ impl Groups {
 }
 mod generate;
 mod inspect;
+mod preview;
 mod suggest;
 mod validate;
-use crate::model::{js_order, text};
+use crate::model::js_order;
 use serde_json::Value;
 
 pub const MAX_BYTES: usize = 256 * 1024;
@@ -41,10 +42,11 @@ impl Snapshot {
             "describe_plan" if groups.describe => inspect::describe(self, groups),
             "get_event" if groups.describe => inspect::event(self, args)?,
             "list_dictionaries" if groups.describe => inspect::dictionaries(self),
-            "get_dictionary" if groups.describe => inspect::dictionary(self, text(&args["name"]))?,
+            "get_dictionary" if groups.describe => inspect::dictionary(self, args)?,
             "suggest_event" if groups.describe => suggest::suggest(self, &args["taxonomy"])?,
-            "search_events" if groups.search => inspect::search(self, args),
+            "search_events" if groups.search => inspect::search(self, args)?,
             "validate_event_draft" if groups.validate => validate::event(self, args)?,
+            "preview_import" if groups.validate => preview::review(self, args)?,
             "validate_plan" if groups.validate => validate::plan(self, args)?,
             "generate" if groups.generate => generate::generate(self, args)?,
             _ => return Err(format!("Tool {name} not found")),

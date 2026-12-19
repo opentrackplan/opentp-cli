@@ -55,6 +55,9 @@ function snapshot(root, dir = root, files = new Map()) {
 
 function stdoutMatches(test, actual) {
   const expected = test.expected.stdout;
+  // The identifier binds the physical root, which differs on every run.
+  if (test.id === "import-two" || test.id === "import-dry")
+    actual = actual.replace(/"previewId": "v1-[0-9a-f]{64}"/, '"previewId": "<PREVIEW>"');
   if (expected === actual) return true;
   if (test.id !== "invalid") return false;
   // Only reorder whole diagnostic entries. Preserve duplicates and JSON formatting.

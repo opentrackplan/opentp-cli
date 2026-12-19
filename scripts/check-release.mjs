@@ -33,6 +33,14 @@ for (const [installer, pin] of [
     assert.ok(read(file).includes(pin), `${file} must show the current installer pin: ${pin}`);
   }
 }
+const skill = "skills/opentp-tracking-plan";
+const agentGuide = read("docs/agents.md");
+assert.ok(agentGuide.includes(`opentp-cli-${version}/skills/opentp-tracking-plan`));
+assert.ok(agentGuide.includes(`/tree/v${version}/skills/opentp-tracking-plan`));
+assert.ok(read(`${skill}/SKILL.md`).includes(`CLI ${version.split(".").slice(0, 2).join(".")}.x`));
+for (const workflow of ["start", "import", "change"]) {
+  assert.ok(read(`${skill}/references/${workflow}.md`).includes("opentp "));
+}
 const previous = json("schemas/spec/version.schema.json").const;
 const spec = json("schemas/spec-2026-11/version.schema.json").const;
 assert.equal(previous, "2026-09");

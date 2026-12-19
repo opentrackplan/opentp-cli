@@ -25,7 +25,7 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
     read_only(args)?;
     if !s.problems.is_empty() {
         return Err(format!(
-            "The plan could not be loaded completely ({} problems), so it is not exported; run validate_plan",
+            "The plan could not be loaded completely ({} problems). Check it with opentp validate --offline.",
             s.problems.len()
         ));
     }
@@ -124,7 +124,9 @@ pub fn generate(s: &Snapshot, args: &Value) -> Result<Value, String> {
         && generators::resolved_export(name, &options)
         && !generators::export_errors(p, &s.tracker, true).is_empty()
     {
-        return Err("Cannot resolve this plan. Run validate_plan to see the errors.".into());
+        return Err(
+            "Cannot resolve this plan. Run opentp validate --offline to see the errors.".into(),
+        );
     }
     let context = Context {
         plan: p,

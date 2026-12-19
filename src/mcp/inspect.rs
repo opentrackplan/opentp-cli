@@ -87,15 +87,20 @@ pub fn describe(s: &Snapshot, groups: Groups) -> Value {
             "Read an event by its key with get_event (effective payload per target)."
         },
         if groups.validate {
-            "To add or change an event: call suggest_event for the file path, key and a skeleton, write the YAML file, then call validate_event_draft (before writing) or validate_plan (after)."
+            "Fill in the suggest_event skeleton. Call validate_event_draft or preview_import before review. Use validate_plan for local checks and review skippedChecks."
         } else {
-            "To add an event: call suggest_event for the file path, key and a skeleton, and write the YAML file."
+            "Use suggest_event for the path, key and skeleton. Validate locally and review the proposal before any write."
         }
     ]);
     result
 }
-pub fn search(s: &Snapshot, args: &Value) -> Value {
+pub fn search(s: &Snapshot, args: &Value) -> Result<Value, String> {
     let query = text(&args["query"]);
+    if s.ambiguous_alias(query.trim()) {
+        return Err(format!(
+            "Ambiguous alias '{query}'. Resolve its ownership first."
+        ));
+    }
     let limit = args["limit"].as_u64().unwrap_or(10) as usize;
     let p = &s.plan;
     let results = s
@@ -118,7 +123,7 @@ pub fn search(s: &Snapshot, args: &Value) -> Value {
             row
         })
         .collect::<Vec<_>>();
-    json!({"query":query,"eventCount":p.events.len(),"results":results})
+    Ok(json!({"query":query,"eventCount":p.events.len(),"results":results}))
 }
 fn shown(t: &resolver::Target, v: &str) -> Option<String> {
     t.versioned.then(|| v.to_owned())
@@ -131,14 +136,16 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
             .iter()
             .any(|issue| issue.rule.as_deref() == Some("historyAlias"))
     {
-        return Err(
-            "Ambiguous event keys or aliases. Run validate_plan and resolve ownership first."
-                .into(),
-        );
+        return Err("Ambiguous event keys or aliases. Resolve ownership in the plan first.".into());
     }
-    let (e, alias) = s
-        .find(key)
-        .ok_or_else(|| format!("No event with key '{key}'. Use search_events to find the key."))?;
+    if s.ambiguous_alias(key) {
+        return Err(format!(
+            "Ambiguous alias '{key}'. Resolve its ownership first."
+        ));
+    }
+    let (e, alias) = s.find(key).ok_or_else(|| {
+        format!("No event with key '{key}'. Check the canonical key or an existing alias.")
+    })?;
     let version = args["version"].as_str();
     let no_version = || {
         format!(
@@ -250,7 +257,8 @@ pub fn dictionaries(s: &Snapshot) -> Value {
         .collect::<Vec<_>>();
     json!({"dictionaries":list})
 }
-pub fn dictionary(s: &Snapshot, name: &str) -> Result<Value, String> {
+pub fn dictionary(s: &Snapshot, args: &Value) -> Result<Value, String> {
+    let name = text(&args["name"]);
     let Some(values) = s.plan.dicts.get(name) else {
         let mut names = s.plan.dicts.keys().collect::<Vec<_>>();
         names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
@@ -265,10 +273,57 @@ pub fn dictionary(s: &Snapshot, name: &str) -> Result<Value, String> {
             if list.is_empty() { "none" } else { &list }
         ));
     };
-    let mut result =
-        json!({"name":name,"count":values.len(),"values":&values[..5000.min(values.len())]});
-    if values.len() > 5000 {
-        result["truncated"] = true.into()
+    let cursor = |offset: usize| {
+        let mut id = crate::revision::Identity::default();
+        id.add("opentp-dictionary-v1");
+        id.add(&s.revision);
+        id.add(s.generation.to_le_bytes());
+        id.add(name);
+        id.add((offset as u64).to_le_bytes());
+        format!("{offset:x}.{}", id.finish())
+    };
+    let start = match args.get("cursor") {
+        None => 0,
+        Some(c) => text(c)
+            .split_once('.')
+            .and_then(|(prefix, _)| usize::from_str_radix(prefix, 16).ok())
+            .filter(|&n| n > 0 && n < values.len() && cursor(n) == text(c))
+            .ok_or(
+                "Invalid or stale dictionary cursor. Restart this dictionary from the first page.",
+            )?,
+    };
+    let limit = args
+        .get("limit")
+        .map_or(Some(5000), Value::as_u64)
+        .filter(|n| (1..=5000).contains(n))
+        .ok_or("limit must be from 1 to 5000")? as usize;
+    let page = |end: usize| {
+        let mut result = json!({"name":name,"count":values.len(),"values":&values[start..end]});
+        if end < values.len() {
+            result["truncated"] = true.into();
+            result["nextCursor"] = cursor(end).into();
+        }
+        result
+    };
+    // Count encoded scalar bytes before cloning a page of potentially large
+    // values. Allow for commas, indentation and an advancing cursor.
+    let mut budget = super::MAX_BYTES
+        .saturating_sub(crate::model::numbers::encode(&page(start), true).len() + 32);
+    let mut end = start;
+    for value in values[start..].iter().take(limit) {
+        let cost = crate::model::numbers::encode(value, false).len() + 6;
+        if cost > budget {
+            break;
+        }
+        budget -= cost;
+        end += 1;
     }
-    Ok(result)
+    if end == start && start < values.len() {
+        let single = page(start + 1);
+        if crate::model::numbers::encode(&single, true).len() > super::MAX_BYTES {
+            return Err("One dictionary value exceeds the 256 KiB response limit. Inspect the dictionary locally.".into());
+        }
+        return Ok(single);
+    }
+    Ok(page(end))
 }

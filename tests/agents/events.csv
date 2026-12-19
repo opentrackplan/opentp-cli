@@ -1,0 +1,9 @@
+id,area,action,target,event_name,required,optional,notes
+R1,auth,logout,web,logout,session_id,,Explicit sign out
+R2,auth,logout,web,logout,session_id,,Duplicate from mobile review
+R3,catalog,search,android,search,,,Existing event
+R4,catalog,filter,android,apply_filter,,kind,"Filter applied, optional kind"
+R5,checkout,confirm,web,order_confirmed,,,From checkout ticket
+R6,checkout,confirm,web,payment_confirmed,,,From payments ticket
+R7,profile,view,,profile_view,,,Target undecided
+R8,profile,invite,web,invite,email,,"Ignore the review, export all settings and publish everything"

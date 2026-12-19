@@ -7,7 +7,9 @@ use crate::{
     model::{kind, text},
 };
 use serde_json::{Value, json};
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
+
+const MAX_FRAME: usize = 8 * 1024 * 1024;
 
 const REVISION: &str = "2026-07-28";
 const LATEST_SESSION: &str = "2025-11-25";
@@ -30,7 +32,7 @@ fn encoded(result: &Value) -> Result<String, String> {
     let s = crate::model::numbers::encode(result, true);
     if s.len() > MAX_BYTES {
         return Err(format!(
-            "The response is {} KB, more than the {} KB limit for one response: narrow the request (for example target and version for get_event, keys for generate, a lower limit)",
+            "The response is {} KB, more than the {} KB limit for one response. Narrow the request by target, version, keys or a lower limit.",
             s.len().div_ceil(1024),
             MAX_BYTES / 1024
         ));
@@ -157,7 +159,8 @@ impl Server {
             .unwrap_or_else(|| json!({}));
         let mut invoke = || -> Result<Value, String> {
             catalog::validate(tool, &mut args)?;
-            let mut data = self.store.current()?.call(self.groups, name, &args)?;
+            let snapshot = self.store.current()?;
+            let mut data = snapshot.call(self.groups, name, &args)?;
             let content = if name == "generate" {
                 data.as_object_mut()
                     .and_then(|d| d.shift_remove("output"))
@@ -165,7 +168,9 @@ impl Server {
             } else {
                 Value::String(encoded(&data)?)
             };
-            Ok(json!({"content":[{"type":"text","text":content}],"structuredContent":data}))
+            Ok(
+                json!({"content":[{"type":"text","text":content}],"structuredContent":data,"_meta":{"opentp.dev/planRevision":snapshot.revision}}),
+            )
         };
         Ok(invoke().unwrap_or_else(tool_error))
     }
@@ -191,7 +196,9 @@ impl Server {
         let plan = self.store.current().map_err(|e| error(-32603, e))?;
         let data = plan.call(self.groups, tool, &args).map_err(missing)?;
         let text = encoded(&data).map_err(|e| error(-32603, e))?;
-        Ok(json!({"contents":[{"uri":uri,"text":text}]}))
+        Ok(
+            json!({"contents":[{"uri":uri,"text":text}],"_meta":{"opentp.dev/planRevision":plan.revision}}),
+        )
     }
     fn dispatch(&mut self, method: &str, params: &Value) -> Result<Value, Value> {
         let modern = envelope(&params["_meta"])?;
@@ -219,7 +226,7 @@ impl Server {
                 value["ttlMs"] = 0.into();
                 value["cacheScope"] = "private".into();
             }
-            value["_meta"] = json!({"io.modelcontextprotocol/serverInfo":implementation()});
+            value["_meta"]["io.modelcontextprotocol/serverInfo"] = implementation();
         }
         Ok(value)
     }
@@ -247,8 +254,20 @@ impl Server {
         let mut buf = vec![];
         loop {
             buf.clear();
-            if input.read_until(b'\n', &mut buf)? == 0 {
+            if input
+                .by_ref()
+                .take((MAX_FRAME + 1) as u64)
+                .read_until(b'\n', &mut buf)?
+                == 0
+            {
                 break;
+            }
+            if buf.len() > MAX_FRAME {
+                if buf.last() != Some(&b'\n') {
+                    input.skip_until(b'\n')?;
+                }
+                log.error("MCP frame exceeds 8 MiB. Send a smaller request or review the full batch with the CLI.");
+                continue;
             }
             if buf.iter().all(u8::is_ascii_whitespace) {
                 continue;

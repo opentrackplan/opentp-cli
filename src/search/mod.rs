@@ -100,6 +100,7 @@ impl TrigramIndex {
         }
         let mut scores = HashMap::<usize, f64>::new();
         let n = self.norms.len() as f64;
+        let name = search_name(&normalized);
         for g in grams(&normalized).collect::<IndexSet<_>>() {
             let Some(list) = self.postings.get(&g) else {
                 continue;
@@ -113,7 +114,17 @@ impl TrigramIndex {
         }
         let mut hits = scores
             .into_iter()
-            .map(|(index, score)| Hit { index, score })
+            .map(|(index, mut score)| {
+                // A short identifier with a typo should outrank its more
+                // verbose variants even if their payloads repeat it.
+                if let Some(query) = &name
+                    && let Some((key, _)) = self.normalized[index].split_once('\n')
+                    && close_key(query, key)
+                {
+                    score *= 2.0;
+                }
+                Hit { index, score }
+            })
             .collect::<Vec<_>>();
         let rank = |a: &Hit, b: &Hit| b.score.total_cmp(&a.score).then(a.index.cmp(&b.index));
         if hits.len() > limit {
@@ -124,6 +135,32 @@ impl TrigramIndex {
         hits
     }
 }
+// Both document builders store the canonical key on the first line.
+// Only boost an existing trigram hit. Short substring queries and long
+// descriptions retain their original ranking.
+fn search_name(query: &str) -> Option<String> {
+    (4..=48)
+        .contains(&query.chars().count())
+        .then(|| tokens(query).collect::<Vec<_>>().join(" "))
+}
+
+fn close_key(query: &str, key: &str) -> bool {
+    let len = query.chars().count();
+    let matches = |s: &str| {
+        if s.len() > (len + 2) * 4 {
+            return false;
+        }
+        let name = tokens(s).collect::<Vec<_>>().join(" ");
+        let n = name.chars().count();
+        let edits = len.div_ceil(4).min(2);
+        len.abs_diff(n) <= edits && crate::model::distance(query, &name) <= edits
+    };
+    matches(key)
+        || key
+            .rsplit_once([':', '/', '.'])
+            .is_some_and(|(_, leaf)| matches(leaf))
+}
+
 fn scalar(v: &Value, out: &mut Vec<String>) {
     match v {
         Value::Array(values) => {
@@ -218,6 +255,19 @@ pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prefer_a_close_key_over_repeated_suffix_variants() {
+        let index = TrigramIndex::new([
+            "auth::login_view\nlogin_view\nlogin_view",
+            "auth::login\nlogin\nuser session device name account required",
+            "checkout::pay\npayment",
+        ]);
+        assert_eq!(index.search("logni", 1)[0].index, 1);
+        assert_eq!(index.search("login view", 1)[0].index, 0);
+        assert_eq!(index.search("payment", 1)[0].index, 2);
+        assert!(index.search("zxy", 3).is_empty());
+    }
+
     #[test]
     fn ranking_and_unicode() {
         let index = TrigramIndex::new([

@@ -38,6 +38,7 @@ The generator name may appear anywhere after `generate`, so `opentp generate -o 
 |--------|-------------|
 | `--root <path>`, `-r <path>` | Project root directory |
 | `--cli-config <path>` | The [`opentp.cli.yaml`](/cli/config) to use (default: the one in the project root) |
+| `--offline` | Resolve Git pins from existing local cache entries only. Output files can still be written. Combine with `--check` to check for drift without updating them. |
 | `--output <path>`, `-o <path>` | Output file path, relative to `--root` (default: stdout) |
 | `--pretty` / `--no-pretty` | Pretty print output (JSON generator; default: `--pretty`; the last one wins) |
 | `--file <path>` | Template file path, relative to the current directory (template generator) |
@@ -101,7 +102,7 @@ opentp generate json --full -o build/history.json --check
 
 A check renders the expected content in memory. It reports `OK`, `OUTDATED` or `MISSING` for each file on stderr, in configuration order. It leaves stdout empty. An unreadable file or failed generator is an error. Fix that error before relying on the comparison. Two configured entries cannot check the same destination.
 
-The comparison includes the byte order mark, indentation, line endings and final newline. Use `text eol=lf` in `.gitattributes` for generated files shared with Windows users. A check leaves sources, files, missing directories and unrelated extra files alone. A pinned Git plan can still populate the normal application cache. Checking a path requires no Git history.
+The comparison includes the byte order mark, indentation, line endings and final newline. Use `text eol=lf` in `.gitattributes` for generated files shared with Windows users. A check leaves sources, files, missing directories and unrelated extra files alone. A pinned Git plan can still populate the normal application cache unless `--offline` is set. An unavailable offline pin exits `2`. Checking a path requires no Git history.
 
 ## Exit codes
 

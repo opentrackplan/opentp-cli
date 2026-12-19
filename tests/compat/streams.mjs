@@ -67,6 +67,33 @@ async function streams(args, status, expected, close) {
   }
 }
 
+// A stdio client may disconnect between replies while the next requests
+// are already queued. Use a response stream larger than any pipe buffer.
+async function disconnectMcp() {
+  const child = spawn(binary, ["mcp", "--root", valid], {
+    cwd: root,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: 30000,
+  });
+  const errors = [];
+  child.stderr.on("data", (chunk) => errors.push(chunk));
+  const finished = once(child, "close");
+  try {
+    const request = JSON.stringify({ jsonrpc: "2.0", method: "tools/list", id: 1 });
+    child.stdin.end((request + "\n").repeat(512));
+    await Promise.race([once(child.stdout, "readable"), finished]);
+    assert.ok(child.stdout.readableLength > 0);
+    child.stdout.destroy();
+    const [exit, signal] = await finished;
+    assert.equal(signal, null);
+    assert.equal(exit, 0, Buffer.concat(errors).toString());
+  } finally {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await finished;
+  }
+}
+
 // Do not consume the first byte until the writer has been interrupted.
 // Node on Windows terminates a child for SIGINT instead of sending Ctrl+C.
 async function interruptOutput(resume) {
@@ -130,12 +157,17 @@ async function check(args, status) {
     assert.ok(Buffer.from(shell.stdout).equals(bytes));
   }
   await streams(args, status, bytes, false);
-  if (bytes.length > 2 << 20) await streams(args, status, bytes, true);
+  if (bytes.length > 2 << 20) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await streams(args, status, bytes, true);
+    }
+  }
   console.log(args[0], bytes.length, "bytes verified");
   return JSON.parse(bytes);
 }
 
 try {
+  await disconnectMcp();
   const normal = sync(["validate", "--json"], { OPENTP_ROOT: valid });
   assert.equal(normal.status, 0);
   assert.equal(JSON.parse(normal.stdout).events, 4);

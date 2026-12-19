@@ -10,7 +10,7 @@ sidebar:
 
 The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP. [Generate typed clients](/cli/generate#kotlin-and-swift) for TypeScript, Kotlin and Swift and run `opentp generate --check` to check for stale files in CI.
 
-opentp 0.15.0 reads **2026-11** and **2026-09**. Every included document
+opentp 0.16.0 reads **2026-11** and **2026-09**. Every included document
 declares the same `opentp` version as the root. To upgrade a January or
 September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
@@ -24,7 +24,7 @@ on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.
 
 ## Global Options
 
-The following options are global. Each side of `diff` uses its own settings, so that command rejects `--cli-config`.
+The following options are global. `init` creates its own settings. Each side of `diff` uses its own settings too. Both commands reject `--cli-config`.
 
 | Option | Description |
 |--------|-------------|
@@ -42,6 +42,7 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 
 | Command | Description |
 |---------|-------------|
+| [`init`](/cli/init) | Preview or create an empty plan for concrete targets |
 | [`validate`](/cli/validate) | Validate the plan (the default command) |
 | [`fix`](/cli/fix) | Rewrite event keys from `keygen` in `opentp.cli.yaml`, then validate (plan repositories only) |
 | [`match`](/cli/match) | Identify a hit and validate all recognized versions |
@@ -53,6 +54,8 @@ Arguments are checked strictly: an unknown command, an unknown option, an option
 | [`migrate`](/cli/migrate) | Upgrade January to September by default. Use `--to 2026-11` for a January or September plan. |
 | [`mcp`](/cli/mcp) | Serve the plan to AI agents over MCP (stdio, read-only tools) |
 | [`import`](/cli/import) | Validate a YAML batch and write each event to a distinct path (plan repositories only) |
+
+See [Tracking plans with coding agents](/cli/agents) for the optional project skill and a review that includes both a matching and a failing hit. MCP is read-only and offline. For local checks in a terminal use `validate --offline --json` and `generate --offline --check`.
 
 ## Quick Examples
 

@@ -46,6 +46,7 @@ pub mod migrate;
 pub mod model;
 pub mod parser;
 pub mod resolver;
+mod revision;
 pub mod search;
 mod serve;
 pub mod snapshot;

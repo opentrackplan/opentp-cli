@@ -5,6 +5,7 @@ use std::path::PathBuf;
 pub enum Command {
     #[default]
     Validate,
+    Init,
     Fix,
     Generate,
     Match,
@@ -30,19 +31,29 @@ pub struct CoverageOptions {
 }
 
 #[derive(Clone, Default, Debug)]
+pub struct InitOptions {
+    pub targets: Vec<String>,
+    pub title: Option<String>,
+    pub event_field: Option<String>,
+}
+
+#[derive(Clone, Default, Debug)]
 pub struct Options {
     pub command: Command,
     pub coverage: CoverageOptions,
+    pub init: InitOptions,
     pub root: PathBuf,
     pub cli_config: Option<PathBuf>,
     pub verbose: bool,
     pub json: bool,
     pub fail_on: Vec<String>,
     pub check: bool,
+    pub offline: bool,
     pub dry_run: bool,
     pub accept_required_values: bool,
     pub to_november: bool,
     pub force: bool,
+    pub expect_preview: Option<String>,
     pub import_file: Option<PathBuf>,
     pub generator: Option<String>,
     pub package: Option<String>,
@@ -85,6 +96,9 @@ const STRINGS: &[&str] = &[
     "workers",
     "base",
     "base-dir",
+    "title",
+    "event-field",
+    "expect-preview",
     "expect",
     "event",
     "format",
@@ -100,6 +114,7 @@ const STRINGS: &[&str] = &[
     "taxonomy",
 ];
 const SWITCHES: &[&str] = &[
+    "offline",
     "follow",
     "json",
     "full",
@@ -242,6 +257,7 @@ impl Options {
         let cmd = words.next().unwrap_or_else(|| "validate".into());
         let command = match cmd.as_str() {
             "validate" => Command::Validate,
+            "init" => Command::Init,
             "fix" => Command::Fix,
             "generate" => Command::Generate,
             "match" => Command::Match,
@@ -278,6 +294,14 @@ impl Options {
             return Ok(o);
         }
 
+        if has("expect-preview") && has("dry-run") {
+            return Err(
+                "Use --expect-preview only when applying an import, without --dry-run".into(),
+            );
+        }
+        if has("offline") && has("fix") {
+            return Err("--offline cannot be used with --fix".into());
+        }
         if has("base") && has("base-dir") {
             return Err("Use either --base or --base-dir".into());
         }
@@ -288,6 +312,9 @@ impl Options {
         let mut seen = std::collections::HashSet::new();
         for Flag { name, raw, value } in flags {
             let flag = name.as_str();
+            if command == Command::Init && flag != "target" && !seen.insert(name.clone()) {
+                return Err(format!("Specify --{flag} only once"));
+            }
             if matches!(
                 command,
                 Command::Match
@@ -302,7 +329,9 @@ impl Options {
             }
             let ok = match flag {
                 "root" | "verbose" => true,
-                "cli-config" => command != Command::Diff,
+                "cli-config" => !matches!(command, Command::Init | Command::Diff),
+                "title" | "event-field" => command == Command::Init,
+                "target" if command == Command::Init => true,
                 "target" => matches!(
                     command,
                     Command::Match
@@ -320,12 +349,13 @@ impl Options {
                     matches!(command, Command::Serve | Command::Coverage)
                 }
                 "limit" => command == Command::Coverage,
+                "offline" => matches!(command, Command::Validate | Command::Generate),
                 "fix" => matches!(command, Command::Validate | Command::Fix),
                 "json" => !matches!(command, Command::Generate | Command::Mcp | Command::Serve),
                 "check" => matches!(command, Command::Migrate | Command::Generate),
                 "accept-required-values" | "to" => command == Command::Migrate,
-                "dry-run" => matches!(command, Command::Migrate | Command::Import),
-                "force" => command == Command::Import,
+                "dry-run" => matches!(command, Command::Migrate | Command::Import | Command::Init),
+                "force" | "expect-preview" => command == Command::Import,
                 "fail-on" => matches!(
                     command,
                     Command::Validate | Command::Fix | Command::Mcp | Command::Diff
@@ -391,6 +421,7 @@ impl Options {
                     _ => return Err("--format must be text, json or markdown".into()),
                 },
                 "fix" => o.command = Command::Fix,
+                "offline" => o.offline = true,
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
                 "accept-required-values" => o.accept_required_values = true,
@@ -403,8 +434,27 @@ impl Options {
                 "to" if o.to_november => return Err("Specify --to only once".into()),
                 "to" => o.to_november = true,
                 "force" => o.force = true,
+                "expect-preview" => {
+                    if o.expect_preview.is_some() {
+                        return Err("Specify --expect-preview only once".into());
+                    }
+                    if !v.strip_prefix("v1-").is_some_and(|s| {
+                        s.len() == 64
+                            && s.bytes()
+                                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                    }) {
+                        return Err(
+                            "--expect-preview needs the previewId from import --dry-run --json"
+                                .into(),
+                        );
+                    }
+                    o.expect_preview = Some(v)
+                }
                 "output" => o.output = Some(v),
                 "file" => o.file = Some(v),
+                "title" => o.init.title = Some(v),
+                "event-field" => o.init.event_field = Some(v),
+                "target" if command == Command::Init => o.init.targets.push(v),
                 "target" => o.target = Some(v),
                 "pretty" | "no-pretty" => o.pretty = Some(flag == "pretty"),
                 "fail-on" => {
@@ -433,6 +483,7 @@ impl Options {
             }
         }
         match command {
+            Command::Init => super::init::check_options(&o.init)?,
             Command::Generate => {
                 o.generator = words.next();
                 if o.generator.is_none()

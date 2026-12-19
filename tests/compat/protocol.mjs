@@ -117,7 +117,12 @@ for (const modern of [false, true]) {
     modern ? replies[0].result.supportedVersions[0] : replies[0].result.protocolVersion,
     protocol,
   );
-  assert.equal(replies[1].result.tools.length, 9);
+  assert.equal(replies[1].result.tools.length, 10);
+  const revision = replies[4].result._meta["opentp.dev/planRevision"];
+  assert.match(revision, /^[a-f0-9]{64}$/);
+  for (const index of [5, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+    assert.equal(replies[index].result._meta["opentp.dev/planRevision"], revision);
+  assert.ok(replies[1].result.tools.every(t => !t.annotations.openWorldHint));
   assert.equal(replies[4].result.contents[0].text, replies[13].result.content[0].text);
   assert.equal(replies[5].result.contents[0].text, replies[12].result.content[0].text);
   assert.equal(replies[6].error.code, -32602);

@@ -1,34 +1,34 @@
 //! Each successful reload owns a new set of derived indexes and cached checks.
 use crate::{
     cli::Options,
-    config::{self, TOOL_FILES, application, files, plan::Plan, settings, tracker},
+    config::{self, application, files, plan::Plan, settings, tracker},
     diagnostics::{Issue, Log},
     generators,
     model::{Event, array},
     parser::Document,
+    revision::{Signature, confine},
     search::{self, TrigramIndex},
     validation::{Validator, overlap::OverlapIndex},
 };
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
-    time::SystemTime,
 };
 
 pub struct Snapshot {
     pub plan: Plan,
     pub fail_on: Vec<String>,
     pub generation: u64,
+    pub revision: String,
     pub tracker: tracker::Resolution,
     pub problems: Vec<Issue>,
     pub warnings: Vec<Issue>,
-    offline: bool,
+    inspection: bool,
     keys: HashMap<String, usize>,
-    aliases: HashMap<String, usize>,
+    aliases: HashMap<String, Option<usize>>,
     search: OnceLock<TrigramIndex>,
-    validation: OnceLock<Vec<Issue>>,
+    validation: OnceLock<(Vec<Issue>, Vec<String>)>,
     overlap: OnceLock<OverlapIndex>,
 }
 impl Snapshot {
@@ -36,9 +36,9 @@ impl Snapshot {
         mut plan: Plan,
         fail_on: Vec<String>,
         generation: u64,
-        offline: bool,
+        inspection: bool,
     ) -> Result<Self, String> {
-        if offline {
+        if inspection {
             confine(&plan)?;
         }
         plan.load(quiet())?;
@@ -52,7 +52,14 @@ impl Snapshot {
             }
             for a in array(&e.raw()["aliases"]) {
                 if let Some(key) = a["key"].as_str() {
-                    aliases.entry(key.to_owned()).or_insert(i);
+                    aliases
+                        .entry(key.to_owned())
+                        .and_modify(|owner| {
+                            if *owner != Some(i) {
+                                *owner = None;
+                            }
+                        })
+                        .or_insert(Some(i));
                 }
             }
         }
@@ -61,7 +68,7 @@ impl Snapshot {
             &plan.config,
             &plan.tracker_origin,
         );
-        let (problems, warnings) = if offline {
+        let (problems, warnings) = if inspection {
             let mut validator = Validator::new(&plan, &[], false);
             validator.overlap = settings::Severity::Off;
             validator.all().into_iter().partition(Issue::is_error)
@@ -72,10 +79,11 @@ impl Snapshot {
             plan,
             fail_on,
             generation,
+            revision: String::new(),
             tracker,
             problems,
             warnings,
-            offline,
+            inspection,
             keys,
             aliases,
             search: OnceLock::new(),
@@ -137,11 +145,18 @@ impl Snapshot {
         }
         Ok(())
     }
+    pub(crate) fn ambiguous_alias(&self, key: &str) -> bool {
+        !self.keys.contains_key(key) && self.aliases.get(key) == Some(&None)
+    }
     pub fn find(&self, key: &str) -> Option<(&Event, bool)> {
         if let Some(&i) = self.keys.get(key) {
             return Some((&self.plan.events[i], false));
         }
-        self.aliases.get(key).map(|&i| (&self.plan.events[i], true))
+        self.aliases
+            .get(key)
+            .copied()
+            .flatten()
+            .map(|i| (&self.plan.events[i], true))
     }
     pub fn by_key(&self, key: &str) -> Option<&Event> {
         self.keys.get(key).map(|&i| &self.plan.events[i])
@@ -166,14 +181,22 @@ impl Snapshot {
         });
         first.into_iter().chain(rest).take(limit).collect()
     }
+    fn checked(&self) -> &(Vec<Issue>, Vec<String>) {
+        self.validation.get_or_init(|| {
+            let validator = Validator::new(&self.plan, &self.fail_on, false);
+            (validator.all(), validator.checks.skipped_ids())
+        })
+    }
     pub fn validation(&self) -> &[Issue] {
-        self.validation
-            .get_or_init(|| Validator::new(&self.plan, &self.fail_on, !self.offline).all())
+        &self.checked().0
+    }
+    pub fn skipped_checks(&self) -> &[String] {
+        &self.checked().1
     }
     pub fn overlap(&self) -> &OverlapIndex {
         let p = &self.plan;
         self.overlap.get_or_init(|| {
-            if self.offline {
+            if self.inspection {
                 OverlapIndex::inspect(p)
             } else {
                 OverlapIndex::new(&p.events, &p.config, &p.bases, &p.dicts)
@@ -201,37 +224,8 @@ pub(crate) fn load(root: &Path, pinned: Option<&str>, log: Log) -> Result<Docume
         )
     })
 }
-type Signature = HashMap<PathBuf, Option<(SystemTime, u64)>>;
-fn stat(s: &mut Signature, file: PathBuf) {
-    let info = fs::metadata(&file)
-        .ok()
-        .and_then(|m| Some((m.modified().ok()?, m.len())));
-    s.insert(file, info);
-}
-fn tree(s: &mut Signature, dir: PathBuf) -> Result<(), String> {
-    // A missing root and an empty directory both have no files. The loader
-    // reports them differently, so creating or removing the root matters.
-    stat(s, dir.clone());
-    let mut pending = vec![dir];
-    while let Some(p) = pending.pop() {
-        let reader = match fs::read_dir(&p) {
-            Ok(reader) => reader,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("Cannot read {}: {e}", p.display())),
-        };
-        for entry in reader {
-            let entry = entry.map_err(|e| e.to_string())?;
-            if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
-                pending.push(entry.path())
-            } else {
-                stat(s, entry.path())
-            }
-        }
-    }
-    Ok(())
-}
 pub struct Store {
-    offline: bool,
+    inspection: bool,
     root: PathBuf,
     explicit: Option<PathBuf>,
     fail_on: Vec<String>,
@@ -244,7 +238,7 @@ impl Store {
             root: files::absolute(&options.root),
             explicit: options.cli_config.as_deref().map(files::absolute),
             fail_on: options.fail_on.clone(),
-            offline: false,
+            inspection: false,
             snapshot: None,
             generation: 0,
         }
@@ -255,7 +249,7 @@ impl Store {
             .unwrap_or_default()
             .as_millis() as u64;
         Self {
-            offline: true,
+            inspection: true,
             generation,
             ..Self::new(options)
         }
@@ -267,75 +261,48 @@ impl Store {
         self.snapshot.as_ref().map(|(_, snap)| snap.clone())
     }
     fn signature(&self, plan: &Plan) -> Result<Signature, String> {
-        let mut state = Signature::new();
-        for name in &TOOL_FILES[..2] {
-            stat(&mut state, self.root.join(name))
-        }
-        if let Some(p) = &self.explicit {
-            stat(&mut state, p.clone())
-        } else {
-            for name in &TOOL_FILES[2..] {
-                stat(&mut state, self.root.join(name))
-            }
-        }
-        if plan.root != self.root {
-            for name in TOOL_FILES {
-                stat(&mut state, plan.root.join(name))
-            }
-        }
-        // The offline pin check also depends on the detached checkout.
-        // Losing it must invalidate the view even when no YAML has changed.
-        if self.offline
-            && plan
-                .pinned
-                .as_deref()
-                .is_some_and(|s| s.starts_with("git+"))
-        {
-            stat(&mut state, plan.root.join(".git/HEAD"));
-            stat(&mut state, plan.root.join(".git/objects"));
-        }
-        tree(&mut state, plan.events_dir())?;
-        if let Some(dicts) = plan.dictionaries_dir() {
-            tree(&mut state, dicts)?
-        }
-        Ok(state)
+        Signature::capture(plan, &self.root, self.explicit.as_deref(), !self.inspection)
     }
-    pub(crate) fn install(&mut self, plan: Plan) -> Result<(), String> {
-        let before = if self.offline {
-            confine(&plan)?;
-            Some(self.signature(&plan)?)
-        } else {
-            None
-        };
-        let snap = Snapshot::new(
-            plan,
-            self.fail_on.clone(),
-            self.generation + 1,
-            self.offline,
-        )?;
-        let signature = self.signature(&snap.plan)?;
-        if before.is_some_and(|prior| prior != signature) {
-            return Err("Plan changed while reading. Retry the request.".into());
-        }
-        self.generation = snap.generation;
-        self.snapshot = Some((signature, Arc::new(snap)));
-        Ok(())
-    }
-    fn reload(&mut self) -> Result<(), String> {
-        let project = application::project_using(
+    fn load_plan(&self) -> Result<Plan, String> {
+        Plan::from_project(application::project_using(
             &self.root,
             self.explicit.as_deref(),
             None,
             quiet(),
             load,
-            self.offline,
+            true,
+        )?)
+    }
+    pub(crate) fn install(&mut self, plan: Plan) -> Result<(), String> {
+        let before = self.signature(&plan)?;
+        // Read the headers too inside the checked interval. They determine
+        // which plan, directories and bindings the captured bytes describe.
+        let plan = if self.inspection {
+            plan
+        } else {
+            self.load_plan()?
+        };
+        let mut snap = Snapshot::new(
+            plan,
+            self.fail_on.clone(),
+            self.generation + 1,
+            self.inspection,
         )?;
-        let plan = Plan::from_project(project)?;
-        self.install(plan)
+        let signature = self.signature(&snap.plan)?;
+        if before != signature {
+            return Err("Plan changed while reading. Retry the request.".into());
+        }
+        snap.revision = signature.revision.clone();
+        self.generation = snap.generation;
+        self.snapshot = Some((signature, Arc::new(snap)));
+        Ok(())
+    }
+    fn reload(&mut self) -> Result<(), String> {
+        self.install(self.load_plan()?)
     }
     pub fn current(&mut self) -> Result<&Snapshot, String> {
         let reload = match &self.snapshot {
-            Some((prior, snapshot)) => self.signature(&snapshot.plan)? != *prior,
+            Some((prior, snapshot)) => self.signature(&snapshot.plan).as_ref() != Ok(prior),
             None => true,
         };
         if reload {
@@ -345,43 +312,4 @@ impl Store {
         }
         Ok(&self.snapshot.as_ref().expect("installed snapshot").1)
     }
-}
-
-/// A revision can choose event and dictionary roots. Validate both before
-/// the loader opens any of their files, including on September plans.
-fn confine(plan: &Plan) -> Result<(), String> {
-    for dir in [Some(plan.events_dir()), plan.dictionaries_dir()]
-        .into_iter()
-        .flatten()
-    {
-        if !dir.starts_with(&plan.root)
-            || dir
-                .ancestors()
-                .take_while(|p| *p != plan.root)
-                .any(|p| p.is_symlink())
-        {
-            return Err(
-                "Plan directories must stay inside the plan root without symbolic links".into(),
-            );
-        }
-        let mut pending = vec![dir];
-        while let Some(dir) = pending.pop() {
-            if !dir.try_exists().map_err(|e| e.to_string())? {
-                continue;
-            }
-            for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-                let entry = entry.map_err(|e| e.to_string())?;
-                let kind = entry.file_type().map_err(|e| e.to_string())?;
-                if kind.is_dir() {
-                    pending.push(entry.path());
-                } else if !kind.is_file() {
-                    return Err(format!(
-                        "Unsafe link or special file in plan: {}",
-                        entry.file_name().to_string_lossy()
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
 }

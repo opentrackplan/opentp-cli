@@ -25,6 +25,7 @@ const EXPECTED_TOOLS = [
   "get_dictionary",
   "get_event",
   "list_dictionaries",
+  "preview_import",
   "search_events",
   "suggest_event",
   "validate_event_draft",

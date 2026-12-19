@@ -39,7 +39,7 @@ event:
 
 `auth_method` comes from the plan's field catalog (`type: string`, `enum: [email, google, github]`), so the event only says what it adds. A misspelled field is an error, two events that cannot be told apart are reported, and `opentp generate` exports the effective payload of every event per target.
 
-CLI 0.15.0 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.16.0 reads OpenTrackPlan **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -62,11 +62,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.15.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.16.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.15.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.16.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -98,6 +98,10 @@ cargo build --release --locked --features embed-ui
 Node.js 24 and npm build the reference UI once. The executable runs standalone, including `serve`. For development on the other commands, `cargo build --release --locked` works with Rust alone and omits the UI. Git is needed for a Git baseline or an uncached Git dependency.
 
 See [Contributing](CONTRIBUTING.md) and the [executable checks](tests/compat/README.md) to test the Rust CLI.
+
+## Start a plan
+
+Preview a web plan with `opentp init --root tracking --title Store --target web --dry-run --json`. Review the three proposed files and repeat without `--dry-run` to create them. See [init](docs/init.md) and the [first event walkthrough](docs/agents.md#review-a-first-event). The manual example below adds a catalog and a fuller taxonomy.
 
 ## Quick Start
 
@@ -169,7 +173,7 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-11
-cli: ">=0.15 <0.16"
+cli: ">=0.16 <0.17"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -234,7 +238,7 @@ opentp migrate --root ./copy --to 2026-11 --check
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.15 <0.16"`,
+Update the plan and application pins, for example `cli: ">=0.16 <0.17"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.
@@ -267,6 +271,7 @@ counts on `127.0.0.1:9108/metrics` by default.
 
 | Command | Description                                         |
 |---------|-----------------------------------------------------|
+| [`opentp init --target web`](docs/init.md) | Create an empty tracking plan. Add `--dry-run` for a preview. |
 | `opentp validate` | Validate the plan (the default command) |
 | `opentp fix` | Rewrite `event.key` from `keygen` in `opentp.cli.yaml` (only the key's text changes; comments and formatting stay), then validate |
 | [`opentp match hit.json --target web`](docs/match.md) | Recognize one logical JSON hit and validate every matching version |
@@ -337,9 +342,11 @@ Logs go to stderr; stdout carries only the report, the `--json` document, the ge
 
 Use `opentp.cli.yaml` next to `opentp.yaml` or pass `--cli-config` to choose another file. Configure key generation with `keygen`, check bindings and severities with `checks`, tracker fields with `tracker`, generator runs with `generate` and MCP tool groups with `mcp`. Application repositories use `plan` to select a directory or a Git plan pinned to a tag or commit. See [the configuration guide](docs/config.md).
 
-### AI agents (MCP)
+### Coding agents and local MCP
 
-`opentp mcp` lets an AI agent (Claude Code, Codex, Cursor, VS Code, Claude Desktop, ...) search the plan, read an event's effective payload per target, and validate a draft (including its overlap with existing events) before writing it. All tools are read-only; the agent writes event files itself. Commit `.mcp.json` to the plan repository:
+Copy the optional [tracking plan skill](skills/opentp-tracking-plan/SKILL.md) from the matching tag. Follow the [setup and review guide](docs/agents.md) for a new plan, a table or an application change. Use `opentp validate --offline --json` to see local errors and skipped checks. For an approved batch use `opentp import batch.yaml --expect-preview "$preview_id" --json` with the ID from the reviewed dry run.
+
+`opentp mcp` lets an agent search and inspect the plan, read dictionary pages, check drafts and preview a batch without writing any files. In 0.16 MCP is offline. Prepare pinned Git plans separately and review any skipped webhook checks. A repository with a `cli` range ending at `<0.16` needs a pin review. For a client supporting `.mcp.json`, a project configuration can look like this.
 
 ```json
 {
@@ -349,7 +356,7 @@ Use `opentp.cli.yaml` next to `opentp.yaml` or pass `--cli-config` to choose ano
 }
 ```
 
-Tools: `describe_plan`, `search_events`, `get_event`, `list_dictionaries`, `get_dictionary`, `validate_event_draft`, `validate_plan`, `suggest_event`, `generate`. Configuration for other clients and details: [docs/mcp.md](docs/mcp.md).
+Tools: `describe_plan`, `search_events`, `get_event`, `list_dictionaries`, `get_dictionary`, `preview_import`, `validate_event_draft`, `validate_plan`, `suggest_event`, `generate`. Configuration for other clients and details: [docs/mcp.md](docs/mcp.md).
 
 ## Key Concepts
 

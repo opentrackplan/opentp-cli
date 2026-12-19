@@ -198,6 +198,7 @@ jobs:
           "$tsc" --strict --module NodeNext --target ES2020 --skipLibCheck tests/clients/web/build/consumer/consumer.ts
           node tests/clients/web/build/consumer/consumer.js > tests/clients/build/ts.json
           node tests/clients/verify.mjs ts
+          node tests/clients/match.mjs "./$ASSET" ts
       - name: Compile Kotlin with the Android tracker and run the consumer
         if: runner.os == 'Linux'
         run: |
@@ -207,6 +208,7 @@ jobs:
           java -version
           node tests/clients/prepare.mjs "./$ASSET" kotlin
           bash tests/clients/android/test.sh
+          node tests/clients/match.mjs "./$ASSET" kotlin
       - name: Compile Swift with the iOS tracker and run XCTest on the simulator
         if: matrix.target == 'aarch64-apple-darwin'
         env:
@@ -215,6 +217,7 @@ jobs:
           set -euo pipefail
           node tests/clients/prepare.mjs "./$ASSET" swift
           bash tests/clients/ios/test.sh
+          node tests/clients/match.mjs "./$ASSET" swift
       - name: Retain the verified client payloads
         if: runner.os == 'Linux' || matrix.target == 'aarch64-apple-darwin'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -232,6 +235,15 @@ jobs:
           node tests/compat/replace.mjs "./$ASSET"
           node tests/compat/streams.mjs "./$ASSET"
           node tests/compat/protocol.mjs "./$ASSET"
+          node tests/compat/offline.mjs "./$ASSET"
+          node tests/agents/skill.mjs "./$ASSET"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -X utf8 tests/agents/check.py "./$ASSET"
+            python -X utf8 tests/agents/search.py "./$ASSET"
+          else
+            python3 tests/agents/check.py "./$ASSET"
+            python3 tests/agents/search.py "./$ASSET"
+          fi
           node tests/compat/reload.mjs "./$ASSET"
           node tests/compat/install.mjs "./$ASSET"
           node tests/compat/serve.mjs "./$ASSET"
@@ -263,7 +275,7 @@ jobs:
           set -euo pipefail
           previous="$RUNNER_TEMP/previous-$ASSET"
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-            "https://github.com/opentrackplan/opentp-cli/releases/download/v0.14.0/$ASSET" -o "$previous"
+            "https://github.com/opentrackplan/opentp-cli/releases/download/v0.15.0/$ASSET" -o "$previous"
           chmod +x "$previous"
           node tests/bench/startup.mjs "./$ASSET" "$previous" "$RUNNER_TEMP/startup.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -24,7 +24,18 @@ opentp validate [options]
 | `--verbose`, `-v` | Debug logs (on stderr) |
 | `--json` | Print the result as one JSON document on stdout |
 | `--fail-on <rule>[,<rule>...]` | Treat `overlap`, `unknownCheck` or `unmatchedEventPath` as errors. Repeatable. Overrides `checks.severity` in `opentp.cli.yaml` |
+| `--offline` | Use available local plan inputs and skip external webhook checks. Cannot be combined with `--fix`. |
 | `--fix`, `-f` | Rewrite event keys first (same as `opentp fix`) |
+
+## Local validation
+
+```sh
+opentp validate --offline --json
+```
+
+Read `localValid` for local checks and `complete` for whether any applicable external check was skipped. Each entry in `skippedChecks` contains an `id` and the reason `webhook_offline`. An incomplete result has `success: false` and exits `1`, including when there are no local errors. Local errors and ordinary warnings still appear. Disabled checks stay disabled.
+
+A pinned Git dependency must already be in the local cache. An unavailable pin exits `2`. When authorized, a trusted maintainer can run ordinary `opentp validate` to populate the cache and run configured checks. Use [the agent guide](/cli/agents) to keep draft review separate from this step.
 
 ## Examples
 
@@ -65,7 +76,7 @@ stdout holds only the JSON document, also with `--verbose`; logs stay on stderr.
 
 ## November validation
 
-CLI 0.15.0 selects the rules from `opentp.yaml`. It never falls back
+CLI 0.16.0 selects the rules from `opentp.yaml`. It never falls back
 to September after finding a November error. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
@@ -261,7 +272,7 @@ See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.
 `validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.15.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.16.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output

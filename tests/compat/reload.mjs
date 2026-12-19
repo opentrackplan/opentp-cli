@@ -36,6 +36,8 @@ try {
   ]) {
     const target = join(cache, "plans", sha(`${url}#${tag}`).slice(0, 16));
     cpSync(resolve("tests/data", fixture), target, { recursive: true });
+    mkdirSync(join(target, ".git", "objects"), { recursive: true });
+    writeFileSync(join(target, ".git", "HEAD"), sha(tag).slice(0, 40) + "\n");
   }
   pin("one");
   const baseline = tree(cache);
@@ -54,13 +56,18 @@ try {
   try {
     let count = 0;
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-    async function request(method, params) {
+    async function request(method, params, failure = false) {
       const id = ++count;
       child.stdin.write(`${JSON.stringify({ id, method, jsonrpc: "2.0", params })}\n`);
       const row = await lines.next();
       assert.equal(row.done, false, method);
       const msg = JSON.parse(row.value);
       assert.equal(msg.id, id);
+      if (failure) {
+        assert.equal(msg.result?.isError, true, JSON.stringify(msg).slice(0, 400));
+        assert.match(msg.result.content[0].text, /No verified local copy/);
+        return;
+      }
       assert.ok(msg.result && !msg.result.isError, JSON.stringify(msg).slice(0, 400));
       return msg.result.structuredContent;
     }
@@ -89,27 +96,60 @@ try {
       const check = await call("validate_plan");
       assert.equal(check.valid, true);
     }
+    const invalidPin = () => request("tools/call", { name: "describe_plan", arguments: {} }, true);
+    const head = join(cache, "plans", sha(`${url}#one`).slice(0, 16), ".git", "HEAD");
+    const original = readFileSync(head);
+    rmSync(head);
+    await invalidPin();
+    writeFileSync(head, "ref: refs/heads/main\n");
+    await invalidPin();
+    writeFileSync(head, original);
+    assert.equal((await call("describe_plan")).counts.events, 4);
+    pin("uncached");
+    await invalidPin();
+    pin("one");
+    assert.equal((await call("describe_plan")).counts.events, 4);
     child.stdin.end();
     assert.equal(await done, 0);
     assert.deepEqual(tree(cache), baseline);
     // A check consumes the same cached pin as generation. It must not repair a stale
     // output, rewrite a checkout, or silently reuse the last available revision.
     const generate = (code, ...args) => {
-      const result = spawnSync(resolve(process.argv[2]), ["generate", "json", "-o", "events.json", ...args], {
-        cwd: app,
-        env: { ...env, OPENTP_CACHE_DIR: cache, PATH: "" },
-        timeout: 30000,
-        encoding: "utf8",
-      });
+      const result = spawnSync(
+        resolve(process.argv[2]),
+        ["generate", "json", "-o", "events.json", ...args],
+        {
+          cwd: app,
+          env: { ...env, OPENTP_CACHE_DIR: cache, PATH: "" },
+          timeout: 30000,
+          encoding: "utf8",
+        },
+      );
       if (result.error) throw result.error;
       assert.equal(result.status, code, result.stderr);
       assert.equal(result.stdout, "");
       return result.stderr;
     };
     generate(0);
-    for (const [tag, code] of [["one", 0], ["second", 1], ["uncached", 2], ["one", 0]]) {
+    for (const [tag, code] of [
+      ["one", 0],
+      ["second", 1],
+      ["uncached", 2],
+      ["one", 0],
+    ]) {
       pin(tag);
       const before = tree(app);
+      const offline = generate(code, "--check", "--offline");
+      assert.match(offline, [/OK/, /OUTDATED/, /No verified local copy/][code]);
+      const validation = spawnSync(resolve(process.argv[2]), ["validate", "--offline", "--json"], {
+        cwd: app,
+        env: { ...env, OPENTP_CACHE_DIR: cache, PATH: "" },
+        timeout: 30000,
+        encoding: "utf8",
+      });
+      assert.equal(validation.status, code === 2 ? 2 : 0, validation.stderr);
+      if (code === 2) assert.match(validation.stderr, /No verified local copy/);
+      else assert.equal(JSON.parse(validation.stdout).complete, true);
       const log = generate(code, "--check");
       assert.match(log, [/OK/, /OUTDATED/, /git is needed/][code]);
       assert.deepEqual(tree(app), before);

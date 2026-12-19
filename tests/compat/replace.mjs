@@ -48,7 +48,9 @@ try {
   assert.equal(preview.written, false);
   assert.equal(preview.events[0].replaces, true);
   assert.equal(readFileSync(file, "utf8"), old);
-  assert.deepEqual(run(0, "--force"), { ...preview, written: true });
+  assert.deepEqual(run(0, "--force", "--expect-preview", preview.previewId), {
+    ...preview, written: true, writtenFiles: ["events/auth/login.yaml"],
+  });
   assert.equal(readFileSync(file, "utf8"), first);
   assert.deepEqual(readdirSync(events), ["login.yaml"]);
 

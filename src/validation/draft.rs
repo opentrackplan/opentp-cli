@@ -1,5 +1,5 @@
 //! Drafts share parsing, taxonomy, tracker and validation rules with files.
-//! Only the loaded events can cause network checks.
+//! Draft checks always stay local.
 use crate::{
     config::{files, plan::Plan, settings::Severity},
     diagnostics::Issue,
@@ -60,7 +60,16 @@ pub fn validate(
         let index = match index {
             Some(index) => index,
             None => {
-                loaded = OverlapIndex::new(&plan.events, &plan.config, &plan.bases, &plan.dicts);
+                // The batch is already validated against itself. None of the
+                // old versions at replaced paths survive in the resulting plan.
+                let replaced: std::collections::HashSet<_> =
+                    events.iter().map(|e| &e.path).collect();
+                loaded = OverlapIndex::new(
+                    plan.events.iter().filter(|e| !replaced.contains(&e.path)),
+                    &plan.config,
+                    &plan.bases,
+                    &plan.dicts,
+                );
                 &loaded
             }
         };
@@ -74,7 +83,5 @@ pub fn validate(
             ))
         }
     }
-    let mut skipped: Vec<String> = validator.checks.skipped.borrow().iter().cloned().collect();
-    skipped.sort();
-    (issues, skipped)
+    (issues, validator.checks.skipped_ids())
 }
