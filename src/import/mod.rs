@@ -40,14 +40,32 @@ pub fn split(source: &str) -> Vec<Input> {
         }
         lines.clear()
     };
+    // Only a marker followed by separation or the end of a line is special.
+    // A flow mapping can start on the same line as its document marker.
+    fn tail<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
+        let rest = line.strip_prefix(marker)?;
+        (rest.is_empty() || rest.starts_with([' ', '\t']))
+            .then(|| rest.trim_start_matches([' ', '\t']))
+    }
     for (i, line) in source.lines().enumerate() {
-        if line
-            .strip_prefix("---")
-            .is_some_and(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace))
+        let marker = line.strip_prefix('\u{feff}').unwrap_or(line);
+        if let Some(rest) = tail(marker, "---") {
+            flush(&mut lines, start);
+            if rest.is_empty() {
+                start = i + 2;
+            } else {
+                start = i + 1;
+                lines.push(if rest.starts_with('#') { rest } else { marker });
+            }
+        } else if let Some(rest) = tail(marker, "...")
+            && (rest.is_empty() || rest.starts_with('#'))
         {
+            if !rest.is_empty() {
+                lines.push(rest);
+            }
             flush(&mut lines, start);
             start = i + 2;
-        } else if line.trim_end() != "..." {
+        } else {
             lines.push(line)
         }
     }

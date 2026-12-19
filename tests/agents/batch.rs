@@ -407,3 +407,94 @@ fn replacement_can_transfer_an_alias_but_cannot_share_it() {
         .unwrap();
     assert_eq!(owner["key"], "cart::two");
 }
+
+#[test]
+fn inline_documents_reach_both_previews_and_guarded_writes() {
+    for version in PROFILES {
+        let dir = fixture(version);
+        let root = dir.path();
+        let inline = format!(
+            "--- {{opentp: {version}, event: {{key: 'cart::added', taxonomy: {{}}, payload: {{schema: {{code: {{value: add}}}}}}}}}}"
+        );
+        let source = format!(
+            "\u{feff}{inline}\r\n... # end of first\r\n--- # empty\r\n...\r\n--- # second\r\n{}",
+            event(version, "removed", "remove")
+        );
+        fs::write(root.join("batch.yaml"), &source).unwrap();
+        let before = tree(root);
+        let (store, groups) = start(root);
+        let mut server = opentp::mcp::Server::new(store, groups);
+        let preview = tool(&mut server, "preview_import", json!({"yaml":source}));
+        let local = report(root, &["import", "batch.yaml", "--dry-run"], 0);
+        for result in [&preview, &local] {
+            assert_eq!(result["documents"], 2, "{result}");
+            for (i, key, line) in [(0, "cart::added", 1), (1, "cart::removed", 5)] {
+                assert_eq!(result["events"][i]["key"], key);
+                assert_eq!(result["events"][i]["line"], line);
+            }
+        }
+        assert_eq!(preview["previewId"], local["previewId"]);
+        assert_eq!(tree(root), before);
+        let id = preview["previewId"].as_str().unwrap();
+        let written = report(root, &["import", "batch.yaml", "--expect-preview", id], 0);
+        assert_eq!(
+            written["writtenFiles"],
+            json!(["events/cart/added.yaml", "events/cart/removed.yaml"])
+        );
+        for (i, note) in ["# end of first", "# second"].iter().enumerate() {
+            let entry = &local["events"][i];
+            let bytes = fs::read_to_string(root.join(entry["file"].as_str().unwrap())).unwrap();
+            assert_eq!(bytes, entry["text"]);
+            assert!(bytes.contains(note));
+        }
+        assert_eq!(report(root, &["validate"], 0)["events"], 2);
+    }
+}
+
+#[test]
+fn invalid_inline_document_blocks_the_whole_batch() {
+    let dir = fixture("2026-11");
+    let root = dir.path();
+    let (store, groups) = start(root);
+    let mut server = opentp::mcp::Server::new(store, groups);
+    for bad in ["--- {broken: [", "--- {unrelated: true}", "--- false"] {
+        let source = format!(
+            "{}---\n# ignored\n{bad}\n",
+            event("2026-11", "added", "add")
+        );
+        let line = source.lines().count();
+        fs::write(root.join("batch.yaml"), &source).unwrap();
+        let before = tree(root);
+        let preview = tool(&mut server, "preview_import", json!({"yaml":source}));
+        let local = report(root, &["import", "batch.yaml"], 1);
+        for result in [&preview, &local] {
+            assert_eq!(result["documents"], 2);
+            assert_eq!(result["errors"][0]["document"], 2);
+            assert_eq!(result["errors"][0]["line"], line);
+            assert!(result["previewId"].is_null());
+            assert_eq!(result["events"], json!([]));
+        }
+        assert_eq!(local["writtenFiles"], json!([]));
+        assert_eq!(tree(root), before);
+    }
+}
+
+#[test]
+fn explicit_document_end_cannot_join_fragments_into_an_event() {
+    let dir = fixture("2026-11");
+    let root = dir.path();
+    let fragments = event("2026-11", "added", "add").replacen("\nevent:", "\n...\nevent:", 1);
+    fs::write(root.join("batch.yaml"), fragments).unwrap();
+    let before = tree(root);
+    let result = report(root, &["import", "batch.yaml"], 1);
+    assert_eq!(result["documents"], 2);
+    assert_eq!(result["errors"][0]["document"], 1);
+    assert!(result["previewId"].is_null());
+    assert_eq!(tree(root), before);
+
+    // An indented marker in a block scalar remains part of the field.
+    let stream = "note: |\n  --- {foo: bar}\n  ...\n...\n--- # empty\n...\n";
+    let docs = opentp::import::split(stream);
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs[0].text, "note: |\n  --- {foo: bar}\n  ...\n");
+}

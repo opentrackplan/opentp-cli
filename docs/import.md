@@ -19,7 +19,7 @@ opentp validate                    # check the resulting plan
 
 ## The input file
 
-Each event is a complete YAML document. Separate events with `---` lines. A `...` line ends a document. The CLI skips empty documents and documents containing only comments.
+Each event is a complete YAML document. Start a new document with `---` at the beginning of a line. A YAML flow mapping can start on the same line after the marker and a space. A `...` line ends the current document. Indented markers in block text remain part of the text. The CLI skips empty documents and documents containing only comments.
 
 Start with the plan and key generation settings from [Getting Started](/cli/getting-started). Save this batch as `task.yaml` in the plan root.
 

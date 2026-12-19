@@ -26,6 +26,7 @@ Releases up to 0.7.4 are described only in their
 
 ### Fixed
 
+- Batch imports keep YAML documents that start on the same line as `---` and honor explicit `...` endings. A malformed inline document blocks the entire batch.
 - Replacement imports compare overlaps and identity ownership against the proposed final batch. Old definitions being replaced together no longer create spurious conflicts.
 - MCP suggestions check the final serialized YAML, list placeholders and retain distinct per-target requirements. Ambiguous aliases cannot silently select the first matching event.
 
