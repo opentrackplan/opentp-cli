@@ -1,7 +1,7 @@
 // Keep the release checks independent of the executable and of mutable Git refs.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export function checkInvocation(ref, tag, binary, repo) {
   const release = Boolean(tag && tag !== "-");
@@ -37,6 +37,20 @@ export function checkBundle(reviewed, bundle, corpus) {
   }
   assert.ok(readFileSync(corpus).equals(readFileSync(join(reviewed, "conformance/cases.json"))),
     "The bundled conformance cases differ from the reviewed specification");
+  const examples = join(dirname(corpus), "december");
+  for (const id of ["orchard", "labels"]) {
+    assert.ok(readFileSync(join(examples, id + ".json")).equals(
+      readFileSync(join(reviewed, "conformance", id + ".json"))),
+      `The ${id} hit expectations differ from the reviewed specification`);
+    const source = join(reviewed, "examples", id);
+    const local = join(examples, id);
+    const docs = (root) => readdirSync(root, {recursive: true}).filter((f) => /\.ya?ml$/.test(f)).sort();
+    assert.deepEqual(docs(local), docs(source), `The ${id} example file sets differ`);
+    for (const file of docs(source)) {
+      assert.ok(readFileSync(join(local, file)).equals(readFileSync(join(source, file))),
+        `The ${id} example ${file} differs from the reviewed specification`);
+    }
+  }
 }
 
 export function checkSpecTag(spec, commit, refs, release) {

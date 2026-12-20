@@ -392,6 +392,61 @@ fn upgrade(root: &Path, args: &[&str], code: i32) -> Value {
     )
 }
 #[test]
+fn all_november_cases_have_a_safe_december_migration_outcome() {
+    let old: Value = serde_json::from_str(include_str!("data/spec-2026-11.json")).unwrap();
+    let mut migrated = 0;
+    for case in array(&old["cases"]) {
+        let id = text(&case["id"]);
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (file, doc) in entries(&case["files"]) {
+            save(root, file, doc);
+        }
+        let before = snapshot(root);
+        let widened = matches!(
+            id,
+            "compatibleDictionary"
+                | "itemWidening"
+                | "dictNarrowed"
+                | "nestedDictionaries"
+                | "nestedEvents"
+        );
+        let rejected = case["result"] != "valid" || case["expect"]["exactInteger"].is_string();
+        let code = if id == "missingRootVersion" {
+            2
+        } else {
+            i32::from(rejected || widened)
+        };
+        let preview = upgrade(root, &["--dry-run"], code);
+        assert_eq!(snapshot(root), before, "{id}");
+        if code != 0 {
+            if widened {
+                assert!(
+                    preview["blockers"].to_string().contains("used as number"),
+                    "{id}: {preview}"
+                );
+            }
+            upgrade(root, &[], code);
+            assert_eq!(snapshot(root), before, "{id}");
+            continue;
+        }
+        let ticket = preview["previewId"].as_str().unwrap();
+        upgrade(root, &["--expect-preview", ticket], 0);
+        let after = snapshot(root);
+        assert_ne!(before, after, "{id}");
+        assert_eq!(
+            run(root, &["validate", "--offline", "--json"], 0)["success"],
+            true,
+            "{id}"
+        );
+        upgrade(root, &["--check"], 0);
+        assert_eq!(snapshot(root), after, "{id}");
+        migrated += 1;
+    }
+    assert_eq!(migrated, 42);
+}
+
+#[test]
 fn one_review_matches_the_handwritten_tree_and_rejects_stale_preview() {
     let dir = november();
     let root = dir.path();

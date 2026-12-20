@@ -88,7 +88,25 @@ test("reject a changed schema, file list or corpus even with the reviewed commit
   for (const folder of [schemas, bundle, join(dir, "conformance")]) mkdirSync(folder);
   for (const folder of [schemas, bundle]) writeFileSync(join(folder, "type.schema.json"), "{}\n");
   for (const path of [corpus, join(dir, "conformance/cases.json")]) writeFileSync(path, "[]\n");
+  for (const id of ["orchard", "labels"]) {
+    for (const folder of ["examples", "december"]) {
+      mkdirSync(join(dir, folder, id, "types"), { recursive: true });
+      writeFileSync(join(dir, folder, id, "types/Item.yaml"), "type: integer\n");
+    }
+    for (const folder of ["conformance", "december"]) {
+      writeFileSync(join(dir, folder, id + ".json"), "[]\n");
+    }
+  }
   const verify = () => checkBundle(dir, bundle, corpus);
+  verify();
+  const type = join(dir, "december/orchard/types/Item.yaml");
+  writeFileSync(type, "type: string\n");
+  assert.throws(verify, /orchard example .*Item\.yaml/);
+  writeFileSync(type, "type: integer\n");
+  const hits = join(dir, "december/labels.json");
+  writeFileSync(hits, "[{}]\n");
+  assert.throws(verify, /labels hit expectations/);
+  writeFileSync(hits, "[]\n");
   verify();
   writeFileSync(corpus, "[]");
   assert.throws(verify, /conformance/);
