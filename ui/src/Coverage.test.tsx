@@ -3,7 +3,8 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Coverage, EventCoverage } from './Coverage'
-import type { Plan } from './api'
+import { type Plan, ReferenceContext } from './api'
+import { liveSource } from './live'
 import type { Evidence, Summary } from './coverageData'
 
 const plan = { generation: 4 } as Plan
@@ -102,6 +103,28 @@ function respond(summary: object = report, race = false) {
   return calls
 }
 afterEach(() => vi.unstubAllGlobals())
+
+it('labels metric values and hides wall clock data on a recorded sample', async () => {
+  respond()
+  const source = {
+    kind: 'snapshot' as const,
+    label: 'Sample',
+    plan,
+    read: liveSource.read,
+    match: liveSource.match,
+  }
+  const { container } = render(
+    <ReferenceContext.Provider value={source}>
+      <Coverage plan={plan} />
+    </ReferenceContext.Provider>,
+  )
+  await screen.findByText('Deployments covered')
+  await screen.findByText('Version compatibility')
+  expect(container.querySelector('.cv-meta, .cv-evidence')).toBeNull()
+  const groups = container.querySelectorAll('.cv-metrics > div')
+  expect(groups).toHaveLength(4)
+  groups.forEach((g) => expect(Array.from(g.children, (el) => el.tagName)).toEqual(['DT', 'DD', 'DD']))
+})
 
 it('retries a stale page, shows live JSONL activity and switches to the processing window', async () => {
   const user = userEvent.setup()

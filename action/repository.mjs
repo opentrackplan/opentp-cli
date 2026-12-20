@@ -37,24 +37,34 @@ export function repository(env, root, { git, env: child }) {
       ["--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false", ...args],
       { cwd: workspace, env: child, limit: 1024 * 1024, timeout: 15000 },
     );
-    requireThat(code === 0, history);
+    // Describe the failed operation without printing Git output or user paths.
+    const action = args[0] === "rev-parse" ? args[1] : args[0];
+    requireThat(code === 0, `Git ${action} failed. ${history}`);
     return stdout;
   }
   async function commit(sha) {
-    requireThat(validId(sha), history);
+    requireThat(validId(sha), "Use a full, nonzero commit ID.");
     const id = (await local("rev-parse", "--verify", "--end-of-options", sha + "^{commit}")).trim();
-    requireThat(id === sha, history);
+    requireThat(id === sha, "The selected revision must identify a commit directly.");
     return sha;
   }
   return {
     workspace,
     plan,
     async base(mode, explicit) {
-      requireThat((await local("rev-parse", "--is-shallow-repository")).trim() === "false", history);
-      const top = realpathSync((await local("rev-parse", "--show-toplevel")).trimEnd());
-      requireThat(!relative(workspace, top), history);
+      requireThat(
+        (await local("rev-parse", "--is-shallow-repository")).trim() === "false",
+        "This checkout is shallow. Fetch the complete history before comparing.",
+      );
+      // Ask Git where the workspace is relative to the worktree root. Drive
+      // letters, junctions and short names can alias absolute Windows paths.
+      requireThat(
+        (await local("rev-parse", "--is-inside-work-tree")).trim() === "true" &&
+          /^(?:\r?\n)?$/.test(await local("rev-parse", "--show-prefix")),
+        "Check out the repository at the workspace root.",
+      );
       const head = (await local("rev-parse", "--verify", "HEAD")).trim();
-      requireThat(validId(head), history);
+      requireThat(validId(head), "The checkout has no valid HEAD commit.");
       let target;
       if (env.GITHUB_EVENT_NAME === "pull_request") {
         const pr = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")).pull_request;

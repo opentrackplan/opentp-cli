@@ -328,7 +328,8 @@ try {
   const shallow = join(temp, "shallow");
   git("clone", "-q", "--depth=1", pathToFileURL(workspace).href, shallow);
   pr(proposed, base);
-  await check(2, { GITHUB_WORKSPACE: shallow });
+  assert.match((await check(2, { GITHUB_WORKSPACE: shallow })).summary, /shallow/);
+  assert.match((await check(2, { GITHUB_WORKSPACE: plan, INPUT_ROOT: "." })).summary, /workspace root/);
   write(plan, path, payment(["normal", "gift"]));
   const fixed = commit("Fix");
   pr(fixed, target);

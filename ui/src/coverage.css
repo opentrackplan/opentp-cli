@@ -146,7 +146,7 @@
   font-size: 13px;
   font-weight: 520;
 }
-.cv-metrics dd {
+.cv-metrics dd:not(.cv-metric-caption) {
   display: flex;
   gap: 7px;
   align-items: baseline;

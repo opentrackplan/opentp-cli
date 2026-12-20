@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
-import { eventLink, type Plan } from './api'
+import { eventLink, useSource, type Plan } from './api'
 import { useCoverage, type Evidence, type Summary, type Totals } from './coverageData'
 import './coverage.css'
 
@@ -32,17 +32,20 @@ function Mark({ row }: { row: Evidence }) {
   )
 }
 function EvidenceDetail({ row, totals }: { row: Evidence; totals: Totals }) {
+  const live = useSource().kind === 'live'
   const overlaps = totals.observedOverlaps.filter((o) => o.target === row.target && o.keys.includes(row.key))
   return (
     <div className="cv-detail">
-      <div className="cv-evidence">
-        <span>
-          Last recognized <b>{time(row.lastSeenAt)}</b>
-        </span>
-        <span>
-          Last covered <b>{time(row.lastCoveredAt)}</b>
-        </span>
-      </div>
+      {live && (
+        <div className="cv-evidence">
+          <span>
+            Last recognized <b>{time(row.lastSeenAt)}</b>
+          </span>
+          <span>
+            Last covered <b>{time(row.lastCoveredAt)}</b>
+          </span>
+        </div>
+      )}
       {!row.eligible && <p>This {row.lifecycle} event is excluded from active coverage.</p>}
       <p>
         {count(row.historicalOnlyHits)} historical only · {count(row.ambiguousHits)} ambiguous ·{' '}
@@ -173,7 +176,7 @@ function Metric({ name, n, d }: { name: string; n: number; d: number }) {
         <strong>{count(n)}</strong>
         <span> / {count(d)}</span>
       </dd>
-      <div className="cv-metric-caption">{rate(n, d)}</div>
+      <dd className="cv-metric-caption">{rate(n, d)}</dd>
     </div>
   )
 }
@@ -233,6 +236,7 @@ export function Coverage({ plan }: { plan: Plan }) {
   const page = view?.page
   const data = summary?.run ? (rolling ? summary.window : summary) : undefined
   const run = summary?.run
+  const live = useSource().kind === 'live'
   const source = summary?.source
   const traffic = data?.traffic
   const totals = data?.coverage
@@ -269,7 +273,7 @@ export function Coverage({ plan }: { plan: Plan }) {
           </div>
         )}
       </div>
-      {source && run && (
+      {live && source && run && (
         <p className="cv-meta">
           <b>JSONL</b>
           {' · '}Updated {time(run.asOf)}
@@ -281,7 +285,7 @@ export function Coverage({ plan }: { plan: Plan }) {
       <Notice summary={summary} error={view?.error} />
       {data && traffic && totals && diag && summary && (
         <>
-          {rolling && summary.window && (
+          {live && rolling && summary.window && (
             <p className="cv-meta">
               Processing time from {time(summary.window.start)} to {time(summary.window.end)}
               {summary.window.warmingUp ? ' · Warming up' : ''}
@@ -316,7 +320,7 @@ export function Coverage({ plan }: { plan: Plan }) {
               <dd>
                 <strong>{count(traffic.records)}</strong>
               </dd>
-              <div className="cv-metric-caption">{count(traffic.matchedHistoricalOnly)} historical only</div>
+              <dd className="cv-metric-caption">{count(traffic.matchedHistoricalOnly)} historical only</dd>
             </div>
           </dl>
           <Traffic data={data} />
