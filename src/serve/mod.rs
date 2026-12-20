@@ -6,15 +6,7 @@ mod december;
 mod http;
 mod snippet;
 
-#[cfg(feature = "embed-ui")]
-mod bundle {
-    include!(concat!(env!("OUT_DIR"), "/assets.rs"));
-}
-#[cfg(not(feature = "embed-ui"))]
-mod bundle {
-    pub const DIGEST: &str = "";
-    pub const ASSETS: &[(&str, &str, &[u8])] = &[];
-}
+use crate::bundle;
 use crate::{cli::Options, config, diagnostics::Log, snapshot::Store};
 use std::{
     io::ErrorKind,

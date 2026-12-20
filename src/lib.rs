@@ -36,6 +36,8 @@ impl Spec {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+mod bundle;
 pub mod checks;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cli;

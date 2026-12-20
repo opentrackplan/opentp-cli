@@ -35,7 +35,6 @@ mod html {
         io::{self, Write},
     };
 
-    const TEMPLATE: &str = include_str!("../../ui/dist/site.template");
     const LIMIT: usize = 32 * 1024 * 1024;
     const TOO_LARGE: &str =
         "The offline reference exceeds 32 MiB. Select fewer events with --taxonomy or --target.";
@@ -240,7 +239,8 @@ mod html {
     }
 
     pub(in crate::generators) fn generate(ctx: &Context<'_>) -> Result<String, String> {
-        let (start, end) = TEMPLATE
+        let (start, end) = std::str::from_utf8(&crate::bundle::TEMPLATE)
+            .expect("verified UTF-8 site template")
             .split_once("<!--OPENTP_DATA-->")
             .ok_or("Missing site template marker")?;
         let plan = ctx.plan;

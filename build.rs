@@ -40,6 +40,32 @@ fn digest(path: impl AsRef<Path>) -> String {
     });
     format!("{:x}", Sha256::digest(data))
 }
+// Only pack bytes verified against the shared manifest. Use an ordinal for
+// the output path so no asset name can affect the build directory layout.
+fn pack(dist: &Path, name: &str, expected: &serde_json::Value, index: usize) -> String {
+    let bytes = fs::read(dist.join(name)).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&bytes)),
+        *expected,
+        "changed asset {name}"
+    );
+    #[cfg(feature = "embed-ui")]
+    {
+        let packed = miniz_oxide::deflate::compress_to_vec(&bytes, 9);
+        let path = format!("asset-{index}.deflate");
+        fs::write(
+            PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(&path),
+            packed,
+        )
+        .unwrap();
+        format!(
+            "Asset::new(|| unpack(include_bytes!({path:?}), {}))",
+            bytes.len()
+        )
+    }
+    #[cfg(not(feature = "embed-ui"))]
+    unreachable!("asset {index} requested without embed-ui")
+}
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if env::var_os("CARGO_FEATURE_EMBED_UI").is_none() {
@@ -91,11 +117,7 @@ fn main() {
     assets.sort();
     // This file is verified by the shared manifest but never routed by serve.
     assert_eq!(data["site"].as_object().unwrap().len(), 1);
-    assert_eq!(
-        digest(dist.join("site.template")),
-        data["site"]["site.template"],
-        "changed offline template"
-    );
+    let template = pack(&dist, "site.template", &data["site"]["site.template"], 0);
     assets.retain(|name| !matches!(name.as_str(), "opentp.json" | "site.template"));
     assert_eq!(
         assets.len(),
@@ -109,10 +131,10 @@ fn main() {
         );
     }
     let mut code = format!(
-        "pub const DIGEST:&str={:?};\npub const ASSETS:&[(&str, &str, &[u8])]=&[\n",
-        fingerprint
+        "pub const DIGEST:&str={fingerprint:?};\npub static TEMPLATE:Asset={template};\npub static ASSETS:[(&str, &str, Asset); {}]=[\n",
+        assets.len()
     );
-    for name in assets {
+    for (index, name) in assets.into_iter().enumerate() {
         let mime = if name == "index.html" {
             "text/html; charset=utf-8"
         } else if name.starts_with("assets/") && name.ends_with(".js") {
@@ -124,19 +146,8 @@ fn main() {
         } else {
             panic!("unexpected asset {name}")
         };
-        assert_eq!(
-            digest(dist.join(&name)),
-            data["assets"][&name],
-            "changed asset {name}"
-        );
-        writeln!(
-            code,
-            "({:?}, {:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {:?}))),",
-            format!("/{name}"),
-            mime,
-            format!("/ui/dist/{name}")
-        )
-        .unwrap();
+        let packed = pack(&dist, &name, &data["assets"][&name], index + 1);
+        writeln!(code, "({:?}, {mime:?}, {packed}),", format!("/{name}"),).unwrap();
     }
     code.push_str("];\n");
     fs::write(

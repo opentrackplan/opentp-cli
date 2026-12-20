@@ -189,7 +189,7 @@ fn read(
         }
         if !path.starts_with("/api/") {
             let name = if path == "/" { "/index.html" } else { path };
-            let &(_, mime, asset) = bundle::ASSETS
+            let (_, mime, asset) = bundle::ASSETS
                 .iter()
                 .find(|(p, _, _)| *p == name)
                 .ok_or((404, "Not found"))?;

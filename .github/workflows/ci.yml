@@ -381,6 +381,8 @@ jobs:
             cargo test --locked --release --features embed-ui --target "$TARGET" --lib \
             matching::tests::benchmark_december -- --ignored --nocapture > "$RUNNER_TEMP/nested.log"
           grep '^B3 ' "$RUNNER_TEMP/nested.log" > "$RUNNER_TEMP/nested.txt"
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$home_dir=/build" \
+            cargo test --locked --release --features embed-ui --target "$TARGET" --lib bundle::
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: startsWith(github.ref, 'refs/heads/ci/')
         with:

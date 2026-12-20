@@ -627,6 +627,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
+ "miniz_oxide",
  "node-semver",
  "regex",
  "ryu-js",
