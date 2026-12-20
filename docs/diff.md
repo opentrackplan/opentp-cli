@@ -23,7 +23,7 @@ opentp diff --base-dir ../old-plan --root ./new-plan
 
 Git runs locally to read committed trees and blobs. No checkout, filters, hooks, remote fetches or generator runs are needed. Git input requires a regular UTF-8 tree without links or submodules under the selected root. The limits are 32 MiB for the tree listing, 8 MiB per YAML file and 128 MiB of YAML in total. Invalid or incomplete inputs, including incompatible CLI ranges, stop the comparison. Fix the indicated side first.
 
-When upgrading from 0.16, review the [CLI range](/cli/compatibility) in a separate change. Use that commit as the baseline. A pin ending at `<0.17` excludes this binary.
+When upgrading from 0.17, review the [CLI range](/cli/compatibility) in a separate change. Use that commit as the baseline. A pin ending at `<0.18` excludes this binary.
 
 ## Source locations
 
@@ -31,19 +31,25 @@ Use `opentp diff --base "$base_sha" --json --locations` for [CI](/cli/ci). Exist
 
 ## Read the report
 
-The CLI joins events by canonical key. For unmatched keys it can follow a unique alias on the new event. A replacement link alone never proves a rename. The comparison resolves common fields, selectors, references, version pointers and dictionaries before comparing each concrete target and actual payload version.
+The CLI joins events by canonical key. For unmatched keys it can follow a unique alias on the new event. A replacement link alone never proves a rename. The comparison resolves common fields, selectors, references, version pointers, named types and legacy dictionaries before comparing each concrete target and actual payload version.
 
 | Change | Interpretation |
 |---|---|
 | Add an unused field to the catalog | A declaration with zero affected payloads |
 | Add one common required field | A breaking change grouped by the original declaration, with every affected version |
 | Narrow the allowed set, remove a version or change a field type | A breaking change for the affected contracts |
-| Widen an enum or dictionary | Review historical recognition and inspect new intersections |
+| Widen an enum or a legacy dictionary | Review historical recognition and inspect new intersections |
 | Change a pattern or a custom check | Review the new rule. General equivalence is undecided |
 | Change a generated parameter name or an existing tracker path | An API or destination break can occur even if identical hits still match |
 | Change a resolved taxonomy field | A documentation change, including values extracted from a new path |
 
 Text and Markdown group related rows and show a sample for large changes. Use `--json` for the complete `changes[].affected` list and structured `beforeSource` and `afterSource` locations. The `segments` array preserves literal field names and version IDs. `effects` identifies what changed, such as producer constraints, historical recognition, destination or generated API. The report can contain plan values. Review it before sharing.
+
+## Shared type changes
+
+Changing a named type can affect several events, including uses through arrays and other types. Inspect `impactCount` and the affected target/version list. A newly required product property can break producers without changing event recognition. A smaller top-level currency domain can affect both. A different generated type name can change application code even with the same wire values.
+
+For `items[].price` the member path uses `["items", {"each": true}, "price"]`. An actual [hit](/cli/match) has a numeric index instead. A property named `unit.price` is one segment. Automation should keep the array intact.
 
 ## CI policies
 

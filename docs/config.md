@@ -16,7 +16,7 @@ The file is optional, and the plan stays meaningful without it: these settings a
 The tool file is optional. When present it requires the same `opentp` value
 as the plan, including when `plan:` names a pinned application dependency.
 The optional `cli` range checks the executable independently. CLI 0.18.0
-reads `2026-09` and `2026-11`. A new scaffold omits `cli`. Use an exact [CI version](/cli/ci)
+reads `2026-12`, `2026-11` and `2026-09`. A new scaffold omits `cli`. Use an exact [CI version](/cli/ci)
 and add a repository range only if local use also requires it.
 See [versions and upgrades](/cli/compatibility).
 
@@ -73,7 +73,7 @@ mcp:
 
 The CLI resolves relative paths inside this file (`generate.run` outputs and templates, `plan`) against the directory containing the file.
 
-`opentp.yaml`, `opentp.yml`, `opentp.cli.yaml` and `opentp.cli.yml` in the plan root are never read as event or dictionary files, even when an events or dictionaries root is the plan root.
+`opentp.yaml`, `opentp.yml`, `opentp.cli.yaml` and `opentp.cli.yml` in the plan root are never read as event, type or dictionary files, even when an event, type or dictionary root is the plan root.
 
 ### Editor support
 
@@ -85,7 +85,7 @@ The first line of the example points YAML editors (through the YAML language ser
 
 The schema describes the shape of the file. The CLI checks more (for example that the fields named in `tracker` exist in the plan), so `opentp validate` stays the reference. The schema is published with each CLI release (`schemas/opentp.cli.schema.json` in the repository).
 
-The CLI bundles separate schemas for `opentp.yaml`, events and dictionaries. Those files always use the supported spec version. No `opentp.cli.yaml` setting or network access is needed for structural validation.
+The CLI bundles separate schemas for `opentp.yaml`, events, December types and legacy dictionaries. Those files always use the supported spec version. No `opentp.cli.yaml` setting or network access is needed for structural validation.
 
 ## Top-level keys
 
@@ -292,7 +292,7 @@ event's own data, `event.auth_method`. On `ios`, `device_is_webview` and `os_ver
 
 | Key | Meaning |
 |---|---|
-| `type` | Required: `snowplow`, `ga4`, `amplitude`, `segment` or `generic`. Decides the path grammar, the containers and where fields without an entry go |
+| `type` | Required: `snowplow`, `generic`, `ga4`, `amplitude`, `segment`, `gtm`, `firebase`, `posthog` or `mixpanel`. Decides the path grammar, the containers and where fields without an entry go |
 | `event` | `snowplow` only: the Iglu URI of the event schema (with another type: a validation error) |
 | `structured` | `snowplow` only: `true` sends structured events. They have no event data: every field must be mapped to `atomic.<column>` (`se_category`, `se_action`, `se_label`, `se_property`, `se_value`, ...) or `contexts.<alias>`. Not together with `event` |
 | `contexts` | `snowplow` only: context (entity) schemas by alias, `<alias>: <Iglu URI>` (with another type: a validation error) |
@@ -317,7 +317,31 @@ Context aliases match `[A-Za-z_][A-Za-z0-9_-]*`, and Iglu URIs match
 on that target; one declared there with the same name as a global alias replaces its URI on that
 target.
 
+### Event bindings
+
+December event bindings add two optional fields under `tracker.events.<key>`. Use `wireName` for the delivered event name when it differs from the fixed logical name. Use `members` to rename keys inside a selected record. The `from` array starts at a logical field. A step written as `{each: true}` traverses each list element. Dotted property names remain single string segments. A `to` value is one destination key at that level. Avoid duplicate sources, missing properties, unsafe names and collisions with unchanged siblings.
+
+```yaml
+opentp: 2026-12
+tracker:
+  type: ga4
+  map:
+    event_name: name
+    amount: params.value
+  events:
+    "checkout::purchase":
+      members:
+        - from: [items, {each: true}, product_id]
+          to: item_id
+        - from: [items, {each: true}, variant]
+          to: item_variant
+```
+
+This example keeps `transaction_id` and `currency` under `params` using the default placement. A generated call sends the selected items with `item_id`. The plan, `match` input and JSON export still use `product_id`. Use a separate settings file for each integration. See [supported tracker bindings](/cli/generate#tracker-bindings) for supported languages and argument checks.
+
 ### Paths
+
+The table describes the vocabulary for a resolved binding. Earlier plans can already describe GA4, Amplitude and Segment paths to templates. For [generated event calls](/cli/generate#tracker-bindings), use a December plan and the event subset above. A valid path for a template, such as a Segment trait, can still fail client generation because that operation would change user identity or profile data.
 
 A path written in `map` is a list of segments separated by `.`. The root, a `<name>`, a `<column>` and an
 `<alias>` match `[A-Za-z_][A-Za-z0-9_-]*`; the other segments of a `<path>` (and of a `generic` path)
@@ -327,6 +351,9 @@ key `"3"` of the context. Each type allows these forms (`<name>`, `<column>` and
 | Type | Paths | Containers | Field `f` without an entry |
 |---|---|---|---|
 | `snowplow` | `atomic.<column>`, `event[.<path>]`, `contexts.<alias>[.<path>]` | `event`, `contexts.<alias>` | `event.f` |
+| `gtm` | A root key or `ecommerce.<key>` | `ecommerce` | `f` |
+| `posthog`, `mixpanel` | `event`, `properties[.<name>]` | `properties` | `properties.f` |
+| `firebase` | `name`, `params[.<name>]` | `params` | `params.f` |
 | `ga4` | `params[.<name>]`, `user_properties[.<name>]`, `user_id`, `client_id`, `name` | `params`, `user_properties` | `params.f` |
 | `amplitude` | `event_type`, `event_properties[.<name>]`, `user_properties[.<name>]`, `groups[.<name>]`, `group_properties[.<name>]`, `user_id`, `device_id` | `event_properties`, `user_properties`, `groups`, `group_properties` | `event_properties.f` |
 | `segment` | `event`, `properties[.<name>]`, `traits[.<name>]`, `context[.<path>]`, `userId`, `anonymousId` | `properties`, `traits`, `context` | `properties.f` |
@@ -561,7 +588,7 @@ mcp:
 
 | Group | Tools and resources |
 |---|---|
-| `describe` | `describe_plan`, `get_event`, `list_dictionaries`, `get_dictionary`, `suggest_event`, the resources `opentp://plan/summary` and `opentp://events/{key}` |
+| `describe` | `describe_plan`, `get_event`, `list_types`, `get_type` (or `list_dictionaries` and `get_dictionary` on older roots), `suggest_event`, the resources `opentp://plan/summary` and `opentp://events/{key}` |
 | `search` | `search_events` |
 | `validate` | `validate_event_draft`, `validate_plan`, `preview_import` (local checks only, skipped webhook IDs reported) |
 | `generate` | `generate` |
@@ -570,7 +597,7 @@ mcp:
 
 ## Upgrading the CLI
 
-Review plan and application pins together. A range ending at `<0.17` excludes this release on both sides of a comparison. The [upgrade procedure](/cli/compatibility) covers changing the range separately from enabling new settings.
+Review plan and application pins together. A range ending at `<0.18` excludes this release on both sides of a comparison. The [upgrade procedure](/cli/compatibility) covers changing the range separately from enabling new settings.
 
 In 0.16, MCP no longer fetches Git pins or runs webhook checks. Prepare the pin in a trusted terminal when necessary. Check `localValid`, `complete` and `skippedChecks` in validation results. A normal `opentp validate` retains the configured network behavior.
 
@@ -692,7 +719,7 @@ A tracker problem at a key that the application's file writes (also when the pla
 
 - **No key checks.** Keys are checked and fixed in the plan repository. `keygen` in an application's file is ignored, with one warning: `opentp.cli.yaml: keygen is ignored in an application repository (plan:): event keys are checked and fixed in the plan repository`. Duplicate keys are still reported.
 - **`opentp fix` and `opentp migrate` refuse to run** (exit code `2`): `fix edits the plan repository; run it there (opentp.cli.yaml has plan:)`.
-- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.18.0 reads 2026-09 and 2026-11. Pin a plan ref that is on 2026-09 or 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
+- **A pinned plan on 2026-01** stops every command with exit code `2`: `The pinned plan <plan> uses OpenTrackPlan 2026-01; opentp 0.18.0 reads 2026-09, 2026-11 and 2026-12. Pin a plan ref that is on 2026-09, 2026-11 or 2026-12 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1).` An event or dictionary file of a `2026-09` plan that is still on `2026-01` gets the version error plus `Pin a plan ref whose files are all on 2026-09.` (not the migrate hint).
 - **Paths.** The CLI resolves `plan`, `generate.run` outputs and templates relative to the application’s `opentp.cli.yaml`. It resolves `opentp generate <name> -o <file>` relative to `--root`.
 - **`opentp mcp`** serves the pinned plan and reloads it when the plan's files or either `opentp.cli.yaml` change. A Git pin needs an existing local checkout in the cache. If unavailable at startup the server exits with code `2`. Use a trusted terminal to prepare it separately.
 

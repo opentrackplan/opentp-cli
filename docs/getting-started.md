@@ -131,8 +131,8 @@ Open `tracking/dist/index.html` to browse offline. The last command prints the l
 ## Quick Start
 
 CLI 0.18.0 reads `2026-12`, `2026-11` and `2026-09`. Use the same `opentp` header in
-every file of your plan, including tool settings. For an existing `2026-01`
-or `2026-09` plan, [preview the November upgrade](/cli/migrate#november-upgrade)
+every file of your plan, including tool settings. For an existing `2026-01`,
+`2026-09` or `2026-11` plan, [preview the December upgrade](/cli/migrate#december-upgrade)
 on a copy with `opentp migrate --to 2026-12 --dry-run --json`. Plain
 `opentp migrate` keeps the original January to September route.
 
@@ -322,12 +322,13 @@ For [VS Code YAML](https://github.com/redhat-developer/vscode-yaml) or another c
   "yaml.schemas": {
     "https://opentp.dev/schemas/2026-12/opentp.schema.json": "tracking/opentp.yaml",
     "https://opentp.dev/schemas/cli/opentp.cli.schema.json": "tracking/opentp.cli.yaml",
-    "https://opentp.dev/schemas/2026-12/event.schema.json": "tracking/events/**/*.yaml"
+    "https://opentp.dev/schemas/2026-12/event.schema.json": "tracking/events/**/*.yaml",
+    "https://opentp.dev/schemas/2026-12/type.schema.json": "tracking/types/**/*.yaml"
   }
 }
 ```
 
-Adjust the paths to the actual plan. September plans need September modelines. Event and dictionary paths are configurable. The repository's editor tests use a local catalog proposal. Automatic discovery depends on the client and an upstream catalog update. Always run `opentp validate` for semantics.
+Adjust the paths to the actual plan. Use the schema version matching the root. The September and November readers keep their own event and dictionary schemas. December plans can configure the event and type directories. The repository's editor tests use a local catalog proposal. Automatic discovery depends on the client and an upstream catalog update. Always run `opentp validate` for semantics.
 
 ## Next Steps
 

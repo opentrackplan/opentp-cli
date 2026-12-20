@@ -90,6 +90,23 @@ try {
   for (const secret of [sentinel, "google", "admin-console", "/types/", "Product.yaml", "USD", "EUR", "minimum\":0"]) {
     assert(!raw.includes(secret), secret);
   }
+  // A protected descendant must not reappear via an enclosing array or its
+  // generated constructor, including an explicit custom example.
+  writeFileSync(typeFile, contents.replace(
+    "product_id: {type: string,",
+    "product_id: {type: string, pii: {kind: id}, example: " + sentinel + ",",
+  ));
+  const protectedPlan = await read("plan");
+  await read("type?id=Product");
+  await read("event?key=checkout::purchase");
+  assert(!html().includes(sentinel));
+  for (const [language, target] of [["kotlin", "android"], ["swift", "ios"], ["ts", "web"]]) {
+    const snippet = await read("snippet?" + new URLSearchParams({
+      key: "checkout::purchase", language, target, generation: protectedPlan.generation,
+    }));
+    assert.equal(snippet.status, "protectedInput");
+    assert(!("code" in snippet || "imports" in snippet));
+  }
   console.log("December reference, nested samples, type revisions, pagination and offline projection passed");
 } finally {
   await server.stop();

@@ -37,7 +37,7 @@ Choose one command per stream. The [reference](/cli/serve#observed-coverage) can
 
 ## Reading a report
 
-The CLI loads and validates the plan once. It uses the same identity rules, field checks, resolved dictionaries and version history as `match`. Each input record has exactly one outcome.
+The CLI loads and validates the plan once. It uses the same identity rules, field checks, resolved types and legacy dictionaries and version history as `match`. A nested product or composite string is one part of its containing hit. A bad child counts once toward `invalid` after recognition. Each input record has exactly one outcome.
 
 | Outcome | Meaning |
 | --- | --- |
@@ -73,7 +73,7 @@ opentp coverage tests/data/silver/silver.jsonl --root tests/data/silver/plan --c
 A plan with one target needs no extra routing. Use `--target web` for a stream already scoped to one concrete target. This overrides the route for every hit, even if a field says otherwise. For mixed traffic, configure [opentp.cli.yaml](/cli/config#coverage) with a map. Keep its header aligned with the plan. The `coverage` setting requires CLI 0.15 or newer.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 coverage:
   target:
     field: platform

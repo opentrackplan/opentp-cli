@@ -6,19 +6,36 @@ use crate::{
     parser::write::{self, Prepared, file_id},
 };
 use std::{
-    fs, io,
-    path::{Path, PathBuf},
+    fs,
+    io::{self, Write},
+    path::{Component, Path, PathBuf},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Step {
+    Stage(usize),
+    Publish(usize),
+    Verify(usize),
+    Retire(usize),
+    Finish,
+}
+
 fn safe(root: &Path, path: &Path) -> io::Result<()> {
-    if root.is_symlink() || scan::linked(root, path) || scan::multiple_links(path) {
+    let relative = path.strip_prefix(root).map_err(io::Error::other)?;
+    if relative.as_os_str().is_empty()
+        || relative
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        || root.is_symlink()
+        || scan::linked(root, path)
+        || scan::multiple_links(path)
+    {
         return Err(io::Error::other("Unsafe or linked migration path"));
     }
     Ok(())
 }
-pub(super) fn check(root: &Path, item: &Item) -> io::Result<()> {
+fn source(root: &Path, item: &Item) -> io::Result<()> {
     safe(root, &item.from)?;
-    safe(root, &item.to)?;
     if let Some(before) = &item.before {
         let mode = fs::metadata(&item.from)?.permissions();
         if mode.readonly()
@@ -31,6 +48,11 @@ pub(super) fn check(root: &Path, item: &Item) -> io::Result<()> {
             ));
         }
     }
+    Ok(())
+}
+pub(super) fn check(root: &Path, item: &Item) -> io::Result<()> {
+    source(root, item)?;
+    safe(root, &item.to)?;
     if item.before.is_none() || item.from != item.to {
         match item.to.symlink_metadata() {
             Ok(_) => {
@@ -45,11 +67,40 @@ pub(super) fn check(root: &Path, item: &Item) -> io::Result<()> {
     }
     Ok(())
 }
+struct Installed {
+    id: write::FileId,
+    permissions: fs::Permissions,
+}
+fn permissions_match(left: &fs::Permissions, right: &fs::Permissions) -> bool {
+    // Windows clears temporary file attributes on persist. Only the read-only
+    // bit is a permission in std::fs on that platform.
+    #[cfg(windows)]
+    {
+        left.readonly() == right.readonly()
+    }
+    #[cfg(unix)]
+    {
+        left == right
+    }
+}
+impl Installed {
+    fn verify(&self, root: &Path, file: &Path, item: &Item) -> io::Result<()> {
+        safe(root, file)?;
+        if file_id(file)? != self.id
+            || !permissions_match(&fs::metadata(file)?.permissions(), &self.permissions)
+            || fs::read(file)? != item.after.as_bytes()
+        {
+            return Err(io::Error::other("File changed before verification"));
+        }
+        Ok(())
+    }
+}
+
 fn rollback(
     root: &Path,
     items: &[Item],
     retired: &[usize],
-    published: &[write::FileId],
+    published: &[Installed],
 ) -> Vec<String> {
     let mut failed = vec![];
     for &i in retired.iter().rev() {
@@ -68,24 +119,23 @@ fn rollback(
             failed.push(item.source.clone())
         }
     }
-    for (item, id) in items.iter().zip(published).rev() {
+    for (item, installed) in items.iter().zip(published).rev() {
         let restore = || {
-            safe(root, &item.to)?;
-            if file_id(&item.to)? != *id || fs::read(&item.to)? != item.after.as_bytes() {
-                return Err(io::Error::other("Concurrent edit"));
-            }
+            installed.verify(root, &item.to, item)?;
             if item.from == item.to
                 && let Some(old) = &item.before
             {
                 return write::checked(&item.to, Some(item.after.as_bytes()), old.as_bytes());
             }
-            if item.from != item.to
-                && item
+            if item.from != item.to {
+                safe(root, &item.from)?;
+                if item
                     .before
                     .as_ref()
                     .is_some_and(|s| fs::read(&item.from).ok().as_deref() != Some(s.as_bytes()))
-            {
-                return Err(io::Error::other("Keep the only remaining copy"));
+                {
+                    return Err(io::Error::other("Keep the only remaining copy"));
+                }
             }
             fs::remove_file(&item.to)
         };
@@ -113,7 +163,7 @@ fn directory(root: &Path, dir: &Path, created: &mut Vec<PathBuf>) -> io::Result<
 pub(super) fn write(
     root: &Path,
     items: &[Item],
-    mut before: impl FnMut(usize) -> io::Result<()>,
+    mut before: impl FnMut(Step) -> io::Result<()>,
 ) -> Result<(), Finding> {
     let mut published = vec![];
     let mut retired = vec![];
@@ -125,8 +175,10 @@ pub(super) fn write(
             check(root, item)?
         }
         let mut staged = Vec::with_capacity(items.len());
-        for item in items {
+        for (i, item) in items.iter().enumerate() {
             failed = &item.destination;
+            before(Step::Stage(i))?;
+            check(root, item)?;
             directory(
                 root,
                 item.to
@@ -134,54 +186,59 @@ pub(super) fn write(
                     .ok_or_else(|| io::Error::other("Missing directory"))?,
                 &mut created,
             )?;
-            let previous = if item.from == item.to {
-                item.before.as_deref().map(str::as_bytes)
-            } else {
-                None
-            };
-            let stage = Prepared::new(
-                &item.to,
-                previous,
-                item.after.as_bytes(),
-                ".opentp-december-",
-            )?;
+            // Close each staged file before moving to the next one. A large
+            // plan must also work with the normal per-process file limit.
+            let mut stage = tempfile::Builder::new()
+                .prefix(".opentp-december-")
+                .tempfile_in(item.to.parent().unwrap())?;
+            stage.write_all(item.after.as_bytes())?;
+            stage.flush()?;
             if let Some(mode) = &item.permissions {
-                fs::set_permissions(stage.temporary(), mode.clone())?
+                stage.as_file().set_permissions(mode.clone())?
             }
-            staged.push(stage)
+            let expected = Installed {
+                id: file_id(stage.path())?,
+                permissions: stage.as_file().metadata()?.permissions(),
+            };
+            staged.push((stage.into_temp_path(), expected))
         }
         for item in items {
             failed = &item.source;
             check(root, item)?
         }
-        for (i, (item, mut stage)) in items.iter().zip(staged).enumerate() {
+        for (i, (item, (stage, expected))) in items.iter().zip(staged).enumerate() {
             failed = &item.destination;
-            before(i)?;
+            before(Step::Publish(i))?;
+            expected.verify(root, &stage, item)?;
             check(root, item)?;
-            let id = file_id(stage.temporary())?;
-            stage.commit()?;
-            published.push(id);
-        }
-        before(items.len())?;
-        for (item, id) in items.iter().zip(&published) {
-            failed = &item.destination;
-            safe(root, &item.to)?;
-            if file_id(&item.to)? != *id || fs::read(&item.to)? != item.after.as_bytes() {
-                return Err(io::Error::other(
-                    "Published file changed before verification",
-                ));
+            if item.from == item.to && item.before.is_some() {
+                stage.persist(&item.to).map_err(|e| e.error)?;
+            } else {
+                stage.persist_noclobber(&item.to).map_err(|e| e.error)?;
             }
+            published.push(expected);
+        }
+        for (i, (item, installed)) in items.iter().zip(&published).enumerate() {
+            failed = &item.destination;
+            before(Step::Verify(i))?;
+            installed.verify(root, &item.to, item)?;
         }
         for (i, item) in items.iter().enumerate().filter(|(_, t)| t.from != t.to) {
             failed = &item.source;
-            safe(root, &item.from)?;
-            if Some(file_id(&item.from)?) != item.identity
-                || fs::read(&item.from)? != item.before.as_ref().unwrap().as_bytes()
-            {
-                return Err(io::Error::other("Source changed before retirement"));
-            }
+            before(Step::Retire(i))?;
+            published[i].verify(root, &item.to, item)?;
+            source(root, item)?;
             fs::remove_file(&item.from)?;
             retired.push(i);
+        }
+        failed = "opentp.yaml";
+        before(Step::Finish)?;
+        for (item, installed) in items.iter().zip(&published) {
+            failed = &item.destination;
+            installed.verify(root, &item.to, item)?;
+            if item.from != item.to && item.from.try_exists()? {
+                return Err(io::Error::other("A retired dictionary reappeared"));
+            }
         }
         Ok(())
     })();
@@ -205,3 +262,6 @@ pub(super) fn write(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

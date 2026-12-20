@@ -8,6 +8,23 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
+## [Unreleased]
+
+### Added
+
+- Read OpenTrackPlan `2026-12`. Define shared choices, records, arrays and composite strings in local type files. Resolve declarations before validating hits, including definitions that are currently unused.
+- Upgrade January, September or November directly with `migrate --to 2026-12`. Review the file map, shared type uses and client API changes with `--dry-run --json`. Guard the write with `--expect-preview`. The writer stages files, checks for concurrent edits and attempts rollback after a failure.
+- Trace a nested failure such as `items[1].price` to the member rule and its use. Inspect shared type changes in `diff`. Browse definitions, members and uses in `serve` and via the December MCP tools `list_types` and `get_type`.
+- Share named inputs across generated TypeScript, Kotlin and Swift calls. Encode nested records and lists. Generate web event calls for GTM, GA4, PostHog, Amplitude, Mixpanel and Segment, plus Firebase Analytics calls for Android and Apple applications.
+- Display nested fields in the offline reference. Include named-type examples and migration guidance in the bundled agent skill and editor checks.
+
+### Changed
+
+- `init` writes `2026-12`. A December repository needs CLI 0.18 or later. Every document retains an explicit matching header. Field titles are optional in December.
+- December replaces dictionary definitions and `dict` with `type` references. Resolved exports carry built-in types and optional `typeId`. Full exports include `types` and `typeSources`. Rebuild consumers that read definition maps or rely on per-event enum names.
+- September and November plans remain readable without conversion, including their dictionary tools. Plain `migrate` retains the January to September route. January remains a migration input only.
+- Reuse large finite sets in recognition and overlap checks. Compress the verified reference assets during the release build and inflate them only when requested. Record executable sizes and signed differences in CI.
+
 ## [0.17.0] - 2026-12-20
 
 ### Added

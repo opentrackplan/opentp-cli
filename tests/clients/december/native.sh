@@ -13,8 +13,9 @@ if [ "$lang" = kotlin ]; then
     compiler=("${KOTLINC:-kotlinc}")
     if [[ -f "${KOTLINC:-kotlinc}" && ! -x "${KOTLINC:-kotlinc}" ]]; then compiler=(bash "$KOTLINC"); fi
     generate android Analytics.kt
+    node "$src/copy.mjs" "$bin" kotlin "$dest/Copy.kt"
     "${compiler[@]}" "$dest/Analytics.kt" -d "$dest/client.jar"
-    "${compiler[@]}" "$src/Consumer.kt" -classpath "$dest/client.jar" -include-runtime -d "$dest/test.jar"
+    "${compiler[@]}" "$src/Consumer.kt" "$dest/Copy.kt" -classpath "$dest/client.jar" -include-runtime -d "$dest/test.jar"
     java -cp "$dest/client.jar:$dest/test.jar" ConsumerKt
     cat > "$dest/Invalid.kt" <<'EOF'
 import opentp.generated.Analytics
@@ -28,8 +29,9 @@ EOF
     for line in 3 4 5; do grep -F "Invalid.kt:$line:" "$dest/negative.log"; done
 else
     generate ios Analytics.swift
+    node "$src/copy.mjs" "$bin" swift "$dest/Copy.swift"
     swiftc -emit-module -module-name Orchard -emit-library -static "$dest/Analytics.swift" -o "$dest/libOrchard.a" -emit-module-path "$dest/Orchard.swiftmodule"
-    swiftc -I "$dest" -L "$dest" -lOrchard "$src/main.swift" -o "$dest/client"
+    swiftc -I "$dest" -L "$dest" -lOrchard "$src/main.swift" "$dest/Copy.swift" -o "$dest/client"
     "$dest/client"
     cat > "$dest/Invalid.swift" <<'EOF'
 import Orchard

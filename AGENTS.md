@@ -60,6 +60,9 @@ node ui/node_modules/playwright/cli.js install chromium --only-shell
 node ui/browser.mjs ./target/release/opentp
 node ui/coverage-browser.mjs ./target/release/opentp
 node ui/site-browser.mjs ./target/release/opentp
+node ui/types-browser.mjs ./target/release/opentp
+node tests/compat/december.mjs ./target/release/opentp
+python3 tests/bench/december.py ./target/release/opentp
 node tests/compat/site.mjs ./target/release/opentp
 node tests/ci/start.mjs ./target/release/opentp
 node tests/ci/review.mjs ./target/release/opentp
@@ -73,9 +76,9 @@ node scripts/smoke-release.mjs ./target/release/opentp
 
 Pass `../opentp-spec/examples` to exercise the checked-out examples. For the full release
 rehearsal, use a specification clone with the published tags at the reviewed `SPEC_COMMIT`
-and pass that SHA after the examples directory. The smoke script checks both schema
-bundles, the shared cases, all four November examples and six upgrades from the January
-and September tags. Historical input formats are covered by specification examples.
+and pass that SHA after the examples directory. The smoke script checks three schema
+bundles, the shared cases, six December examples and direct upgrades from the
+January, September and November tags. Historical input formats are covered by specification examples.
 
 Keep expected results independent of the code under test. Add new cases to Rust tests
 or the executable checks. Exercise all mutating commands on copies. Check status,
@@ -88,24 +91,24 @@ source interface in `ui/src/api.ts`. Keep local HTTP transport in `ui/src/live.t
 
 ## Supported plan versions
 
-Keep the published September reader and the November profile separate.
-Use `cargo test --locked --test spec_2026_11` for the shared structural cases,
+Keep the published September and November readers separate from December.
+Use `cargo test --locked --test spec_2026_11 --test spec_2026_12` for the shared structural cases,
 portable behavior, projections, example hits and migration routes. Run the
 following checks from this repository against the reviewed specification before a release.
 
 ```sh
-diff -r -x .DS_Store ../opentp-spec/schemas schemas/spec-2026-11
-cmp ../opentp-spec/conformance/cases.json tests/data/spec-2026-11.json
-for example in simple full extensions path-only
+diff -r -x .DS_Store ../opentp-spec/schemas schemas/spec-2026-12
+cmp ../opentp-spec/conformance/cases.json tests/data/spec-2026-12.json
+for example in simple full extensions path-only orchard labels
 do
   target/release/opentp validate --root "../opentp-spec/examples/$example" || exit 1
 done
 ```
 
 Keep `2026-09` readable. Plain `migrate` upgrades January to September.
-The `--to 2026-11` route requires 0.12.2 or newer. Preserve existing CLI
-ranges and warn about readers that predate November. Keep the two reader
-profiles and both migration paths covered by tests. A branch may rehearse
+The `--to 2026-11` route requires 0.12.2 or newer. The explicit `--to 2026-12`
+route requires 0.18.0 or newer. Test all direct routes, preview IDs, source
+permissions, rollback and pin conflicts. Retain all three reader profiles. A branch may rehearse
 the exact reviewed spec commit before an annotated tag exists. Release
 jobs require the annotated tag to point to that same commit.
 
@@ -116,14 +119,17 @@ jobs require the annotated tag to point to that same commit.
   use 1. Usage and startup configuration failures use 2. Logs go to stderr. Keep JSON,
   generator output and MCP protocol frames on stdout. Test large output and broken pipes.
 - `src/config/` handles local plans, settings, application repositories, Git pins, tracker
-  bindings and file discovery. `Plan` in `src/config/plan.rs` loads dictionaries and events.
+  bindings and file discovery. `Plan` in `src/config/plan.rs` loads types, legacy dictionaries and events.
   Sort siblings by name and preserve depth-first order across parallel loading. Dictionary
   path conflicts, CLI settings discovery and target resolution have separate tests.
 - `src/parser/` reads YAML 1.2, retains locations and applies source-preserving edits.
   A plain `<<` merge key is invalid. File replacements must preflight errors and concurrent
   edits. Check permissions, hard links and symlinks, including Windows behavior.
 - `src/validation/schema.rs` implements the schema vocabulary used by the bundled spec.
-  Keep `schemas/spec/` identical to the September tag and `schemas/spec-2026-11/` identical to the reviewed November schemas.
+  Keep `schemas/spec/` and `schemas/spec-2026-11/` identical to the September and November tags.
+  Compare `schemas/spec-2026-12/` and the December corpus with the reviewed spec SHA.
+  Resolve named fields with `src/resolver/types.rs`. Use the same effective field model in matching,
+  generation, MCP and the portable engine. Global IDs are distinct from structural equality.
   `schemas/opentp.cli.schema.json` is the source for CLI configuration. Keep it aligned
   with `src/validation/schema/settings.rs`, `tests/settings.rs` and `docs/config.md`.
 - `src/resolver/` merges catalog, common, target and event fields. A catalog lists allowed

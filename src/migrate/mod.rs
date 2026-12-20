@@ -233,7 +233,7 @@ fn read_config(root: &Path, errors: &mut Vec<Finding>) -> Result<Option<File>, F
         ))),
         JAN | SEP | NOV | DEC => Ok(Some(file)),
         v => Err(Failure::Usage(format!(
-            "This plan uses OpenTrackPlan {v}. Use opentp migrate for {JAN} to {SEP}, or --to {NOV} from {JAN} or {SEP}."
+            "This plan uses OpenTrackPlan {v}. Use opentp migrate for {JAN} to {SEP}, --to {NOV} from {JAN} or {SEP}, or --to {DEC} from {JAN}, {SEP} or {NOV}."
         ))),
     }
 }

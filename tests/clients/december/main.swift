@@ -1,6 +1,8 @@
 import Foundation
 import Orchard
 
+copied()
+
 var hits: [(String, [String: Any])] = []
 let analytics = Analytics { hits.append(($0, $1)) }
 let method = Analytics.Types.AuthMethod.google

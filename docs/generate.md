@@ -7,7 +7,7 @@ sidebar:
 
 # opentp generate
 
-For resolved JSON and YAML on either supported profile and for all `2026-11` exports, the CLI checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [November upgrade](/cli/migrate#november-upgrade).
+For resolved JSON and YAML on all supported profiles and for every November and December export, the CLI checks the entire effective contract before export, including historical versions. It rejects contradictory fields and unsafe numeric conversions even for a filtered export. See [December upgrade](/cli/migrate#december-upgrade).
 
 Export your plan as JSON, YAML, a template-based document or a typed TypeScript, Kotlin or Swift client.
 
@@ -64,7 +64,7 @@ Every generator gets the events sorted by their file path, so the output does no
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 generate:
   run:
@@ -117,11 +117,11 @@ The comparison includes the byte order mark, indentation, line endings and final
 
 `generate` checks the structure of the whole plan before applying filters or writing files. For the full semantic checks, including event rules and webhooks, run [`opentp validate`](/cli/validate). The following problems stop generation with exit code `1`. Diagnostics go to stderr, stdout stays empty and existing output files are preserved.
 
-- A plan, event or dictionary file fails a bundled schema check. For example, a quoted `required: "true"` would make a required parameter look optional.
+- A plan, event, type or legacy dictionary file fails a bundled schema check. For example, a quoted `required: "true"` would make a required parameter look optional.
 - `opentp.yaml` has a configuration problem, such as an invalid path template, a removed `2026-01` keyword or a group member missing from `targets.all`.
 - The `keygen` or `tracker` settings of `opentp.cli.yaml` have a problem, such as an unknown transform step.
-- A dictionary file has a YAML syntax error, missing or duplicate `dict.values`, or the wrong `opentp` version.
-- An event file has a syntax error or a missing `event` mapping. In November plans, taxonomy can come entirely from the path.
+- A named type is invalid, missing, cyclic or outside the type directory. A legacy dictionary file has a YAML syntax error, missing or duplicate `dict.values`, or the wrong `opentp` version.
+- An event file has a syntax error or a missing `event` mapping. In November and December plans, taxonomy can come entirely from the path.
 
 ```
 [opentp.cli.yaml]
@@ -166,7 +166,7 @@ Open the file directly from disk or place it under a static subdirectory. Local 
 The page includes plan and version labels, event keys, lifecycle status, resolved taxonomy, targets, current and historical versions, field names, types, presence, protection indicators, constraint kinds and referenced dictionary names and types. **Review these names and taxonomy before sharing.** This is an internal reference. It omits descriptions, values, examples, patterns, dictionary contents, hits, extension data, settings, source paths and code. A protection indicator does not anonymize the remaining labels.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 generate:
   run:
     - generator: site
@@ -195,7 +195,7 @@ opentp generate yaml --target web
 In the public `path-only` example, the file `events/auth/login.yaml` supplies both taxonomy values from the path.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 info:
   title: Path-only taxonomy
   version: "1"
@@ -218,14 +218,15 @@ events:
 - `events` is an ordered array, including `[]` for an empty selection. Each event includes `key`, the full resolved `taxonomy` and `payload`, plus declared `aliases` and `lifecycle` when present. Folder and filename captures, explicit attributes and extracted fragments keep their types. They never supply analytics fields.
 - Each covered target contains the current merged `fields` after selectors, aliases, version references, catalog and common layers. An unused catalog field stays out. A deprecated current version has `deprecated: true`.
 - Each field has a type and an explicit `required` boolean. This accounts for fixed values, applicable policies and deprecated version exemptions. Definitions describe the payload. They do not form a sample hit.
-- Dictionaries become typed `enum` arrays, including array item dictionaries. The same dictionary can appear in many fields, so a resolved export may be larger than the full view. The optional top-level `checks` object includes portable definitions used by enabled payload checks. Local settings and webhook bindings stay out.
+- December references resolve to the built-in `type`, an optional `typeId` and the effective constraints. Object `properties` and array `items` are nested. The compact view is self-contained.
+- Legacy dictionaries become typed `enum` arrays, including array item dictionaries. The same dictionary can appear in many fields, so a resolved export may be larger than the full view. The optional top-level `checks` object includes portable definitions used by enabled payload checks. Local settings and webhook bindings stay out.
 - No local paths, timestamps or duplicate raw payloads are added. Use [match](/cli/match) for the actual CLI validation rules.
 
 ### Full authoring view
 
-To keep the 0.12 format, add `--full`, set `full: true` on a configured run or pass `full: true` with the named [MCP generator](/cli/mcp). This is useful for consumers of `effectivePayload` or the original dictionaries. Template and TypeScript generation keep their existing inputs.
+For the authoring view, add `--full`, set `full: true` on a configured run or pass `full: true` with the named [MCP generator](/cli/mcp). This is useful for consumers of `effectivePayload` or the original dictionaries. Templates can inspect the same declarations and the tracker binding.
 
-The full view has the following top-level keys.
+The full view of a September or November plan has the following top-level keys. A December plan replaces `dictionaries` with `types` and `typeSources`.
 
 ```bash
 opentp generate json --full | jq 'keys_unsorted'
@@ -250,7 +251,9 @@ opentp generate json --full | jq 'keys_unsorted'
 | `targets` | `spec.targets`: the common fields and settings of `all` and of each target |
 | `checks` | `spec.checks`: the portable checks |
 | `events` | Every event, sorted by file path: `key`, `taxonomy` (resolved: path values, `event.taxonomy` and fragments), `lifecycle` (when the event has one), `payload` (as written) and `effectivePayload` |
-| `dictionaries` | Every dictionary by name (sorted), with its values |
+| `dictionaries` | Earlier formats only. Every dictionary by name (sorted), with its values |
+| `types` | December. Effective definitions by ID, including any named parent as `typeId` |
+| `typeSources` | December. Original type declarations by ID, including their explicit headers |
 
 `effectivePayload` is what the event sends on each target it covers, in `spec.events.payload.targets.all` order: the common fields of the target plus the fields the event lists, each merged over the catalog and the common fields (the same merge as validation, so an event field gets its type, enum and title from the catalog). For the [getting-started](/cli/getting-started) plan:
 
@@ -309,6 +312,68 @@ Per target:
 | Versioned | `{ fields, current, aliases, versions: { <version>: { fields, deprecated? } } }`: `fields` are those of the current version, `aliases` map an alias to a version, `deprecated: true` marks versions with `meta.deprecated` |
 
 A target the event does not cover is not listed. A field the catalog defines but the event does not list is not part of the event. The YAML export writes the same data; a definition that appears twice is written twice (no YAML anchors).
+
+### Shared types
+
+December [type files](/cli/validate#december-validation) give each reusable choice or record a stable ID. A client emits one public definition per reachable unchanged type. Two unrelated IDs stay distinct even with identical members. An explicit subset can have its own definition. A field narrowed to one allowed value by `enum` remains a choice. A fixed `value` is encoded without an argument.
+
+For example, `types/AuthMethod.yaml` can contain the following choice.
+
+```yaml
+opentp: 2026-12
+type: string
+enum: [email, google, apple]
+```
+
+When both login and signup declare `auth_method: {type: AuthMethod}` in their shared catalog, a caller can pass one value to both methods.
+
+```kotlin
+val method = Analytics.Types.AuthMethod.GOOGLE
+analytics.auth.login(authMethod = method)
+analytics.auth.signup(authMethod = method)
+```
+
+```swift
+let method = Analytics.Types.AuthMethod.google
+analytics.auth.login(authMethod: method)
+analytics.auth.signup(authMethod: method)
+```
+
+```ts
+import { createAnalytics, type AuthMethod } from "./analytics.js"
+
+function record(method: AuthMethod) {
+  const api = createAnalytics(tracker)
+  api.auth.login({ authMethod: method })
+  api.auth.signup({ authMethod: method })
+}
+```
+
+A shopping cart can expose `Product[]` in TypeScript, `List<Analytics.Types.Product>` in Kotlin or `[Analytics.Types.Product]` in Swift. A property named `product_id` becomes `productId` in a call. Its serialized key remains `product_id` unless the tracker maps it. Optional containers can be omitted. An explicit empty list, zero or false stays present. A composite field is one string. Its captures are available to the plan and do not become separate method arguments.
+
+### Tracker bindings
+
+Choose the generator and target independently of `tracker.type`. Supply a configured SDK, function or data layer from your application. The executable contains no provider SDK or credentials. Generic and Snowplow clients remain available on all three supported plan formats. These extra event bindings require December.
+
+| `tracker.type` | Generator | Pass to the generated client | Map one fixed string to |
+|---|---|---|---|
+| `gtm` | `ts` | Data layer with `push` | `event` |
+| `ga4` | `ts` | `gtag` function | `name` |
+| `posthog` | `ts` | Object with `capture` | `event` |
+| `amplitude` | `ts` | Browser client with `track` | `event_type` |
+| `mixpanel` | `ts` | Browser client with `track` | `event` |
+| `segment` | `ts` | Analytics.js client with `track` | `event` |
+| `firebase` | `kotlin` or `swift` | Firebase Analytics on the matching platform | `name` |
+
+[Configure event paths](/cli/config#event-bindings) and select the supported calls. The following example generates only checkout events for a web integration.
+
+```sh
+opentp generate ts --target web --taxonomy area=checkout --cli-config bindings/ga4.yaml -o analytics.ts
+```
+
+Review every selected event. A profile that cannot encode a selected shape fails generation. Providers support event tracking only. Identity changes, group calls, page calls, user-property mutation and SDK initialization stay with the application. Incoming `match` and `coverage` data always use logical fields. Passing a data-layer message or SDK envelope directly can change the result.
+
+For Google and Firebase bindings, plan for at most 25 parameters, a nonempty `items` list of at most 200 flat product records and at most 27 custom item parameters. Each item needs an ID or a name. A purchase needs a transaction ID and items. A monetary value needs a currency. Unsupported parameter shapes and reserved names fail. For GTM the generated ecommerce call clears the previous ecommerce object before the new message. For Mixpanel the adapter checks top-level string length in UTF-8 bytes and the serialized size of structured properties. Check generated clients before dispatch and test caller error handling. These are the guards of the CLI profile. They cannot promise downstream acceptance or delivery.
 
 ### TypeScript (`ts`)
 
@@ -386,13 +451,13 @@ const analytics = createAnalytics(tracker, () => ({ userLogin: currentUser()?.lo
 analytics.auth.login({ authMethod: "email" });
 ```
 
-- **Tracker**: the module declares the `Tracker` it calls, typed structurally. For `snowplow` it is `trackSelfDescribingEvent` (with `tracker.event`) or `trackStructEvent` (with `tracker.structured: true`): the functions of `@snowplow/browser-tracker` fit as they are, and `jsTag(tag, api)` turns the JavaScript tag into a `Tracker` (`jsTag(window.snowplow)`; `jsTag(window.sp, "v2")` for tags before 3.0, which take positional arguments). For `generic`, and without a `tracker` section (every field under its own name), it is `send(key, payload)`, with the payload nested by the paths of the binding. `ga4`, `amplitude` and `segment` bindings are not supported yet and stop the generator (exit code `1`).
+- **Tracker**: the module declares the `Tracker` it calls, typed structurally. For `snowplow` it is `trackSelfDescribingEvent` (with `tracker.event`) or `trackStructEvent` (with `tracker.structured: true`): the functions of `@snowplow/browser-tracker` fit as they are, and `jsTag(tag, api)` turns the JavaScript tag into a `Tracker` (`jsTag(window.snowplow)`; `jsTag(window.sp, "v2")` for tags before 3.0, which take positional arguments). For `generic`, and without a `tracker` section (every field under its own name), it is `send(key, payload)`, with the payload nested by the paths of the binding. For December plans see [Tracker bindings](#tracker-bindings) for the other six web call shapes.
 - **Payload**: fixed values (`value`) are written into the call; params go to their paths; `undefined` values are dropped, and a context left without a value is not sent. Structured events take `atomic.se_category`, `se_action`, `se_label`, `se_property` and `se_value`; a value of another type is converted (`String`, `Number`). Snowplow needs a category and an action, so the fields mapped to `atomic.se_category` and `atomic.se_action` are required params even where the plan lets them be absent, and an event without such a field stops the generator. A field that travels in another `atomic.*` column, or in `event.*` of a structured event, stops the generator too: a call cannot set it per event, so mark it `setBy` in the binding.
 - **Who sets a field**: fields in `setBy` of the [tracker binding](/cli/config#tracker) are not params. The tracker fills `setBy.tracker` fields. `setBy.app` fields that travel in an `atomic.*` column are set once in the tracker (`setUserId`, the app id at init); the others are listed in `AppFields`, and the module places them itself: a tracking function takes them as its last argument `app`, and `createAnalytics(tracker, app)` calls the function `app` for every event. Only the functions of events that have such a field take `app`.
 - **Fields per event**: an event with entries in [`tracker.events.<key>.map`](/cli/config#tracker) sends those fields at their own paths.
 - **Functions and params**: `track` plus the event key in camelCase (`app::catalog::sort_column` → `trackAppCatalogSortColumn`); the params type is the key in PascalCase plus `Params`. A param is named by the field's code-facing name, its `name` (`dimension_1` with `name: orgType` → `orgType`), else by its key, in camelCase (`auth_method` → `authMethod`); the payload keeps the field key. A param is required when the field is always present (`required: true`, or a `restricted` / `fixed` policy in a version that is not deprecated); `params` is optional when no param is required, and absent when the event has none. Two events with the same function name, or two fields of one event with the same param name, stop the generator with an error (exit code `1`).
 - **Analytics object**: `createAnalytics(tracker)` returns every event as a method nested by the parts of its key, each part in camelCase. Parts are separated by anything other than letters, digits, `_` and `-`: `alfa_metrika::grafiki::open-panel` → `analytics.alfaMetrika.grafiki.openPanel(params)`. A name that is both a method and a group stops the generator. Using it keeps every event of the module in the bundle; import single `track*` functions to keep only those, or narrow the module with `--taxonomy`.
-- **Types**: `enum` and `dict` become a union of the values of this field in this event (never shared between events); `string`, `number` / `integer`, `boolean` and `array` (`T[]` from `items`) map to their TypeScript types; a field without a type is `string | number | boolean`. `AppFields` members are all optional.
+- **Types**. A named December choice becomes a shared union. Inline choices and earlier dictionaries retain local unions. Objects have typed members and arrays become `T[]`. Integers and numbers map to `number`. `AppFields` members are optional.
 - **Versions**: a versioned payload uses its current version.
 - **JSDoc**: the key, the taxonomy values under the titles of their taxonomy fields, `@deprecated` for a deprecated event (with `deprecatedReason` and `replacedBy`); params get `title`, `description` and `@example`.
 
@@ -452,7 +517,7 @@ let analytics = Analytics(send: { key, payload in sendEvent(key, payload) })
 
 - Each selected event uses the current payload of the chosen target. The key `onboarding::step_view` becomes `analytics.onboarding.stepView`. Key aliases and historical versions do not add methods. Deprecated events remain callable with a deprecation warning.
 - String, integer, number and boolean fields use `String`, `Long`, `Double` and `Boolean` in Kotlin, and `String`, `Int64`, `Double` and `Bool` in Swift. Arrays become `List<T>` or `[T]`. Keep integers within ±9,007,199,254,740,991 for exact values across all clients.
-- Finite domains use event-scoped cases, including dictionary-backed array elements. Domains with more than 256 values use typed constants. Repeated uses of the same large dictionary share the constants and keep distinct field types. Kotlin splits the getters into groups of 4,096 to fit JVM class files. Call sites still use `Type.CASE`.
+- Unchanged named domains use shared types. Local finite domains and earlier dictionary-backed inputs use event-scoped cases. Domains with more than 256 values use typed constants. Repeated uses of the same large dictionary share the constants and keep distinct field types. Kotlin splits the getters into groups of 4,096 to fit JVM class files. Call sites still use `Type.CASE`.
 - If a method or `AppFields` would need more than 255 JVM parameter slots, the Kotlin generator reports an error. Required `Long` and `Double` parameters take two slots each. The receiver and default arguments also use slots.
 - Names follow the field's `name` override or its wire key. Swift uses `self_` for a `self` parameter. Kotlin appends `_` to methods that would shadow inherited JVM names such as `toString`. The wire keys stay unchanged. Invalid names and collisions stop generation before writing the affected file.
 - Optional parameters default to `null` or `nil`. Missing values and empty nested objects disappear. Empty strings, empty arrays, zero and false remain present. A field mapped to a structured category or action is required by the call even if the plan allows it to be absent in a hit.

@@ -6,6 +6,7 @@ import opentp.generated.Analytics.Types.Currency
 import opentp.generated.Analytics.Types.ProfileSavePreferences
 
 fun main() {
+    copied()
     val hits = mutableListOf<Pair<String, Map<String, Any>>>()
     val analytics = Analytics { key, hit -> hits.add(key to hit) }
     val method = AuthMethod.GOOGLE

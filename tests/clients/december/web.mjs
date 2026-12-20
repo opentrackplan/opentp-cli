@@ -1,6 +1,7 @@
 // Real public interfaces are compiled. Runtime probes inject isolated recorders.
 import assert from "node:assert/strict"
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs"
+import { copied } from "./copy.mjs"
+import { writeFileSync, copyFileSync, mkdirSync, readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -24,6 +25,8 @@ for(const name of names) {
   generate(name,"orchard",[...args,"area=checkout"])
   generate(name+"-auth","orchard",[...args,"area=auth"])
 }
+writeFileSync(join(dest, "copy.ts"), await copied(bin, "ts"))
+inputs.push(join(dest,"copy.ts"))
 for(const file of ["consumer.ts","sdk.ts"]) {
   const path=join(dest,file)
   copyFileSync(join("tests/clients/december",file),path)
@@ -31,6 +34,12 @@ for(const file of ["consumer.ts","sdk.ts"]) {
 }
 execFileSync(process.execPath,["tests/clients/web/node_modules/typescript/bin/tsc","--strict","--module","NodeNext","--target","ES2020","--skipLibCheck","--typeRoots","tests/clients/web/node_modules/@types",...inputs],{stdio:"inherit"})
 const hits=JSON.parse(execFileSync(process.execPath,[join(dest,"consumer.js")],{encoding:"utf8"}))
+const copiedHits = JSON.parse(execFileSync(process.execPath,[join(dest,"copy.js")],{encoding:"utf8"}))
+assert.deepEqual(copiedHits.map(x=>x.key), ["auth::login","auth::signup","auth::social","checkout::purchase","profile::save","cart::open"])
+assert.equal(copiedHits[3].items[0].product_id,"example")
+assert.equal(copiedHits[5].label,"Open - Panel - example")
+assert.deepEqual(copiedHits[5].labels, [copiedHits[5].label])
+assert.equal(copiedHits[5].item.code, "A-1")
 assert.equal(hits.length,7)
 assert.deepEqual(hits.slice(0,3).map(hit=>[hit.event_name,hit.auth_method]),[["login","google"],["sign_up","google"],["social_login","apple"]])
 const {key,...data}=hits[3]

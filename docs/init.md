@@ -20,7 +20,7 @@ opentp init --root tracking --title Store --target web --target ios --event-fiel
 opentp validate --root tracking --offline --json
 ```
 
-The result is a valid November plan with **zero events**. The first event still needs evidence from the application or its owner. See the [worked example](/cli/agents#review-a-first-event).
+The result is a valid December plan with **zero events**. The first event still needs evidence from the application or its owner. See the [worked example](/cli/agents#review-a-first-event).
 
 ## Options
 
@@ -37,11 +37,11 @@ The result is a valid November plan with **zero events**. The first event still 
 
 | Path | Contents |
 |---|---|
-| `opentp.yaml` | `opentp: 2026-11`, `info.version: "1"`, concrete targets and two required string taxonomy fields derived from `events/{area}/{event}.yaml`. |
+| `opentp.yaml` | `opentp: 2026-12`, `info.version: "1"`, concrete targets and two required string taxonomy fields derived from `events/{area}/{event}.yaml`. |
 | `opentp.cli.yaml` | The same header, schema modeline and key template `{area}::{event}`. |
 | `events/.gitkeep` | An empty placeholder to keep the event directory in Git. |
 
-The area and event identify the file. They do not determine the contents of a hit. Review any field catalog, dictionaries, tracker settings and application code separately.
+The area and event identify the file. They do not determine the contents of a hit. Review any field catalog, named types, tracker settings and application code separately.
 
 New scaffolds leave the optional `cli` range unset. Pin the exact executable in [CI](/cli/ci). An older scaffold with a pin stays unchanged. Inspect the existing repository before any [version upgrade](/cli/compatibility).
 

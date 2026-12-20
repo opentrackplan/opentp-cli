@@ -259,8 +259,8 @@ The CLI bundles versioned JSON Schemas for `opentp.yaml`, events and types. Both
 
 ### Upgrading a plan
 
-Preview the November format on a disposable copy of a `2026-01` or `2026-09` plan.
-Review skipped paths, `presenceChanges`, `exceptions` and `blockers` before applying it.
+Preview December on a disposable copy of a `2026-01`, `2026-09` or `2026-11` plan.
+Review `fileMap`, `types`, `apiChanges`, skipped paths, `presenceChanges`, `exceptions` and `blockers`. Use the resulting `previewId` with `--expect-preview` for a checked write.
 
 ```bash
 opentp migrate --root ./copy --to 2026-12 --dry-run --json
@@ -334,7 +334,7 @@ opentp generate kotlin --target android --package com.example.analytics -o app/A
 opentp generate swift --target ios -o Sources/App/Analytics.swift
 ```
 
-Use target IDs from your plan. [Generated clients](docs/generate.md#kotlin-and-swift) use the current payload, omit fixed arguments and preserve enumerated values. Pass your Snowplow tracker or a generic callback. In `opentp serve`, open **Tracking code** on an event to copy a call for your target.
+Use target IDs from your plan. [Generated clients](docs/generate.md#kotlin-and-swift) use the current payload, omit fixed arguments and preserve enumerated values. Use a [provider binding](docs/generate.md#tracker-bindings) or pass your Snowplow tracker or a generic callback. In `opentp serve`, open **Tracking code** on an event to copy a call for your target.
 
 ### Review a hit and a change
 
@@ -379,7 +379,7 @@ Use `opentp.cli.yaml` next to `opentp.yaml` or pass `--cli-config` to choose ano
 
 Copy the optional [tracking plan skill](skills/opentp-tracking-plan/SKILL.md) from the matching tag. Follow the [setup and review guide](docs/agents.md) for a new plan, a table or an application change. Use `opentp validate --offline --json` to see local errors and skipped checks. For an approved batch use `opentp import batch.yaml --expect-preview "$preview_id" --json` with the ID from the reviewed dry run.
 
-`opentp mcp` lets an agent search and inspect the plan, read dictionary pages, check drafts and preview a batch without writing any files. In 0.16 MCP is offline. Prepare pinned Git plans separately and review any skipped webhook checks. A repository with a `cli` range ending at `<0.16` needs a pin review. For a client supporting `.mcp.json`, a project configuration can look like this.
+`opentp mcp` lets an agent search and inspect the plan, browse named types and their uses, check drafts and preview a batch without writing any files. MCP operates offline. Prepare pinned Git plans separately and review any skipped webhook checks. A repository with a `cli` range ending at `<0.16` needs a pin review. For a client supporting `.mcp.json`, a project configuration can look like this.
 
 ```json
 {
@@ -389,7 +389,7 @@ Copy the optional [tracking plan skill](skills/opentp-tracking-plan/SKILL.md) fr
 }
 ```
 
-Tools: `describe_plan`, `search_events`, `get_event`, `list_dictionaries`, `get_dictionary`, `preview_import`, `validate_event_draft`, `validate_plan`, `suggest_event`, `generate`. Configuration for other clients and details: [docs/mcp.md](docs/mcp.md).
+Tools: `describe_plan`, `search_events`, `get_event`, `list_types`, `get_type` (older plans use `list_dictionaries` and `get_dictionary`), `preview_import`, `validate_event_draft`, `validate_plan`, `suggest_event`, `generate`. Configuration for other clients and details: [docs/mcp.md](docs/mcp.md).
 
 ## Key Concepts
 
@@ -403,34 +403,38 @@ Tools: `describe_plan`, `search_events`, `get_event`, `list_dictionaries`, `get_
 
 They are intentionally separate for flexibility.
 
-### Dictionaries
+### Named types
 
-Define allowed values once, reference everywhere:
+A December plan can keep shared definitions under `spec.paths.types.root`. The relative path without the YAML suffix is the type ID. Write `type: AuthMethod` wherever the same choice applies. A title is optional.
 
 ```yaml
-# types/taxonomy/areas.yaml
+# types/AuthMethod.yaml
 opentp: 2026-12
-
-dict:
-  type: string
-  values:
-    - auth
-    - dashboard
-    - onboarding
+type: string
+enum: [email, google, apple]
 ```
 
 ```yaml
-# opentp.yaml
-taxonomy:
-  area:
-    title: Area
-    type: string
-    dict: taxonomy/areas  # Reference the dictionary
+# In opentp.yaml, under spec.events.payload
+schema:
+  auth_method: {type: AuthMethod}
+  items: {type: array, items: {type: Product}}
 ```
+
+```yaml
+# types/Product.yaml
+opentp: 2026-12
+type: object
+properties:
+  product_id: {type: string, required: true}
+  price: {type: number, minimum: 0, required: true}
+```
+
+[Orchard](tests/data/december/orchard) shares one Kotlin `Analytics.Types.AuthMethod` between login and signup. Its purchase has a list of products. A bad second price reports `["items", 1, "price"]`. [Labels](tests/data/december/labels) reuses one composite string in a filename, a payload and a list. September and November keep their dictionary files and `dict` references.
 
 ### Catalog, common fields and policy
 
-`spec.events.payload.schema` is the field catalog: the fields an event may list (each with a `type`). `spec.targets.all.schema` and `spec.targets.<target>.schema` hold the common fields, which are part of every event on that target. An event field is merged over both (it needs no `type` of its own), and a field that is in neither is an error. A `policy` on a catalog or common field says what every event must write: `specified` (list the field), `restricted` (a `value`, `enum` or `dict`; an array field only a `value`) or `fixed` (a `value`).
+`spec.events.payload.schema` is the field catalog: the fields an event may list (each with a `type`). `spec.targets.all.schema` and `spec.targets.<target>.schema` hold the common fields, which are part of every event on that target. An event field is merged over both (it needs no `type` of its own), and a field that is in neither is an error. A `policy` on a catalog or common field says what every event must write: `specified` (list the field), `restricted` (a narrower finite domain or a fixed value where supported) or `fixed` (a `value`).
 
 ### Transforms
 
@@ -582,13 +586,13 @@ These variables are not persisted (set them again when needed).
 - [x] Auto-fix keys
 - [x] Validation checks system
 - [x] Portable checks and configurable transform pipelines
-- [x] Generators (JSON, YAML, TypeScript)
+- [x] JSON, YAML, templates and offline HTML
 - [x] MCP server for AI agents (`opentp mcp`)
 - [x] Overlapping-event detection, tracker bindings, application repositories, `opentp migrate`
-- [ ] GitHub Action
+- [x] GitHub Action
 - [ ] VS Code extension
-- [ ] Swift/Kotlin SDK generators
-- [ ] Amplitude/Mixpanel sync
+- [x] TypeScript, Kotlin and Swift clients for typed analytics events
+- [x] Event calls for GA4, GTM, Firebase, PostHog, Amplitude, Mixpanel and Segment
 
 ## Contributing
 

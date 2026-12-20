@@ -7,7 +7,7 @@ sidebar:
 
 # opentp validate
 
-Validates the tracking plan: `opentp.yaml`, the dictionaries, every event file, and the settings in `opentp.cli.yaml` that depend on the plan. `validate` is the default command, so `opentp` alone runs it.
+Validates the tracking plan: `opentp.yaml`, named types or legacy dictionaries, every event file, and the settings in `opentp.cli.yaml` that depend on the plan. `validate` is the default command, so `opentp` alone runs it.
 
 ## Usage
 
@@ -63,7 +63,7 @@ opentp validate --root ./my-tracking-plan
 opentp validate --verbose
 ```
 
-Adds debug lines (config, dictionaries and events loaded) to stderr.
+Adds debug lines (config, types or dictionaries and events loaded) to stderr.
 
 ### In CI or scripts
 
@@ -90,10 +90,58 @@ Paths are relative to that side's plan root and use forward slashes. String keys
 
 This option also works with [diff JSON](/cli/diff#source-locations). It requires `--json` and is unavailable with `--fix`. Omitting it preserves the previous JSON contract.
 
-## November validation
+## December validation
 
-CLI 0.18.0 selects the rules from `opentp.yaml`. It never falls back
-to September after finding a November error. Every included document needs
+The root header selects the reader. A December plan uses `opentp: 2026-12` on the plan, events, type files and settings. A header error cannot be ignored. The older readers continue to use their versioned schemas. To convert an existing plan, [preview the migration](/cli/migrate#december-upgrade) before changing any headers.
+
+### Names and types
+
+Choose a directory under `spec.paths.types.root`. The type ID is the file's relative path without the YAML suffix. For example, `types/shop/Product.yaml` defines `shop/Product` under `/types`. A type file declares one scalar, record, array or refinement. Use the ID as the value of `type`. A taxonomy field, including one extracted from a folder, must resolve to a scalar. Its title is optional. The field key is available as a fallback.
+
+```yaml
+# types/Amount.yaml
+opentp: 2026-12
+type: number
+minimum: 0
+```
+
+```yaml
+# types/Product.yaml
+opentp: 2026-12
+type: object
+properties:
+  product_id: {type: string, required: true}
+  price: {type: Amount, required: true}
+```
+
+List a basket in the catalog as `items: {type: array, items: {type: Product}}`. An event can require it with `items: {required: true, minItems: 1}`. An overlay can narrow an existing member without repeating its siblings. A named base admits the same ID or an explicit descendant. Another name with the same shape has its own identity. Inline choices still work. New fields cannot be added to a record from an event.
+
+Validation resolves declarations before checking uses, including declarations that no event references. Fix unknown names, cycles, reserved IDs, colliding files, incompatible refinements and excessive expansion at the definition. The CLI bounds logical shapes at 64 levels and named dependency chains at 96 declarations. Wide expansions and large exports have separate memory guards. An unused broken type still invalidates the plan.
+
+### Hits and composite strings
+
+A missing or null optional object skips its children. A present empty object must satisfy required children. A present list can be empty unless its bounds exclude zero. List elements cannot be null. Use an object containing a list to represent another level. There are no direct lists of lists. Whole objects and record lists cannot be fixed values or enum members. Unknown properties in a hit remain extra data.
+
+A `string` can pair `template` with `fragments`. This works inline or inside a shared type, including a string used as a list element.
+
+```yaml
+opentp: 2026-12
+type: string
+template: "{verb} - {subject} - {detail}"
+fragments:
+  verb: {type: string, enum: [Open, Close]}
+  subject: {type: string, enum: [Panel, Screen]}
+  detail: {type: string, required: true}
+```
+
+For `Open - Panel - Cart - Summary`, the last capture is `Cart - Summary`. The caller still passes a string. A bad split gives a parent error. A failing capture reports the specific fragment. In a taxonomy, fragment keys can also be used for key generation and filtering. They must be unambiguous. Payload captures stay inside the field's validation.
+
+Recognition uses top-level constraints. A bad nested price can produce an invalid purchase. A second event with only a different nested price rule still overlaps it. Use [match](/cli/match), [overlap](/cli/overlap) and [coverage](/cli/coverage) to inspect those cases.
+
+## Rules shared with November
+
+CLI 0.18.0 selects the rules from `opentp.yaml`. An invalid declaration
+cannot cause a fallback to an older version. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
 
@@ -112,11 +160,13 @@ between checking the source and checking a proposed upgrade.
 
 ## What validate checks
 
-The CLI checks `opentp.yaml`, events and dictionaries against the matching bundled `2026-09` or `2026-11` JSON Schemas without fetching them from the network. It keeps YAML types intact. For example, `required: "true"` produces `Expected boolean, got string`. Write `required: true` instead. A structural error on a shared field is reported once at the path written in the file, even if several targets use that field.
+In the following rules, `dict` and dictionary files apply only to September and November. December resolves named types before checking the effective field, including its finite domain.
+
+The CLI checks `opentp.yaml`, events, types or dictionaries against the matching bundled `2026-09`, `2026-11` or `2026-12` JSON Schemas without fetching them from the network. It keeps YAML types intact. For example, `required: "true"` produces `Expected boolean, got string`. Write `required: true` instead. A structural error on a shared field is reported once at the path written in the file, even if several targets use that field.
 
 The September profile retains JavaScript number precision for validation and generation. For example, `9007199254740993` rounds to `9007199254740992` on September. The November reader rejects this loss of precision. For identifiers that must retain every digit, declare the field as `type: string` and quote the value in YAML.
 
-1. **Loading.** Every event file that matches `spec.paths.events.template` must be valid YAML (YAML 1.2, no duplicate keys) with an `event` mapping and an `event.taxonomy` mapping; every dictionary file must load. YAML merge keys are not supported (YAML 1.2 has none): a plain `<<` key anywhere in `opentp.yaml`, an event or a dictionary file is an error that no `ignore` entry silences (a quoted `"<<"` is an ordinary key) (`YAML merge keys (<<) are not supported: write the keys out or use an alias`); in `opentp.cli.yaml` it stops the command with exit code `2`. Use `$ref` between payload versions to reuse a schema. A template that ends in `.yaml` also matches `.yml` files. See [Broken files and configuration problems](#broken-files-and-configuration-problems).
+1. **Loading.** Every event file that matches `spec.paths.events.template` must be valid YAML (YAML 1.2, no duplicate keys) with an `event` mapping. Only September always requires an explicit `event.taxonomy` mapping. Every type or legacy dictionary file must load. YAML merge keys are not supported (YAML 1.2 has none): a plain `<<` key anywhere in `opentp.yaml`, an event, type or legacy dictionary file is an error that no `ignore` entry silences (a quoted `"<<"` is an ordinary key) (`YAML merge keys (<<) are not supported: write the keys out or use an alias`); in `opentp.cli.yaml` it stops the command with exit code `2`. Use `$ref` between payload versions to reuse a schema. A template that ends in `.yaml` also matches `.yml` files. See [Broken files and configuration problems](#broken-files-and-configuration-problems).
 2. **`opentp.yaml`.** Templates, regexes, target ids (`spec.events.payload.targets.all` is a non-empty list of unique, non-empty ids), `spec.checks`, check ids (`^[A-Za-z][A-Za-z0-9_.-]*$` wherever `checks` is written; in an event file too, where it is an error that no `ignore` entry silences), `enum` and `dict` together on a taxonomy field, fragment or PII setting, removed `2026-01` keywords (`x-opentp`, `valueRequired`), and the base layers: the catalog (`spec.events.payload.schema`), `spec.targets.all.schema` and `spec.targets.<target>.schema` (types, policies, values, enum members and examples, conflicts between the layers, dictionaries). Each problem is reported once, against `opentp.yaml`.
 3. **`opentp.cli.yaml`.** The `keygen` and `tracker` settings against the plan (unknown taxonomy variables, pipelines or steps, unknown fields, invalid tracker paths). Each problem is reported once, against `opentp.cli.yaml`.
 4. **Keys.** `event.key` is required, satisfies `spec.events.key` (`minLength` and `maxLength` in code points, `pattern`, `format`) and is unique in the plan. With `keygen` in `opentp.cli.yaml`, it must equal the generated key.
@@ -161,7 +211,7 @@ The CLI matches each `.yaml` or `.yml` path relative to `spec.paths.events.root`
   "login.yaml"
 ```
 
-Move the event to a matching path or correct the template. Other YAML files can live outside the events root. The plan and default CLI settings at the plan root, the selected `--cli-config` file and files under the configured dictionaries root produce no path warnings. An invalid template produces a configuration error instead.
+Move the event to a matching path or correct the template. Other YAML files can live outside the events root. The plan and default CLI settings at the plan root, the selected `--cli-config` file and files under the configured types or dictionaries root produce no path warnings. An invalid template produces a configuration error instead.
 
 Use `opentp validate --fail-on unmatchedEventPath` in CI to fail with exit code `1` on any skipped path. To allow unrelated YAML files in a shared root, set `checks.severity.unmatchedEventPath` to `off` in `opentp.cli.yaml`. The files are still skipped.
 
@@ -204,7 +254,7 @@ When **more than 20** overlap warnings would be attached to one event (each pair
 
 It counts the other events of those pairs by kind, as seen from this event: `identical`, `contained in this event` (it is the broader one), `containing this event` (only for a draft checked by MCP `validate_event_draft`, where every overlap is attached to the draft) and `partial` (`some hits match both`); kinds with no events are left out. The targets are those of all these overlaps, and the examples are the first three other events by file path. Pairs silenced with `ignore` are not counted. An event with 20 attached overlap warnings or fewer keeps one warning per pair, whatever the number of events it overlaps: in a group of 22 identical events, every event overlaps 21 others, but each pair is attached to the event whose path sorts first, so only the first event gets a summary (21 pairs) and the others keep 20, 19, … 1 and 0 warnings. This keeps the report small when an event lost its identity field and contains most of the plan.
 
-Every loaded event takes part, whatever its `lifecycle.status`. Under `2026-09` the ordinary warning skips pairs linked by `lifecycle.replacedBy` or `aliases[].key`. Under `2026-11` a replacement link leaves both identities independent. Each alias must also have one unambiguous owner.
+Every loaded event takes part, whatever its `lifecycle.status`. Under `2026-09` the ordinary warning skips pairs linked by `lifecycle.replacedBy` or `aliases[].key`. Under `2026-11` and `2026-12` a replacement link leaves both identities independent. Each alias must also have one unambiguous owner.
 
 [opentp overlap](/cli/overlap) shows the underlying version pairs, including suppressed and summarized cases, and can supply a recognition example. [opentp match](/cli/match) tests an actual hit. [opentp diff](/cli/diff) can fail CI only for newly intersecting pairs.
 
@@ -238,7 +288,7 @@ Warnings never change the exit code. In text mode at most 20 overlap warnings ar
 An event file can silence some checks for itself with `ignore` entries (`reason` is optional):
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: legacy::old_click
   taxonomy:
@@ -269,7 +319,7 @@ Never ignorable: load errors, duplicate YAML keys and duplicate event keys, payl
 The CLI fails closed: anything it cannot read is an error, never a silent skip. `validate` (and `fix`) exits with code `1` when:
 
 - An event file has a YAML syntax error or duplicate keys (reported with the line and column), is empty, or has no `event` or `event.taxonomy` mapping. The file is not loaded, so it is not counted in `count=` / `eventCount=`.
-- An event or dictionary file has a different `opentp` version than its plan. A January file inside a September plan gets migration guidance. For a November upgrade, restore a consistent source snapshot before retrying. In an application repository, pin a ref with matching headers throughout.
+- An event, type or dictionary file has a different `opentp` version than its plan. A January file inside a September plan gets migration guidance. For a November upgrade, restore a consistent source snapshot before retrying. In an application repository, pin a ref with matching headers throughout.
 - A dictionary file has a YAML syntax error or is not a mapping, or the same dictionary exists as both `.yaml` and `.yml` (the `.yaml` file is used).
 - The expected key cannot be generated for an event (for example, a keygen variable has no value for it). The event is still validated; the error is reported at `event.key` (an `ignore` entry for `event.key` suppresses it).
 - A payload selector covers no target listed in `spec.events.payload.targets.all`.
@@ -285,10 +335,10 @@ The CLI fails closed: anything it cannot read is an error, never a silent skip. 
 
 See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.paths.events.template`.
 
-`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
+`validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09`, `2026-11` or `2026-12`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.18.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.18.0 reads 2026-09, 2026-11 and 2026-12. Run "opentp migrate" for 2026-09, "opentp migrate --to 2026-11" for 2026-11 or "opentp migrate --to 2026-12" for 2026-12 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output
@@ -298,7 +348,7 @@ The CLI visits event files depth first and sorts each directory by name. When co
 
 ### Text
 
-The report goes to stdout: errors grouped by file, then warnings. Event files are shown relative to the events root, dictionary files as `dictionaries/<file>`, and problems of the settings under `opentp.yaml` and `opentp.cli.yaml`. Each line shows the check path and the message (`✗` for errors, `⚠` for warnings); problems with the whole file (such as YAML syntax errors) have no path. The summary line goes to stderr, last:
+The report goes to stdout: errors grouped by file, then warnings. Event files are shown relative to the events root, type files as `types/<file>`, legacy dictionaries as `dictionaries/<file>`, and problems of the settings under `opentp.yaml` and `opentp.cli.yaml`. Each line shows the check path and the message (`✗` for errors, `⚠` for warnings); problems with the whole file (such as YAML syntax errors) have no path. The summary line goes to stderr, last:
 
 ```
 [auth/help_click.yaml]

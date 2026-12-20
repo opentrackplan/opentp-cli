@@ -7,7 +7,7 @@ sidebar:
 
 # opentp fix
 
-For `2026-11` plans, key repair first checks the plan and the proposed key namespace. A rename that breaks a successor link or claims an alias stops before writing. Resolve the ownership conflict explicitly. See [November upgrade](/cli/migrate#november-upgrade).
+For `2026-11` and `2026-12` plans, key repair first checks the plan and the proposed key namespace. A rename that breaks a successor link or claims an alias stops before writing. Resolve the ownership conflict explicitly. See [November upgrade](/cli/migrate#november-upgrade).
 
 Rewrites every `event.key` that differs from the key generated from the event's taxonomy values by `keygen` in [`opentp.cli.yaml`](/cli/config#keygen), then validates the plan.
 

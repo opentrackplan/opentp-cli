@@ -14,8 +14,8 @@ const hits = readFileSync(join(fixture, 'silver.jsonl'), 'utf8').trimEnd() + '\n
 const settings = join(root, 'opentp.cli.yaml')
 const occupied = new Set()
 
-function run(args) {
-  const child = spawn(binary, [...args, '--root', root], {
+function run(args, plan = root) {
+  const child = spawn(binary, [...args, '--root', plan], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: cliEnv,
     timeout: 60000,
@@ -234,6 +234,53 @@ async function reference() {
   assert.equal(result.stdout, '')
 }
 
+async function orchard() {
+  const plan = join(root, 'orchard')
+  const examples = join(fixture, '..', 'december')
+  cpSync(join(examples, 'orchard'), plan, { recursive: true })
+  writeFileSync(
+    join(plan, 'opentp.cli.yaml'),
+    readFileSync(join(fixture, 'coverage.example.yaml'), 'utf8').replace('2026-11', '2026-12'),
+  )
+  const cases = JSON.parse(readFileSync(join(examples, 'orchard.json')))
+  const app = run(
+    ['serve', '--port', '0', '--coverage', '-', '--window', '1m', '--metrics=127.0.0.1:0', '--workers', '4'],
+    plan,
+  )
+  const [addr, url] = await Promise.all([app.server(), app.metrics()])
+  const api = async () => JSON.parse(clean(await (await fetch(addr + '/api/coverage')).text()))
+  const payloads = ['ios', 'android', 'web'].flatMap((platform) =>
+    cases.map(({ input }) => JSON.stringify({ ...input, platform, debug: 'NEVER_RETURN_THIS🍎' }) + '\n'),
+  )
+  const bytes = Buffer.from(payloads.join(''))
+  const middle = bytes.indexOf(Buffer.from('🍎')) + 1
+  app.child.stdin.write(bytes.subarray(0, middle))
+  await wait(60)
+  app.child.stdin.write(bytes.subarray(middle))
+  const report = await app.until(async () => {
+    const r = await api()
+    return r.window?.traffic?.records === 51 && r
+  })
+  for (const sample of [report, report.window]) {
+    assert.equal(sample.traffic.matchedCurrent, 24)
+    assert.equal(sample.traffic.invalid, 18)
+    assert.equal(sample.traffic.unmatched, 9)
+    assert.deepEqual(sample.coverage.events, { covered: 5, eligible: 5 })
+    assert.deepEqual(sample.coverage.pairs, { covered: 15, eligible: 15 })
+  }
+  const counters = await scrape(url)
+  assert.equal(count(counters), 51)
+  assert.equal(counters.get('records_total{outcome="invalid"}'), 18)
+  assert.equal(counters.get('records_total{outcome="matched_current"}'), 24)
+  assert.equal(counters.get('records_total{outcome="unmatched"}'), 9)
+  const amount = join(plan, 'types', 'Amount.yaml')
+  writeFileSync(amount, readFileSync(amount, 'utf8').replace('minimum: 0', 'minimum: 1'))
+  await app.until(async () => (await api()).status === 'stale')
+  assert.equal((await api()).traffic, undefined)
+  app.child.kill('SIGINT')
+  await app.finish(process.platform === 'win32' ? undefined : 0)
+}
+
 async function interrupt() {
   if (process.platform === 'win32') return
   const stream = run(['coverage', '--follow', '--json'])
@@ -251,7 +298,10 @@ try {
   cpSync(join(fixture, 'plan'), root, { recursive: true })
   cpSync(join(fixture, 'coverage.example.yaml'), settings)
   await Promise.all([live(), files(), interrupt(), reference()])
-  console.log('Passed live JSONL, partial lines, append and truncation, shared snapshots, HTTP and metrics')
+  await orchard()
+  console.log(
+    'Passed live JSONL, nested orders, partial lines, append and truncation, shared snapshots, HTTP and metrics',
+  )
 } finally {
   for (const child of occupied) child.kill('SIGKILL')
   dispose()

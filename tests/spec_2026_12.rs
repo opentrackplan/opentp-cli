@@ -893,3 +893,307 @@ fn routing_changes_only_the_destination_and_has_no_recognition_effect() {
     assert_eq!(change["impactCount"], 3);
     assert!(!array(&change["effects"]).contains(&json!("recognition")));
 }
+
+#[test]
+fn upgrade_preserves_composite_paths_aliases_versions_and_literal_business_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "opentp.yaml",
+        r#"opentp: 2026-11
+info: {title: Labels, version: "1"}
+spec:
+  paths:
+    events: {root: /events, template: "{name}.yaml"}
+    dictionaries: {root: /dictionaries}
+  events:
+    taxonomy:
+      name:
+        title: Display name
+        type: string
+        template: "{verb} - {subject} - {detail}"
+        fragments:
+          verb: {title: Verb, type: string, dict: Verb}
+          subject: {title: Subject, type: string, dict: Subject}
+          detail: {title: Detail, type: string, required: true}
+    payload:
+      targets: {all: [web]}
+      schema:
+        dict: &code {type: string, dict: Verb, x-extra: {dict: literal}}
+        copy: *code
+        kinds:
+          type: array
+          items: {type: string, dict: Subject}
+        event_name: {type: string}
+x-extra: {schema: {name: {dict: never-edit}}}
+"#,
+    );
+    write(
+        root,
+        "opentp.cli.yaml",
+        "opentp: 2026-11\nkeygen: {template: '{verb}::{subject}'}\n",
+    );
+    for (name, values) in [
+        ("Verb", "[Open, Close]"),
+        ("Subject", "[Panel, Tab]"),
+        ("Unused", "['001', '002']"),
+    ] {
+        write(
+            root,
+            &format!("dictionaries/{name}.yml"),
+            format!("opentp: 2026-11\ndict: {{type: string, values: {values}}}\n"),
+        );
+    }
+    let event = "events/Open - Panel - Cart - Summary.yaml";
+    write(
+        root,
+        event,
+        r#"opentp: 2026-11
+event:
+  key: Open::Panel
+  payload:
+    current: stable
+    stable: v2
+    v1:
+      schema:
+        dict: {}
+        copy: {}
+        kinds: {}
+        event_name: {value: old}
+    v2:
+      $ref: v1
+      schema:
+        event_name: {value: new}
+"#,
+    );
+    let unchanged = b"unrelated: yes\n";
+    write(root, "notes/other.yaml", unchanged);
+    let before = run(root, &["generate", "json", "--full"], 0);
+    let preview = upgrade(root, &["--dry-run"], 0);
+    assert_eq!(preview["types"]["Unused"], json!([]));
+    let report = upgrade(
+        root,
+        &["--expect-preview", preview["previewId"].as_str().unwrap()],
+        0,
+    );
+    assert_eq!(report["summary"]["written"], true);
+    let after = run(root, &["generate", "json", "--full"], 0);
+    assert_eq!(
+        after["events"][0]["taxonomy"],
+        before["events"][0]["taxonomy"]
+    );
+    assert_eq!(after["events"][0]["key"], "Open::Panel");
+    assert_eq!(fs::read(root.join("notes/other.yaml")).unwrap(), unchanged);
+    let text = fs::read_to_string(root.join("opentp.yaml")).unwrap();
+    for token in [
+        "&code",
+        "copy: *code",
+        "dict: literal",
+        "dict: never-edit",
+        "title: Verb, type: Verb",
+        "items: {type: Subject}",
+    ] {
+        assert!(text.contains(token), "{token} missing in {text}");
+    }
+    assert!(root.join("types/Unused.yml").exists());
+    assert!(
+        fs::read_to_string(root.join(event))
+            .unwrap()
+            .contains("stable: v2")
+    );
+    assert_eq!(upgrade(root, &["--check"], 0)["summary"]["changed"], 0);
+}
+
+#[test]
+fn conflicting_parents_and_integer_widening_do_not_publish() {
+    for number in [true, false] {
+        let dir = november();
+        let root = dir.path();
+        let mut config = fs::read_to_string(root.join("opentp.yaml")).unwrap();
+        let reason = if number {
+            write(
+                root,
+                "dictionaries/Qty.yaml",
+                "opentp: 2026-11\ndict: {type: integer, values: [1, 2]}\n",
+            );
+            config.push_str("        size: {type: number, dict: Qty}\n");
+            "used as number"
+        } else {
+            for (name, values) in [
+                ("Partner", "[google, apple, other]"),
+                ("Shared", "[google, apple]"),
+            ] {
+                write(
+                    root,
+                    &format!("dictionaries/{name}.yaml"),
+                    format!("opentp: 2026-11\ndict: {{type: string, values: {values}}}\n"),
+                );
+            }
+            config.push_str("        second: {type: string, dict: Partner}\n");
+            let name = "events/shop/signup.yaml";
+            write(
+                root,
+                name,
+                fs::read_to_string(root.join(name)).unwrap().replace(
+                    "auth_method: {required: true}",
+                    "auth_method: {dict: Shared}\n      second: {dict: Shared}",
+                ),
+            );
+            "incompatible parents"
+        };
+        write(root, "opentp.yaml", config);
+        let before = snapshot(root);
+        let report = upgrade(root, &[], 1);
+        assert!(report["blockers"].to_string().contains(reason), "{report}");
+        assert_eq!(snapshot(root), before);
+    }
+}
+
+#[test]
+fn a_new_unreferenced_dictionary_invalidates_a_preview_and_stays_out_of_generated_apis() {
+    let dir = november();
+    let root = dir.path();
+    let id = upgrade(root, &["--dry-run"], 0)["previewId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    write(
+        root,
+        "dictionaries/Region.yml",
+        "opentp: 2026-11\ndict: {type: string, values: [North]}\n",
+    );
+    let before = snapshot(root);
+    let stale = upgrade(root, &["--expect-preview", &id], 1);
+    assert!(stale["blockers"].to_string().contains("Stale"), "{stale}");
+    assert_eq!(snapshot(root), before);
+    upgrade(root, &[], 0);
+    assert!(root.join("types/Region.yml").is_file());
+    let (api, _) = output(root, &["generate", "kotlin", "--target", "android"], 0);
+    assert!(!api.contains("Region"));
+}
+
+#[test]
+fn child_constraints_change_validity_but_only_disjoint_top_level_domains_remove_overlap() {
+    let dir = copy_example("orchard");
+    let root = dir.path();
+    let first = "events/shop/checkout/purchase.yaml";
+    let next = "events/shop/checkout/repeat.yaml";
+    fs::copy(root.join(first), root.join(next)).unwrap();
+    edit(root, next, |doc| {
+        doc["event"]["key"] = json!("checkout::repeat");
+        doc["event"]["payload"]["schema"]["items"]["items"] =
+            json!({"properties":{"price":{"minimum":100}}});
+    });
+    let overlaps = || run(root, &["overlap", "--target", "web", "--json"], 0);
+    let initial = overlaps();
+    assert_eq!(initial["keyPairs"], 1, "{initial}");
+    let row = &initial["pairs"][0]["relations"][0];
+    assert_eq!(row["kind"], "identical", "{row}");
+    let replay = |hit: &Value| {
+        write(root, "capture.json", hit.to_string());
+        run(
+            root,
+            &["match", "capture.json", "--json", "--target", "web"],
+            1,
+        )
+    };
+    let witness = replay(&row["example"]);
+    assert_eq!(witness["recognizedKeys"], 2);
+    assert_eq!(witness["outcome"], "ambiguous");
+    let orders: Value = serde_json::from_str(include_str!("data/december/orchard.json")).unwrap();
+    let order = array(&orders).iter().find(|c| c["id"] == "order").unwrap();
+    let outcome = replay(&order["input"]);
+    assert_eq!(outcome["outcome"], "ambiguous");
+    assert_eq!(outcome["validKeys"], 1);
+    for (name, currency) in [(first, "USD"), (next, "EUR")] {
+        edit(root, name, |doc| {
+            doc["event"]["payload"]["schema"]["currency"]["enum"] = json!([currency]);
+        });
+    }
+    assert_eq!(overlaps()["keyPairs"], 0);
+    assert_eq!(
+        run(
+            root,
+            &["match", "capture.json", "--json", "--target", "web"],
+            0
+        )["outcome"],
+        "matched"
+    );
+}
+
+#[test]
+fn logical_depth_and_fanout_are_bounded_before_recursive_expansion() {
+    for (kind, depth, ok) in [
+        ("linear", 63, true),
+        ("linear", 64, true),
+        ("linear", 65, false),
+        ("aliases", 96, true),
+        ("aliases", 97, false),
+        ("diamond", 20, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "opentp.yaml",
+            r#"opentp: 2026-12
+info: {title: Graph, version: "1"}
+spec:
+  paths:
+    types: {root: /types}
+    events: {root: /events, template: "{name}.yaml"}
+  events:
+    taxonomy: {name: {type: string}}
+    payload:
+      targets: {all: [web]}
+      schema: {a: {type: T0, required: true}}
+"#,
+        );
+        write(
+            root,
+            "events/a.yaml",
+            "opentp: 2026-12\nevent: {key: test, payload: {schema: {a: {}}}}\n",
+        );
+        let mut hit = r#""ok""#.to_owned();
+        for index in (0..depth).rev() {
+            let name = format!("T{}", index + 1);
+            let mut field = if index == depth - 1 {
+                json!({"type":"string"})
+            } else if kind == "aliases" {
+                json!({"type":name})
+            } else {
+                hit = format!(r#"{{"a":{hit}}}"#);
+                let mut properties = json!({"a":{"type":name,"required":true}});
+                if kind == "diamond" {
+                    properties["b"] = properties["a"].clone();
+                }
+                json!({"type":"object","properties":properties})
+            };
+            field["opentp"] = json!(DEC);
+            write(root, &format!("types/T{index}.yaml"), field.to_string());
+        }
+        let report = run(root, &["validate", "--json"], i32::from(!ok));
+        assert_eq!(report["success"], ok, "{report}");
+        if !ok {
+            assert!(
+                report["errors"].to_string().contains("exceeds"),
+                "{kind} {depth} {report}"
+            );
+            continue;
+        }
+        write(root, "input.json", format!(r#"{{"a":{hit}}}"#));
+        assert_eq!(
+            run(
+                root,
+                &["match", "input.json", "--target", "web", "--json"],
+                0
+            )["outcome"],
+            "matched"
+        );
+        let (json, _) = output(root, &["generate", "json"], 0);
+        assert!(json.contains("T0"));
+        let (kotlin, _) = output(root, &["generate", "kotlin", "--target", "web"], 0);
+        assert!(!kotlin.is_empty());
+    }
+}

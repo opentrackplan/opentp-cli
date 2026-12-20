@@ -29,11 +29,11 @@ Generators:
   json                   Export resolved events with current fields as JSON
   yaml                   Export the same resolved plan as YAML
   template               Render events using a template file
-  kotlin                 Typed Kotlin calls for Snowplow or a generic tracker
+  kotlin                 Typed Kotlin calls for generic, Snowplow or Firebase trackers
   site                   Single offline HTML reference with local search and version history
-  swift                  Typed Swift calls for Snowplow or a generic tracker
-  ts                     TypeScript module of one target: a typed function per event that calls
-                         the tracker (snowplow, generic; imports nothing)
+  swift                  Typed Swift calls for generic, Snowplow or Firebase trackers
+  ts                     Typed web calls for generic, Snowplow, GTM, GA4, PostHog,
+                         Amplitude, Mixpanel or Segment trackers
 
 Options (all commands):
   -r, --root <path>                Project root (default: $OPENTP_ROOT, else the current directory)

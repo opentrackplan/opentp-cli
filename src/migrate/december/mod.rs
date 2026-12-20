@@ -426,6 +426,21 @@ pub(super) fn finish(
     destinations(inputs, &dir, old.as_deref(), errors);
     let mut converted = vec![];
     let mut paths = BTreeSet::new();
+    // Index the earlier steps once. Repeated linear scans are especially
+    // expensive for a January upgrade with a change on every document.
+    let existing = out
+        .changed
+        .iter()
+        .chain(&out.created)
+        .enumerate()
+        .map(|(index, c)| (c.file.clone(), index))
+        .collect::<BTreeMap<_, _>>();
+    let previous_count = out.changed.len();
+    let mut inventory = report
+        .inventory
+        .iter_mut()
+        .map(|e| (e.file.clone(), e))
+        .collect::<BTreeMap<_, _>>();
     let mut convert = |abs: &Path,
                        name: &str,
                        kind: &'static str,
@@ -485,12 +500,12 @@ pub(super) fn finish(
         } else {
             format!("Move dictionary to {destination} and convert to a named type")
         };
-        if let Some(change) = out
-            .changed
-            .iter_mut()
-            .chain(out.created.iter_mut())
-            .find(|c| c.file == name)
-        {
+        if let Some(&index) = existing.get(name) {
+            let change = if index < previous_count {
+                &mut out.changed[index]
+            } else {
+                &mut out.created[index - previous_count]
+            };
             change.changes.push(note)
         } else {
             out.changed.push(Change {
@@ -500,7 +515,7 @@ pub(super) fn finish(
                 changes: vec![note],
             })
         }
-        if let Some(entry) = report.inventory.iter_mut().find(|e| e.file == name) {
+        if let Some(entry) = inventory.get_mut(name) {
             entry.proposed_sha256 = Some(digest(&item.after))
         }
         converted.push(item);
@@ -551,7 +566,10 @@ pub(super) fn finish(
             .and_then(|r| r.min_version())
             .is_some_and(|v| v < node_semver::Version::parse("0.18.0").unwrap())
     {
-        out.warnings.push(cli.error("cli",format!("The preserved range '{pin}' admits readers older than 0.18.0. Update the CLI and application pins together.")))
+        out.warnings.push(cli.error(
+            "cli",
+            format!("The preserved range '{pin}' admits readers older than 0.18.0. Update the CLI and application pins together."),
+        ))
     }
     if converted.len()
         == inputs.files().count() + changes.iter().filter(|c| c.original.is_none()).count()
@@ -579,7 +597,9 @@ pub(super) fn finish(
                 out.errors.push(e);
                 out.summary.ready = Some(false);
                 out.write_error = true;
-                report.recovery=Some("Compare the reported file map and digests before recovering. Keep concurrent edits and restore the reviewed snapshot together.".into());
+                report.recovery = Some(
+                    "Compare the reported file map and digests before recovering. Keep concurrent edits and restore the reviewed snapshot together.".into(),
+                );
             }
         }
     }

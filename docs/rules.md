@@ -102,7 +102,7 @@ A binding that names an unknown rule is a configuration error. The CLI reports `
 
 ## Portable checks (`spec.checks`)
 
-A portable check is a named set of constraints in `opentp.yaml`. Every tool that reads OpenTrackPlan `2026-09` or `2026-11` runs it, so it is the way to share a rule across fields:
+A portable check is a named set of constraints in `opentp.yaml`. Every tool that reads OpenTrackPlan `2026-09`, `2026-11` or `2026-12` runs it, so it is the way to share a rule across fields:
 
 ```yaml
 # opentp.yaml
@@ -141,7 +141,7 @@ Prefer the portable constraints (`minLength`, `pattern`, ...) or `spec.checks` w
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 checks:
   bindings:
@@ -178,7 +178,7 @@ A webhook binding validates values against an external service:
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 checks:
   bindings:

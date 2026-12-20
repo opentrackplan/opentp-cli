@@ -25,7 +25,8 @@ def event(spec, index, broad=False):
 def create(root, size, spec, broad=False):
     root.mkdir()
     (root / 'events/cart').mkdir(parents=True)
-    (root / 'dictionaries').mkdir()
+    folder = 'types' if spec == '2026-12' else 'dictionaries'
+    (root / folder).mkdir()
     (root / 'opentp.yaml').write_text("""opentp: VERSION
 info: { title: Shop, version: "1" }
 spec:
@@ -40,12 +41,14 @@ spec:
       targets: {all: [web]}
       schema:
         code: {type: string}
-""".replace('VERSION', spec), encoding='utf-8')
+""".replace('VERSION', spec).replace('dictionaries', folder), encoding='utf-8')
     (root / 'opentp.cli.yaml').write_text(
         "opentp: " + spec + "\nkeygen: { template: '{area}::{event}' }\n", encoding='utf-8')
     count = 24000 if size == 1000 else 10
-    (root / 'dictionaries/catalog.yaml').write_text(json.dumps({
-        'opentp': spec, 'dict': {'type': 'integer', 'values': list(range(count))}}))
+    values = list(range(count))
+    definition = ({'type': 'integer', 'enum': values} if spec == '2026-12'
+                  else {'dict': {'type': 'integer', 'values': values}})
+    (root / folder / 'catalog.yaml').write_text(json.dumps({'opentp': spec, **definition}))
     for i in range(size):
         (root / f'events/cart/item{i}.yaml').write_text(event(spec, i, broad))
 
@@ -108,6 +111,7 @@ def bench(exe, work, size, spec, mode, old, quick):
         proc.stdin.write((json.dumps(message) + '\n').encode())
         proc.stdin.flush()
         result = proc.stdout.readline()
+        assert len(result) <= 256 * 1024, (name, len(result))
         reply = json.loads(result)
         assert 'error' not in reply and not reply['result'].get('isError'), result[:360]
         return result
@@ -156,30 +160,58 @@ def bench(exe, work, size, spec, mode, old, quick):
             bytes_and_time(label, fn)
             sample_memory()
         first = plan / 'events/cart/item0.yaml'
+        first.write_text(event(spec, 0, broad) + '# edit 0\n')
+
+        def replace_same(path, text):
+            st = path.stat()
+            path.write_text(text)
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+            assert path.stat().st_size == st.st_size
 
         def change():
-            # Alternate an ignored comment so both the control and candidate reload.
-            first.write_text(event(spec, 0, broad) + ('' if '#' in first.read_text() else '# edit\n'))
+            replace_same(first, event(spec, 0, broad) + ('# edit 1\n' if '# edit 0' in first.read_text() else '# edit 0\n'))
 
         bytes_and_time('reload-event', lambda: call('get_event', **args), True, setup=change)
         sample_memory()
+        typed = spec == '2026-12'
+        scope = 'type' if typed else 'dictionary'
+        tool = 'get_type' if typed else 'get_dictionary'
+        field = 'members' if typed else 'values'
+        path = plan / ('types' if typed else 'dictionaries') / 'catalog.yaml'
+        query = {'id' if typed else 'name': 'catalog'}
         if size == 1000:
-            bytes_and_time('dictionary-page', lambda: call('get_dictionary', name='catalog'))
+            bytes_and_time(scope+'-page', lambda: call(tool, **query))
             def full():
                 found = []
                 raw = bytearray()
-                args = {'name': 'catalog'}
+                args = dict(query, limit=5000)
+                seen = set()
                 while True:
-                    page = call('get_dictionary', **args)
+                    page = call(tool, **args)
                     raw.extend(page)
                     data = load(page)
-                    found.extend(data['values'])
+                    found.extend(data[field])
                     if 'nextCursor' not in data:
                         break
                     args['cursor'] = data['nextCursor']
+                    assert args['cursor'] not in seen
+                    seen.add(args['cursor'])
                 assert found == list(range(24000))
                 return raw
-            bytes_and_time('dictionary-all', full, True)
+            bytes_and_time(scope+'-all', full, True)
+        expected = 0
+        def reorder():
+            nonlocal expected
+            doc = json.loads(path.read_text())
+            domain = doc['enum'] if typed else doc['dict']['values']
+            domain[0],domain[1] = domain[1],domain[0]
+            expected = domain[0]
+            replace_same(path,json.dumps(doc))
+        def reloaded():
+            page = call(tool,**query)
+            assert load(page)[field][0] == expected, 'MCP reused a stale domain'
+            return page
+        bytes_and_time('reload-'+scope, reloaded, True, setup=reorder)
         sample_memory()
         if mode == 'pin':
             return
@@ -205,6 +237,12 @@ def bench(exe, work, size, spec, mode, old, quick):
             return command('import', batch, '--dry-run', '--json')
         bytes_and_time(f'cli-preview-{n}', preview, True)
         flag = ['--expect-preview', json.loads(preview())['previewId']]
+        if n == 1:
+            reorder()
+            rejected = command('import', batch, '--json', *flag, status=1)
+            assert not (plan / f'events/cart/item{size}.yaml').exists()
+            assert b'preview' in rejected.lower(), rejected[:350]
+            reorder()
 
         def apply():
             return command('import', batch, '--json', *flag)
@@ -232,8 +270,10 @@ if __name__ == '__main__':
         emit(version=version, bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     profiles = [(n,'2026-11','sparse') for n in options.sizes]
     profiles += [(100,'2026-11','broad'),(1000,'2026-09','legacy'),(1000,'2026-11','pin')]
+    profiles += [(n,'2026-12','sparse') for n in options.sizes]
+    profiles += [(100,'2026-12','broad'), (1000,'2026-12','pin')]
     for index,(size, spec, mode) in enumerate(profiles):
-        pair = [options.control, options.candidate]
+        pair = [options.candidate] if spec == '2026-12' else [options.control, options.candidate]
         if index % 2:
             pair.reverse()
         for path in pair:

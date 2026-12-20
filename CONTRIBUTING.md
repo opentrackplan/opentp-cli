@@ -86,7 +86,7 @@ One Cargo package contains the binary and the library used by the CLI and its te
 | `tests/`, `tests/data/`, `tests/compat/` | Rust integration tests, shared fixtures and executable checks |
 | `schemas/`, `docs/`, `install/` | Public schemas, source documentation and binary installers |
 
-`schemas/opentp.cli.schema.json` is the source for CLI settings. Keep the schema, `src/validation/schema/settings.rs`, tests and docs aligned. The files in `schemas/spec/` and `schemas/spec-2026-11/` must match the September and November tags respectively.
+`schemas/opentp.cli.schema.json` is the source for CLI settings. Keep the schema, `src/validation/schema/settings.rs`, tests and docs aligned. The files in `schemas/spec/` and `schemas/spec-2026-11/` must match the September and November tags respectively. Compare `schemas/spec-2026-12/` and `tests/data/spec-2026-12.json` with the December revision pinned by CI. See [December benchmarks](tests/bench/README.md#december-reader-and-clients) for named domains and nested data.
 
 ### Code style and extensions
 

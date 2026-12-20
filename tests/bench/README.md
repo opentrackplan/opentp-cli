@@ -122,3 +122,47 @@ directory in `fixture.mjs`. The two forms use identical JSONL. Both run
 100,000 rows, one million products and the same mixed outcome checks.
 The ignored `matching::tests::benchmark_december` Rust test separates parsing
 from classification and varies list length, failure position and frequency.
+
+## December reader and clients
+
+Use a verified v0.17.0 executable for the first two comparisons. Run the
+following commands from the CLI root with the embedded UI release build.
+The size delta is a signed observation in bytes. No size threshold applies.
+
+```sh
+bin=./target/release/opentp
+node tests/bench/startup.mjs "$bin" "$control" startup.json
+python3 tests/bench/agents.py "$bin" "$control" > agents.jsonl
+python3 tests/bench/december.py "$bin" > smoke.jsonl
+python3 tests/bench/december.py "$bin" --full > december.jsonl
+cargo test --locked --release --lib benchmark_december -- --ignored --nocapture
+```
+
+The full matrix includes graph width, depth and fan-out, a 24,000 member
+shared domain, explicit expansion errors, editable histories, migration,
+nested streams and strings with typed captures. Use `--only generation`,
+`--only migration` or `--only composites` for an individual suite. The
+rollback measurement injects an error after publication on synthetic files.
+The MCP benchmark never invokes a model. It includes a type-only reload
+with restored timestamps and full pagination of a large enum.
+
+Compile generated code separately with the pinned TypeScript dependency,
+Swift and Kotlin/JVM on their supported hosts. Use the `KOTLINC` environment
+variable for a non-default Kotlin compiler. Java is needed for compiled
+Kotlin calls.
+
+```sh
+npm ci --prefix tests/clients/web --ignore-scripts
+python3 -B tests/bench/clients.py "$bin" --sizes 256 257 --uses 1 --languages ts
+python3 -B tests/bench/clients.py "$bin" > clients.jsonl
+```
+
+The second command for Python covers 1, 2, 256, 257, 4,096, 4,097 and
+24,000 choices across 1, 100 and 1,000 methods. Each row has distinct
+generation, compilation and replay times. Each language gets two clean
+compiler processes with the same working directory. The warm run can reuse
+module caches. No system cache is flushed. `peakKiB` is the OS high-water
+mark reported by `wait4` or null where unavailable. Each client exercises
+the final enum member, an object containing it, an array and the last
+method. The regular CI consumers separately compile snippets copied from
+the local reference and check private data, SDK calls and invalid code.

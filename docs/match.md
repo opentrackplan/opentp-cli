@@ -34,7 +34,11 @@ opentp match --target web -- -file.json
 
 ## Recognition and validation
 
-The CLI evaluates each version independently. All its fixed values must match. A restricted field must contain a typed member of its enum or dictionary when present. Optional restricted fields permit absence. Missing and `null` both mean absent. The values `0`, `false` and `""` are present. Fixed arrays compare in order.
+The CLI evaluates each version independently. All its fixed values must match. A restricted field must contain a typed member of its inline or named domain when present. Optional restricted fields permit absence. Missing and `null` both mean absent. The values `0`, `false` and `""` are present. Fixed arrays compare in order.
+
+In December, recognition uses the effective finite constraints at the top level. It does not choose between two otherwise identical events using a child price, an array member or a fragment of a template. A nonnegative price requirement on `items[].price` checks every product after recognition. An offending second item reports `["items", 1, "price"]`. The diagnostic can point to the named type and the field that uses it. A literal key named `items.price` is one segment.
+
+Missing and null object properties follow the field's presence rules. A present object must satisfy all required children. A null element in a list is invalid. Unknown properties are permitted. Composite fields are sent as their original strings.
 
 Free fields do not restrict recognition. A version without identity constraints recognizes every hit on its target. Validation then checks presence, type, constraints, array items and enabled local checks. The result retains each version and its literal issue path, such as `["items.sku", 2]`. It reports extra fields as a count. Extra fields do not disqualify an event.
 

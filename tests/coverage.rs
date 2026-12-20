@@ -507,3 +507,77 @@ fn metrics_are_explicit_and_never_steal_a_file_argument() {
     let plain = opts("coverage --workers 1");
     assert!(!plain.follow && plain.metrics.is_none());
 }
+
+#[test]
+fn nested_orders_and_six_invalid_bodies_per_target_have_identical_worker_and_window_totals() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    copy_profile(Path::new("tests/data/december/orchard"), root, "2026-12");
+    fs::write(
+        root.join("opentp.cli.yaml"),
+        SETTINGS.replace("2026-11", "2026-12"),
+    )
+    .unwrap();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("data/december/orchard.json")).unwrap();
+    let mut hits = String::new();
+    for target in ["android", "web", "ios"] {
+        for case in &cases {
+            let mut input = case["input"].clone();
+            input["platform"] = json!(target);
+            input["debug"] = json!("NEVER_RETURN_THIS");
+            hits.push_str(&input.to_string());
+            hits.push('\n');
+        }
+    }
+    fs::write(root.join("store.jsonl"), &hits).unwrap();
+    let expected = json!({"records":51,"malformed":0,"unrouted":0,"evaluated":51,"matched":24,
+        "matchedCurrent":24,"matchedHistoricalOnly":0,"eligibleCurrent":24,
+        "invalid":18,"incomplete":0,"ambiguous":0,"unmatched":9});
+    for workers in ["1", "4"] {
+        for source in ["store.jsonl", "-"] {
+            let bytes = if source == "-" { hits.as_bytes() } else { &[] };
+            let report = read(root, &[source, "--workers", workers], bytes);
+            assert_eq!(report["traffic"], expected);
+            assert_eq!(
+                report["coverage"]["events"],
+                json!({"covered":5,"eligible":5})
+            );
+            assert_eq!(
+                report["coverage"]["pairs"],
+                json!({"covered":15,"eligible":15})
+            );
+            assert_eq!(array(&report["coverage"]["byTarget"]).len(), 3);
+            for row in array(&report["coverage"]["byTarget"]) {
+                assert_eq!(row["covered"], 5);
+                assert_eq!(row["evaluated"], 17);
+            }
+        }
+        let (output, stderr) = invoke(
+            root,
+            &[
+                "coverage",
+                "-",
+                "--json",
+                "--workers",
+                workers,
+                "--window",
+                "1m",
+            ],
+            hits.trim_end().as_bytes(),
+            0,
+        );
+        assert!(!output.contains("NEVER_RETURN_THIS") && !stderr.contains("NEVER_RETURN_THIS"));
+        let last: Value = serde_json::from_str(output.lines().last().unwrap()).unwrap();
+        assert_eq!(last["traffic"], expected);
+        // EOF can arrive in an unfinished ten-second bucket. The live
+        // service test also waits for the sealed window to cover all 51.
+        let window = &last["window"];
+        assert_eq!(window["seconds"], 60);
+        for (counter, total) in expected.as_object().unwrap() {
+            assert!(window["traffic"][counter].as_u64().unwrap() <= total.as_u64().unwrap());
+        }
+        assert_eq!(window["coverage"]["pairs"]["eligible"], 15);
+        assert!(window["coverage"]["pairs"]["covered"].as_u64().unwrap() <= 15);
+    }
+}

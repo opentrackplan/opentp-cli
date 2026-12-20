@@ -93,7 +93,7 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
                 )
             } else {
                 format!(
-                    "This plan uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP}, {NOV} and {DEC}. Run \"opentp migrate\" for {SEP} or \"opentp migrate --to {NOV}\" for {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                    "This plan uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP}, {NOV} and {DEC}. Run \"opentp migrate\" for {SEP}, \"opentp migrate --to {NOV}\" for {NOV} or \"opentp migrate --to {DEC}\" for {DEC} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
                 )
             });
         }

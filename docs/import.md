@@ -7,7 +7,7 @@ sidebar:
 
 # opentp import
 
-Each batch document needs the same explicit `opentp` header as its destination. On a `2026-11` plan, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a dictionary or the selected settings file. See [November upgrade](/cli/migrate#november-upgrade).
+Each batch document needs the same explicit `opentp` header as its destination. On a `2026-11` or `2026-12` plan, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a dictionary or the selected settings file. See [November upgrade](/cli/migrate#november-upgrade).
 
 Reads one YAML file with several events, validates them against the plan, and writes each event to its own file at the path of the events template. Use it when events arrive as one file: written by an analyst or an AI agent for one task, attached to a ticket, or pasted from a review.
 
@@ -66,7 +66,7 @@ opentp import task.yaml --expect-preview "$preview_id" --json
 opentp validate --offline --json
 ```
 
-For approved replacements add `--force` to **both** import commands. The ID detects changes to the inputs, including the YAML bytes and existing destinations. It grants no permission to replace files. A different line ending or a change to a dictionary can invalidate a review. If `failure.code` is `stale_preview`, the CLI exits `1` before publishing any changes. Re-read the files and ask for review of the new proposal. Never refresh a stale ID inside an automatic retry.
+For approved replacements add `--force` to **both** import commands. The ID detects changes to the inputs, including the YAML bytes, referenced type files and existing destinations. It grants no permission to replace files. A different line ending or a change to a dictionary can invalidate a review. If `failure.code` is `stale_preview`, the CLI exits `1` before publishing any changes. Re-read the files and ask for review of the new proposal. Never refresh a stale ID inside an automatic retry.
 
 The CLI stages the complete batch before publishing individual files. Each destination is checked again before replacement. A group of files cannot be renamed atomically. A late I/O failure exits `1` with `failure.code` set to `write_failed`. Check `failure.path` when available and `writtenFiles` even when `written` is false. Compare the working tree with the reviewed patch before recovering. A second review should identify identical events and omit them from the new batch.
 
@@ -74,7 +74,7 @@ The CLI stages the complete batch before publishing individual files. Each desti
 
 Every document is checked the way [`validate`](/cli/validate) checks an event file. The checks cover the plan and all documents in the batch.
 
-- Plan, event and dictionary files must match the bundled schemas.
+- Plan, event, type and legacy dictionary files must match the bundled schemas.
 - Event fields, keywords, values, types, taxonomy and keys must satisfy the plan.
 - Each document needs an `event.key` that is unique across the batch and the rest of the plan.
 - Two documents targeting the same file cause an error, even if their keys differ. On a case-insensitive volume, `login.yaml` and `LOGIN.yaml` name the same file.

@@ -4,7 +4,9 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cliEnv, serve, write } from "../compat/service.mjs";
+import { snippets } from "./copy.mjs";
+import { copied } from "./december/copy.mjs";
+import { cliEnv, write } from "../compat/service.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const binary = resolve(process.argv[2]);
@@ -46,6 +48,8 @@ if (language !== "ts") {
       "generate", "kotlin", "--root", join(december, "orchard"), "--target", "android",
       "--package", orchard, "-o", join(out, "generic/src/main/kotlin/orchard/Analytics.kt"),
     ], { env: cliEnv });
+    write(out, "consumer/src/test/kotlin/Copy.kt",
+      "package com.example.orchardtest\n\n" + await copied(binary, "kotlin", orchard));
     const consumer = read("december/Consumer.kt").replaceAll("import opentp.generated.", "import " + orchard + ".");
     write(out, "consumer/src/test/kotlin/Orchard.kt",
       "package com.example.orchardtest\n\n" + consumer + "\nclass OrchardTest { @org.junit.Test fun orchard() { main() } }\n");
@@ -113,30 +117,13 @@ generate("convert", "convert");
 write(root, step, read("plan/" + step));
 
 const imports = new Set();
-async function snippets(path, target, keys) {
-  const server = await serve(binary, path);
-  try {
-    const get = async (endpoint) => {
-      const res = await fetch(server.address + "/api/" + endpoint);
-      const data = await res.json();
-      assert.equal(res.status, 200, JSON.stringify(data));
-      return data;
-    };
-    const { generation } = await get("status");
-    const calls = [];
-    for (const key of keys) {
-      const data = await get("snippet?" + new URLSearchParams({ language, key, target, generation }));
-      assert.equal(data.status, "ready", JSON.stringify(data));
-      for (const item of data.imports) imports.add(item);
-      calls.push(data.code);
-    }
-    return calls.join("\n        ");
-  } finally {
-    await server.stop();
-  }
+async function consume(path, target, keys) {
+  const result = await snippets(binary, path, language, target, keys);
+  for (const item of result.imports) imports.add(item);
+  return result.calls.join("\n        ");
 }
-const tracker = await snippets(root, "android", ["auth::login", "onboarding::step_view"]);
-const unbound = await snippets(edge, "mobile", ["shop::when", "ping", "draft", "to_string", "hash_code"]);
+const tracker = await consume(root, "android", ["auth::login", "onboarding::step_view"]);
+const unbound = await consume(edge, "mobile", ["shop::when", "ping", "draft", "to_string", "hash_code"]);
 const consumer = read(src + (language === "ts" ? "/consumer.ts" : "/Consumer." + ext))
   .replace("// Insert copied imports", () => [...imports].join("\n"))
   .replace("// Insert tracker calls", () => tracker)

@@ -7,11 +7,11 @@ sidebar:
 
 # opentp mcp
 
-MCP uses the same root-selected format and effective fields as validation and export. An event draft submitted for validation needs its own matching header. Old keys can identify an event only when its alias has one owner. See [November upgrade](/cli/migrate#november-upgrade).
+MCP uses the same root-selected format and effective fields as validation and export. An event draft submitted for validation needs its own matching header. Old keys can identify an event only when its alias has one owner. See [December upgrade](/cli/migrate#december-upgrade).
 
 Serves your tracking plan to AI agents (Claude Code, Codex, Cursor, VS Code, Claude Desktop and other [MCP](https://modelcontextprotocol.io) clients) over stdio. The agent starts `opentp mcp` itself and can then search events, read their effective payload, and check a new or changed event against the plan.
 
-Every tool is **read-only and offline** in CLI 0.16. The server does not fetch repositories, execute webhooks or apply a batch. Prepare an application pin in a trusted terminal before starting the server. Review any skipped checks and keep access to the project scoped. A host may send tool results to its provider. See [tracking plans with coding agents](/cli/agents) for the optional standalone skill.
+Every tool is **read-only and offline** in CLI 0.18. The server does not fetch repositories, execute webhooks or apply a batch. Prepare an application pin in a trusted terminal before starting the server. Review any skipped checks and keep access to the project scoped. A host may send tool results to its provider. See [tracking plans with coding agents](/cli/agents) for the optional standalone skill.
 
 ## Usage
 
@@ -98,8 +98,10 @@ Notes:
 | `describe_plan` | The plan's structure (see below): taxonomy fields (and which come from the file path), the path template, key rules and whether `keygen` is configured, targets, the field catalog, the common fields of each target with their policy, `spec.checks`, the tracker binding, PII settings, counts. Agents call it first. |
 | `search_events` | Events matching words or a description (`query`, at most 1000 characters; optional `limit`, default 10, at most 50): key, file, score, status and taxonomy. A query that is a whole key (or an old key from `aliases`) puts that event first. |
 | `get_event` | One event by `key` (or an old key from its `aliases`): file, taxonomy, lifecycle, and the effective payload per target and version: the common fields of the target plus the fields the event lists, merged over the catalog (`schema`), with the layers each field comes from (`layers`: `catalog`, `all`, `target`, `event`). Targets with the same schema are grouped. Optional `target` and `version` (a version or alias; default: each target's current version). |
-| `list_dictionaries` | Dictionary names, as used in `dict:`, with their value counts. |
-| `get_dictionary` | A page of typed values for `name`. Optional `limit` (1 to 5,000) and `cursor`. See [dictionary pages](#dictionary-pages). |
+| `list_types` | December. Filter named definitions by `query` and page through their IDs, titles, kinds and use counts. |
+| `get_type` | December. Inspect `id`, its original declaration, effective constraints, members or direct and inherited uses. |
+| `list_dictionaries` | September and November. Dictionary names, as used in `dict:`, with their value counts. |
+| `get_dictionary` | September and November. A page of typed values for `name`. Optional `limit` (1 to 5,000) and `cursor`. See [dictionary pages](#dictionary-pages). |
 | `preview_import` | Check a multi-document YAML batch in memory and return paths, decisions and diagnostics. See [batch preview](#batch-preview). |
 | `validate_event_draft` | Validates event YAML (`yaml`, at most 1,000,000 characters) as if it were saved at `path` (relative to the events root or the project root), without writing it: the path against the path template, taxonomy, the key (including uniqueness across the plan) and the payload. Returns `errors` (they make it invalid) and `warnings`: unknown check ids, and the plan events whose payloads can match the same hits as the draft (rule `overlap`; the event at the same path is left out; more than 20 become one summary warning, see [Overlapping events](/cli/validate#overlapping-events)). Says whether the path already holds a file, and whether opentp can load it. Webhook bindings are not run for a draft (a `note` names them). |
 | `validate_plan` | Errors, warnings and skipped checks (default `limit` 100). With `files`, includes `loaded`, `load-error`, `not-loaded` or `not-found` for each path. `filesValid` describes local checks on the requested files. Skipped YAML paths warn as `unmatchedEventPath` by default. |
@@ -122,6 +124,16 @@ A complete review starts with the existing plan, searches for the current owner,
 
 Successful tools and resource reads include an opaque `_meta["opentp.dev/planRevision"]`. Compare it across calls before combining results. A change means you should read the affected evidence again. The revision identifies the selected plan content. It cannot stand in for an import ID.
 
+## Type pages
+
+Refresh `tools/list` when switching profiles. December advertises the type tools. September and November advertise the dictionary tools. The `describe` group controls both pairs.
+
+```json
+{"name":"get_type","arguments":{"id":"AuthMethod","section":"members","limit":100}}
+```
+
+Use `section: "uses"` to find consumers, including array and object members. The default section is `members`. The default limit is 100 with a maximum of 5,000. A reply can contain fewer entries to stay within the encoded size limit. When `nextCursor` is present, pass it as `cursor` with the same section, ID, query and limit. Start again after any plan change. A type edit can invalidate a previously reviewed import even with unchanged event files.
+
 ## Dictionary pages
 
 Start with `{"name":"methods","limit":100}`. Each response gives the total `count` and an ordered `values` slice. When `truncated` is true, pass the opaque `nextCursor` back as `cursor` with the same dictionary name. Stop when the cursor is absent. Pages default to at most 5,000 values and may end earlier at the byte limit. A single value too large to return needs local inspection. Restart at the first page after a reload or a stale cursor error.
@@ -138,14 +150,14 @@ The result includes total counts, decisions with source document and line, key, 
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 mcp:
   tools: [describe, search]
 ```
 
 | Group | Tools and resources |
 |---|---|
-| `describe` | `describe_plan`, `get_event`, `list_dictionaries`, `get_dictionary`, `suggest_event`, both resources |
+| `describe` | `describe_plan`, `get_event`, `list_types` and `get_type` (earlier plans use `list_dictionaries` and `get_dictionary`), `suggest_event`, both resources |
 | `search` | `search_events` |
 | `validate` | `validate_event_draft`, `validate_plan`, `preview_import` |
 | `generate` | `generate` |
@@ -158,7 +170,7 @@ Without `mcp.tools` all four groups are served. The list needs at least one grou
 |---|---|
 | `title`, `version`, `description`, `opentp` | From `opentp.yaml` |
 | `pinnedPlan` | Only in an application repository: `plan:` as written in `opentp.cli.yaml` |
-| `eventsRoot`, `pathTemplate`, `dictionariesRoot` | Where event and dictionary files are (`pathTemplateProblems` when the template is unusable) |
+| `eventsRoot`, `pathTemplate`, `typesRoot` or `dictionariesRoot` | Where event and type or dictionary files are (`pathTemplateProblems` when the template is unusable) |
 | `taxonomy` | The taxonomy fields, each with `fromPath` (its value comes from the file path) |
 | `key` | `constraints` (`spec.events.key`), `keygen` (whether `opentp.cli.yaml` configures it) and `keygenTemplate` |
 | `targets` | `spec.events.payload.targets`: `all` and the selector groups |
@@ -168,7 +180,7 @@ Without `mcp.tools` all four groups are served. The list needs at least one grou
 | `checks` | `spec.checks` |
 | `tracker` | The resolved [tracker binding](/cli/config#the-resolved-binding) per target id, or `null` |
 | `pii` | `spec.events.pii`, or `null` |
-| `counts` | `events`, `dictionaries` and `loadProblems` |
+| `counts` | `events`, `types` (or `dictionaries`) and `loadProblems` |
 | `howTo` | Short instructions for the agent (they name only the tools that the server serves) |
 
 ## suggest_event
@@ -195,7 +207,7 @@ The skeleton lists every field that has a policy on the targets the event covers
       "policy": "fixed"
     }
   ],
-  "skeleton": "opentp: 2026-11\nevent:\n  key: auth::logout_click\n  taxonomy:\n    action: User clicks the logout button\n  payload:\n    schema:\n      event_name:\n        value: <...>\n",
+  "skeleton": "opentp: 2026-12\nevent:\n  key: auth::logout_click\n  taxonomy:\n    action: User clicks the logout button\n  payload:\n    schema:\n      event_name:\n        value: <...>\n",
   "skeletonErrors": [],
   "unfilled": [
     {"target":"web","path":["event","payload","schema","event_name","value"]},
@@ -217,7 +229,7 @@ The server checks the exact serialized skeleton, including its final key. `unfil
 ## Behavior
 
 - `opentp mcp` needs `opentp.yaml` in the root (or a usable `plan:` in an application repository) and a usable `opentp.cli.yaml`; otherwise it exits with code `2` before serving anything. A plan that exists but cannot be loaded (for example a `2026-01` plan, which needs `opentp migrate`) does not stop the server: every tool returns the problem until it is fixed.
-- Tool calls and resource reads compare file metadata and content, including the plan, selected settings, event files and dictionaries. Replacing a file while preserving its length and timestamp still reloads the snapshot. If the new inputs cannot be loaded, calls report the error until recovery. Restart the server to change the active tool groups.
+- Tool calls and resource reads compare file metadata and content, including the plan, selected settings, events, types and dictionaries. Replacing a file while preserving its length and timestamp still reloads the snapshot. If the new inputs cannot be loaded, calls report the error until recovery. Restart the server to change the active tool groups.
 - Tool rules follow `checks.severity` in `opentp.cli.yaml` and `--fail-on`: an overlap raised to `error` makes a draft invalid.
 - `validate_event_draft` checks the same bundled event schema as `opentp validate`. Like `opentp generate`, `generate` refuses an incomplete plan or a file with schema errors, even if the export selects only some events.
 - If `spec.paths.events.template` in `opentp.yaml` is unusable, `suggest_event` and `validate_event_draft` say so instead of guessing a path, and `describe_plan` lists the problems.
