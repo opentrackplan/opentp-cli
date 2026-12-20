@@ -8,9 +8,9 @@ Release notes.
 Releases up to 0.7.4 are described only in their
 [GitHub Releases](https://github.com/opentrackplan/opentp-cli/releases).
 
-## [Unreleased]
+## [0.18.0] - 2026-12-21
 
-Candidate 0.18.0 reviewed on 2026-12-20.
+This release supports [OpenTrackPlan 2026-12](https://github.com/opentrackplan/opentp-spec/releases/tag/2026-12) and keeps the 2026-11 and 2026-09 readers. Existing plans can stay on their current format. To preview a conversion on a copy, run `opentp migrate --to 2026-12 --dry-run --json`.
 
 ### Added
 

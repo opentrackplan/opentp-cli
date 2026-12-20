@@ -188,7 +188,7 @@ jobs require the annotated tag to point to that same commit.
 ## Releases and docs
 
 - `Cargo.toml` owns the version. Keep `ui/package.json` and both lockfiles in sync. `src/lib.rs` contains the
-  January migration input, September reader and current November reader versions. For a spec bump, update schemas, tag and commit in CI,
+  January migration input and the September, November and December reader versions. For a spec bump, update schemas, tag and commit in CI,
   examples, fixtures, issue templates, migration logic, help and docs together.
 - Follow [the release checklist](CONTRIBUTING.md#releasing-maintainers). A breaking change
   in `0.x` advances the minor. Update migration ranges, fixtures and dated release notes.

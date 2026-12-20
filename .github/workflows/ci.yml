@@ -116,7 +116,7 @@ jobs:
       OPENTP_UI_DIGEST: ${{ needs.frontend.outputs.digest }}
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
-      SPEC_COMMIT: 0a3ac1ff1853379fe038102ce92a88a08641ee14
+      SPEC_COMMIT: 14327af7accffa6067b75fa8491c28244940be23
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
