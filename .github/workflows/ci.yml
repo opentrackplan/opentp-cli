@@ -270,11 +270,12 @@ jobs:
           node tests/compat/reload.mjs "./$ASSET"
           node tests/compat/install.mjs "./$ASSET"
           node tests/compat/serve.mjs "./$ASSET"
-      - name: Verify offline HTML, first use and pull request reviews
-        run: |
-          node tests/compat/site.mjs "./$ASSET" "$RUNNER_TEMP/site.sha256"
-          node tests/ci/start.mjs "./$ASSET"
-          node tests/ci/review.mjs "./$ASSET"
+      - name: Verify offline HTML
+        run: node tests/compat/site.mjs "./$ASSET" "$RUNNER_TEMP/site.sha256"
+      - name: Verify first use in the documented shells
+        run: node tests/ci/start.mjs "./$ASSET"
+      - name: Verify pull request reviews and failure paths
+        run: node tests/ci/review.mjs "./$ASSET"
       - name: Run the embedded reference in Chromium
         run: |
           set -euo pipefail

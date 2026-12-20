@@ -41,7 +41,9 @@ async function exercise(usePowerShell) {
   const destination = join(cwd, "tracking/events/auth/logout.yaml");
   const script = join(cwd, usePowerShell ? "guide.ps1" : "guide.sh");
   function run(cmd, input = "", expected = 0) {
-    writeFileSync(script, cmd + "\n");
+    // pwsh -File reports success on normal script completion, even if the
+    // last native command failed. Preserve the exit the reader sees in $LASTEXITCODE.
+    writeFileSync(script, cmd + (usePowerShell ? "\nexit $LASTEXITCODE\n" : "\n"));
     const result = spawnSync(
       usePowerShell ? "pwsh" : "bash",
       usePowerShell ? ["-NoLogo", "-NoProfile", "-File", script] : ["--noprofile", "--norc", script],
