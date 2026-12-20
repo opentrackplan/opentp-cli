@@ -4,14 +4,16 @@ use super::{constraints::failures, schema::matches_type};
 use crate::{
     Spec,
     checks::{Checks, Kind},
+    config::plan::Plan,
     model::{Dictionaries, entries, numbers::count, text},
-    resolver::layers::allowed,
+    resolver::{layers::allowed, types::Registry},
     transforms::template::{Matcher, capture},
 };
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    sync::OnceLock,
 };
 
 pub(crate) trait Sink {
@@ -57,7 +59,7 @@ pub(crate) fn violation(
     let mut sink = Literal(None);
     let eval = Evaluator {
         domains,
-        membership: None,
+        registry: None,
         checks: None,
         definitions,
     };
@@ -76,7 +78,7 @@ pub(crate) fn safe_example(
     let mut sink = Literal(None);
     Evaluator {
         domains,
-        membership: None,
+        registry: None,
         definitions,
         checks: Some(checks),
     }
@@ -84,26 +86,85 @@ pub(crate) fn safe_example(
     sink.0.is_none()
 }
 
-thread_local! {
-    static TEMPLATES:RefCell<HashMap<String,Matcher>>=RefCell::new(HashMap::new());
+/// Each payload template has one slot for the lifetime of the snapshot.
+/// Only plan fields can allocate a slot. Hits never add entries or evict
+/// another worker's matcher, and unrecognized hits never compile one.
+#[derive(Default, Debug)]
+pub(crate) struct Templates(HashMap<String, OnceLock<Option<Matcher>>>);
+impl Templates {
+    pub(crate) fn from_plan(plan: &Plan) -> Self {
+        let mut pool = Self::default();
+        pool.fields(&plan.spec()["events"]["payload"]["schema"]);
+        for (_, target) in entries(&plan.spec()["targets"]) {
+            pool.fields(&target["schema"]);
+        }
+        // A merged field inherits its template verbatim from a base layer
+        // or a version. Named definitions have already been resolved here.
+        for event in &plan.events {
+            if let Some(resolved) = event.resolved.get() {
+                for target in resolved.targets.values() {
+                    for version in target.versions.values() {
+                        pool.fields(&version.own_schema);
+                    }
+                }
+            }
+        }
+        pool
+    }
+
+    fn fields(&mut self, schema: &Value) {
+        for (_, field) in entries(schema) {
+            self.field(field)
+        }
+    }
+
+    fn field(&mut self, field: &Value) {
+        if let Some(pattern) = field["template"].as_str()
+            && !self.0.contains_key(pattern)
+        {
+            self.0.insert(pattern.to_owned(), OnceLock::new());
+        }
+        if let Some(child) = field.get("items") {
+            self.field(child)
+        }
+        if let Some(properties) = field.get("properties") {
+            self.fields(properties)
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> (usize, usize) {
+        (
+            self.0.len(),
+            self.0.values().filter(|v| v.get().is_some()).count(),
+        )
+    }
 }
-fn extract(pattern: &str, input: &str) -> Option<Value> {
-    TEMPLATES.with_borrow_mut(|cache| {
-        if let Some(compiled) = cache.get(pattern) {
-            return compiled.extract(input);
+
+fn extract(registry: Option<&Registry>, pattern: &str, input: &str) -> Option<Value> {
+    let compile = || Matcher::compile(pattern, false, Spec::December).ok();
+    if let Some(cell) = registry.and_then(|r| r.templates.0.get(pattern)) {
+        return cell.get_or_init(compile).as_ref()?.extract(input);
+    }
+    // Schema validation can check many literals of the same type before
+    // there is a snapshot. Retain only the most recent literal's pattern.
+    thread_local! {
+        static LAST: RefCell<Option<(String, Matcher)>> = const { RefCell::new(None) };
+    }
+    LAST.with_borrow_mut(|cache| {
+        if let Some((key, matcher)) = cache
+            && key == pattern
+        {
+            return matcher.extract(input);
         }
-        let matcher = Matcher::compile(pattern, false, Spec::December).ok()?;
-        let values = matcher.extract(input);
-        if cache.len() >= 128 {
-            cache.clear()
-        }
-        cache.insert(pattern.to_owned(), matcher);
-        values
+        cache
+            .insert((pattern.to_owned(), compile()?))
+            .1
+            .extract(input)
     })
 }
 pub(crate) struct Evaluator<'a> {
     pub domains: &'a Dictionaries,
-    pub membership: Option<&'a HashMap<String, HashSet<Value>>>,
+    pub registry: Option<&'a Registry>,
     pub checks: Option<&'a Checks<'a>>,
     pub definitions: &'a Value,
 }
@@ -145,7 +206,7 @@ impl Evaluator<'_> {
         }
         if !identity
             && allowed(field, self.domains).is_some_and(|(values, name)| {
-                match name.and_then(|id| self.membership?.get(id)) {
+                match name.and_then(|id| self.registry?.membership.get(id)) {
                     Some(index) => !index.contains(value),
                     None => !values.contains(value),
                 }
@@ -239,7 +300,7 @@ impl Evaluator<'_> {
                     return;
                 }
                 if let (Some(pattern), Some(input)) = (f["template"].as_str(), v.as_str()) {
-                    let Some(parts) = extract(pattern, input) else {
+                    let Some(parts) = extract(self.registry, pattern, input) else {
                         out.issue("template", None, None, false);
                         return;
                     };

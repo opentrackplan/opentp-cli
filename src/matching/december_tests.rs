@@ -36,6 +36,66 @@ fn plan(fields: Value, types: &[(&str, Value)], events: Vec<Value>, reverse: boo
 }
 
 #[test]
+fn many_templates_are_lazy_and_shared_across_targets_and_workers() {
+    let rows = 193;
+    let events = (0..rows).map(|id| json!({
+        "action":{"value":format!("case{id:04}")},
+        "label":{"template":format!("item{id}={{text}}"), "fragments":{"text":{"type":"string"}}},
+        "items":{}
+    })).collect();
+    let snapshot = plan(
+        json!({
+            "action":{"type":"string"},
+            "label":{"type":"string"},
+            "items":{"type":"array","items":{"type":"object","properties":{"label":{"type":"Label"}}}}
+        }),
+        &[(
+            "Label",
+            json!({"type":"string","template":"global={name}","fragments":{"name":{"type":"string"}}}),
+        )],
+        events,
+        false,
+    );
+    assert!(
+        snapshot.problems.is_empty(),
+        "{:?}",
+        snapshot.problems.first()
+    );
+    let pool = &snapshot.plan.types.templates;
+    let prepared = Prepared::new(&snapshot, &["web".into(), "ios".into()]);
+    assert_eq!(pool.counts(), (rows + 1, 0));
+    let mut facts = Facts::default();
+    prepared.classify(
+        "web",
+        &json!({"action":"other","label":"item0=val"}),
+        &mut facts,
+    );
+    assert_eq!(facts.outcome, "unmatched");
+    assert_eq!(pool.counts(), (rows + 1, 0));
+    std::thread::scope(|scope| {
+        for target in ["web", "ios", "web", "ios"] {
+            let prepared = &prepared;
+            scope.spawn(move || {
+                let mut facts = Facts::default();
+                for id in (0..rows).cycle().take(rows * 2) {
+                    let hit = json!({"action":format!("case{id:04}"),"label":format!("item{id}=ok"),
+                        "items":[{"label":"global=ok"}]});
+                    prepared.classify(target, &hit, &mut facts);
+                    assert_eq!(facts.outcome, "matched");
+                }
+            });
+        }
+    });
+    assert_eq!(pool.counts(), (rows + 1, rows + 1));
+    let invalid = json!({"action":"case0000","label":"item191=wrong","items":[{"label":"bad"}]});
+    assert_eq!(
+        evaluate(&snapshot, "web", &invalid, false, None).outcome,
+        "invalid"
+    );
+    assert_eq!(pool.counts(), (rows + 1, rows + 1));
+}
+
+#[test]
 fn shared_domains_keep_optional_and_narrow_identity_terms_separate() {
     let values: Vec<_> = (0..257).map(|i| json!(format!("k{i}"))).collect();
     let s = plan(

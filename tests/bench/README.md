@@ -104,7 +104,11 @@ Run `python3 tests/bench/december.py ./target/release/opentp` for the bounded
 CI check. On Windows use `python`. Add `--full` to include 10,000 events,
 1,000 named types, all client thresholds and 200-item orders. Use
 `--only reading`, `--only generation`, `--only migration`, `--only diff`,
-`--only composites` or `--only wide` to isolate suites. The full set defaults
+`--only composites`, `--only templates` or `--only wide` to isolate suites.
+The templates workload cycles through 256 events and varies the number of
+distinct templates across the former cache boundary. One and four workers
+must produce the same per-event counts from identical input bytes.
+The full set defaults
 to five observations per read-only operation. Override with `--repeat N`.
 Use a release build, idle hardware and a fresh output file for comparisons.
 

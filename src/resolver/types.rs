@@ -27,6 +27,7 @@ pub struct Registry {
     // Hot checks inside objects, array items and captures can't rely on
     // top-level recognition. Share one lookup across uses of a large enum.
     pub(crate) membership: HashMap<String, HashSet<Value>>,
+    pub(crate) templates: crate::validation::structured::Templates,
 }
 #[derive(Clone, Debug)]
 pub struct Definition {

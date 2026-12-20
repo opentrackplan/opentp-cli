@@ -75,6 +75,9 @@ impl Snapshot {
             .sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         let mut keys = HashMap::new();
         let mut aliases = HashMap::new();
+        if plan.profile() == crate::Spec::December {
+            plan.types.templates = crate::validation::structured::Templates::from_plan(&plan);
+        }
         for (i, e) in plan.events.iter().enumerate() {
             if e.raw()["key"].is_string() {
                 keys.entry(e.key.clone()).or_insert(i);

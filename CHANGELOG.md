@@ -26,6 +26,7 @@ Candidate 0.18.0 reviewed on 2026-12-20.
 - December replaces dictionary definitions and `dict` with `type` references. Resolved exports carry built-in types and optional `typeId`. Full exports include `types` and `typeSources`. Rebuild consumers that read definition maps or rely on per-event enum names.
 - September and November plans remain readable without conversion, including their dictionary tools. Plain `migrate` retains the January to September route. January remains a migration input only.
 - Reuse large finite sets in recognition and overlap checks. Compress the verified reference assets during the release build and inflate them only when requested. Record executable sizes and signed differences in CI.
+- Share compiled payload templates across coverage workers. Each distinct template is compiled on first use and released with the loaded plan.
 
 ### Fixed
 

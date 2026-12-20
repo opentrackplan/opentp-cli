@@ -159,7 +159,7 @@ pub(crate) fn assess(
     if plan.profile() == crate::Spec::December {
         let eval = Evaluator {
             domains: &plan.dicts,
-            membership: Some(&plan.types.membership),
+            registry: Some(&plan.types),
             checks: Some(&checks),
             definitions: &plan.spec()["checks"],
         };

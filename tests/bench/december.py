@@ -436,6 +436,35 @@ def composites():
                         assert result == control
 
 
+def templates():
+    # Keep the stream byte-identical across the old thread-local cache boundary.
+    # Prefix length varies, and all templates accept the very same string.
+    count = 256
+    cycles = 32 if opts.full else 4
+    label = "a" * count + "!"
+    cycle = "".join(json.dumps({"event_name": f"action_{i:05d}", "label": label}) + "\n"
+                    for i in range(count))
+    for different in ([1, 128, 129, 256] if opts.full else [129]):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            setup(root, {"label": {"type": "string"}}, count, lambda i: {
+                "label": {"template": "a" * (1 + i % different) + "{end}",
+                          "fragments": {"end": {"type": "string", "minLength": 1}}}
+            })
+            write(root, "rows.jsonl", cycle * cycles)
+            case = f"C1/patterns{different}"
+            emit(fixture=case, rows=count * cycles, input=sha((cycle * cycles).encode()),
+                 sha256=digest(root))
+            for workers in [1, 4]:
+                data, _ = samples(case + f"/workers{workers}", root, "coverage", "rows.jsonl",
+                                  "--target", "web", "--json", "--workers", str(workers), stable=False)
+                doc = json.loads(data)
+                assert doc["run"]["complete"] and doc["source"]["peakQueueBytes"] <= 16 * 1024**2
+                assert doc["traffic"]["records"] == doc["traffic"]["matchedCurrent"] == count * cycles
+                assert [(e["key"], e["currentHits"]) for e in doc["events"]] == [
+                    (f"action_{i:05d}", cycles) for i in range(count)]
+
+
 def wide():
     for mode in ("shared", "inline"):
         with tempfile.TemporaryDirectory() as tmp:
@@ -458,7 +487,7 @@ def wide():
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
-    suites = (reading, generation, diff, migration, composites, wide)
+    suites = (reading, generation, diff, migration, composites, templates, wide)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--full", action="store_true")
