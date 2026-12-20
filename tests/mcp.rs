@@ -502,3 +502,211 @@ fn configured_site_is_terminal_only_and_does_not_block_other_tools() {
     assert!(snapshot.call(groups, "describe_plan", &json!({})).is_ok());
     assert!(!dir.path().join("build").exists());
 }
+
+fn rpc(server: &mut Server, method: &str, params: Value) -> Value {
+    server
+        .respond(&json!({"id":17,"jsonrpc":"2.0","method":method,"params":params}))
+        .unwrap()
+}
+
+#[test]
+fn december_discovery_follows_the_profile_and_requires_explicit_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    copy(Path::new("tests/data/december/orchard"), root);
+    let (store, _) = start(root).unwrap();
+    let mut server = Server::new(store, Groups::all());
+    let tools = rpc(&mut server, "tools/list", json!({}));
+    let names = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(names.len(), 10);
+    assert!(
+        names.contains(&"get_type")
+            && names.contains(&"list_types")
+            && !names.contains(&"get_dictionary")
+    );
+    let desc = rpc(&mut server, "tools/call", json!({"name":"describe_plan"}));
+    let data = &desc["result"]["structuredContent"];
+    assert_eq!(data["counts"]["types"], 7, "{desc}");
+    assert_eq!(data["typesRoot"], "types");
+    assert_eq!(data["catalog"]["auth_method"]["typeId"], "AuthMethod");
+    assert_eq!(
+        data["catalog"]["items"]["items"]["properties"]["price"]["typeId"],
+        "Amount"
+    );
+    for key in [
+        "dict",
+        "typeLimits",
+        "typeParents",
+        "titleFrom",
+        "dictionariesRoot",
+    ] {
+        assert!(!data.to_string().contains(&format!("\"{key}\"")), "{data}");
+    }
+    let errors = [
+        json!({"section":"bad","id":"AuthMethod"}),
+        json!({"limit":0,"id":"Amount"}),
+        json!({"id":"Amount","path":"bad"}),
+        json!({"id":"Missing"}),
+        json!({}),
+    ];
+    for args in errors {
+        let reply = rpc(
+            &mut server,
+            "tools/call",
+            json!({"name":"get_type","arguments":args}),
+        );
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+    }
+    let (store, _) = start(root).unwrap();
+    let mut restricted = Server::new(store, Groups::new(["search"]));
+    assert_eq!(
+        rpc(
+            &mut restricted,
+            "tools/call",
+            json!({"name":"get_type","arguments":{"id":"Product"}})
+        )["error"]["code"],
+        -32602
+    );
+    // Replace the entire project. An already advertised type API must
+    // never claim success against a dictionary project.
+    fs::rename(root.join("events"), root.join("old-events")).unwrap();
+    copy(Path::new("tests/data/coverage-valid"), root);
+    let stale = rpc(&mut server, "tools/call", json!({"name":"list_types"}));
+    assert!(stale.to_string().contains("tools/list"), "{stale}");
+    let refreshed = rpc(&mut server, "tools/list", json!({})).to_string();
+    assert!(refreshed.contains("get_dictionary") && !refreshed.contains("\"get_type\""));
+    assert_eq!(
+        rpc(&mut server, "tools/call", json!({"name":"list_types"}))["error"]["code"],
+        -32602
+    );
+}
+
+#[test]
+fn december_members_uses_search_and_cursor_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    copy(Path::new("tests/data/december/orchard"), root);
+    let (mut store, _) = start(root).unwrap();
+    let s = store.current().unwrap();
+    let call = |name, args: Value| s.call(Groups::all(), name, &args).unwrap();
+    let first = call("list_types", json!({"limit":1,"query":"Auth"}));
+    assert_eq!(first["count"], 2);
+    assert_eq!(first["types"][0]["id"], "AuthMethod");
+    assert!(
+        s.call(
+            Groups::all(),
+            "list_types",
+            &json!({"cursor":first["nextCursor"],"limit":1})
+        )
+        .is_err()
+    );
+    let second = call(
+        "list_types",
+        json!({"query":"Auth","cursor":first["nextCursor"],"limit":1}),
+    );
+    assert_eq!(second["types"][0]["parent"], "AuthMethod");
+    let amount = call("get_type", json!({"id":"Amount","section":"uses"}));
+    let uses = amount["uses"].as_array().unwrap();
+    assert!(uses.iter().any(|u| u["typeId"] == "Product"), "{amount}");
+    assert!(
+        uses.iter()
+            .any(|u| u["key"] == "checkout::purchase" && u["inherited"] == true),
+        "{amount}"
+    );
+    let product = call("get_type", json!({"id":"Product"}));
+    assert_eq!(product["memberCount"], 4);
+    assert_eq!(
+        product["members"][1]["effective"]["minimum"].as_f64(),
+        Some(0.0)
+    );
+    for term in ["Product", "product_id", "quantity", "variant"] {
+        assert_eq!(s.ranked(term, 1)[0].0.key, "checkout::purchase");
+    }
+    let auth = call("get_type", json!({"id":"AuthMethod","limit":1}));
+    assert_eq!(auth["members"], json!(["email"]));
+    for args in [
+        json!({"id":"Amount","limit":1}),
+        json!({"id":"AuthMethod","limit":2}),
+        json!({"id":"AuthMethod","section":"uses","limit":1}),
+    ] {
+        let mut a = args;
+        a["cursor"] = auth["nextCursor"].clone();
+        assert!(s.call(Groups::all(), "get_type", &a).is_err());
+    }
+    let next = json!({"id":"AuthMethod","cursor":auth["nextCursor"],"limit":1});
+    assert_eq!(call("get_type", next.clone())["members"], json!(["google"]));
+    let path = root.join("types/AuthMethod.yaml");
+    let time = path.metadata().unwrap().modified().unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    fs::write(&path, original.replace("email", "phone")).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    let s = store.current().unwrap();
+    assert!(
+        s.call(Groups::all(), "get_type", &next)
+            .unwrap_err()
+            .contains("stale")
+    );
+    assert_eq!(
+        s.call(Groups::all(), "get_type", &json!({"id":"AuthMethod"}))
+            .unwrap()["members"][0],
+        "phone"
+    );
+    fs::write(&path, "opentp: [").unwrap();
+    assert!(store.current().is_err());
+    fs::write(&path, original).unwrap();
+    assert!(
+        store
+            .current()
+            .unwrap()
+            .call(Groups::all(), "get_type", &next)
+            .is_err()
+    );
+}
+
+#[test]
+fn december_type_pages_bound_the_full_rpc_response() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    copy(Path::new("tests/data/december/orchard"), root);
+    let members = (0..24000)
+        .map(|i| format!("member-{i:05}-{}", "x".repeat(34)))
+        .collect::<Vec<_>>();
+    fs::write(
+        root.join("types/Large.yaml"),
+        format!("opentp: 2026-12\ntype: string\nenum: {}\n", json!(&members)),
+    )
+    .unwrap();
+    let (store, _) = start(root).unwrap();
+    let mut server = Server::new(store, Groups::all());
+    let mut args = json!({"id":"Large","limit":5000});
+    let mut read = 0;
+    loop {
+        let reply = rpc(
+            &mut server,
+            "tools/call",
+            json!({"name":"get_type","arguments":args}),
+        );
+        assert!(reply.to_string().len() <= MAX_BYTES);
+        let data = &reply["result"]["structuredContent"];
+        assert_eq!(data["memberCount"], members.len(), "{reply}");
+        for v in data["members"].as_array().unwrap() {
+            assert_eq!(v, &members[read]);
+            read += 1;
+        }
+        let Some(cursor) = data.get("nextCursor") else {
+            break;
+        };
+        args["cursor"] = cursor.clone();
+    }
+    assert_eq!(read, members.len());
+}

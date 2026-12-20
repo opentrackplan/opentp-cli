@@ -18,7 +18,7 @@ Run `opentp --version`. For these instructions use [CLI 0.18.x](/cli/getting-sta
 | [Codex CLI](https://developers.openai.com/codex/skills/) | `.agents/skills/opentp-tracking-plan` | `$opentp-tracking-plan Review the tracking ticket` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/opentp-tracking-plan` | `/opentp-tracking-plan Review the tracking ticket` |
 
-Choose one destination or copy the same source twice. For Claude Code, change `.agents` to `.claude` in the examples. The Claude Code path follows its documentation. The live agent trials for this release cover Codex CLI only.
+Choose one destination or copy the same source twice. For Claude Code, change `.agents` to `.claude` in the examples. Offline tests exercise both installation paths and the example commands. They do not invoke a hosted agent.
 
 ### macOS and Linux
 
@@ -80,7 +80,7 @@ opentp validate --root tracking --offline --json
 Save the following as `batch.yaml` beside the tracking directory. A table or a ticket can supply the same information. Keep the mapping back to each original row in the review.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: auth::logout
   taxonomy: {area: auth, event: logout}
@@ -110,6 +110,10 @@ printf '%s\n' '{"event_name":"login"}' | opentp match - --root tracking --target
 A second review should recognize the existing event and propose zero new files. Repeating an [import](/cli/import) with `--force` is a replacement.
 
 ## Verify the application
+
+For a December plan, ask the agent to read the declared types before proposing a new field. A useful request is “Find the enum shared by login and signup. Show every use of it, including derived types. Explain what would change in the generated Android API if we removed one value. Leave the working tree unchanged.” With MCP, `list_types` and `get_type` expose definitions, members and uses. Earlier profiles retain the dictionary tools.
+
+For an invalid purchase, ask for a synthetic reproduction. An issue with `segments: ["items", 1, "price"]` identifies the second product. Check the effective lower bound and both reported source paths. Revalidate the proposal and regenerate the preview after a type edit.
 
 Review [diff](/cli/diff) and [overlap](/cli/overlap) on a disposable working tree. Test old hits with and without `--current-only`. Check the [generated client](/cli/generate) with `--offline --check`. With permission to run the consumer tests, capture a real generated function call with a synthetic tracker double. Pass the logical payload it emitted to [match](/cli/match). For Snowplow, check the vendor mapping too.
 

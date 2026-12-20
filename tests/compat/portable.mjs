@@ -191,6 +191,44 @@ try {
   } finally {
     await legacy.stop();
   }
+  for (const name of ["orchard", "labels"]) {
+    const root = join("tests/data/december", name);
+    const plan = execFileSync(builder, [root]);
+    const info = JSON.parse(plan);
+    assert.equal(info.format, 2);
+    assert(info.types && !info.dictionaries);
+    const reference = await serve(binary, root);
+    try {
+      const { generation } = await (await fetch(reference.address + "/api/plan")).json();
+      const cases = JSON.parse(readFileSync(root + ".json", "utf8"));
+      for (const target of portable.load(plan, version)) {
+        for (const currentOnly of [false, true]) {
+          for (const { id, input, outcome } of cases) {
+            const raw = JSON.stringify(input);
+            const url = reference.address + "/api/match?" + new URLSearchParams({ target, currentOnly, generation });
+            const response = await fetch(url, {
+              method: "POST", headers: { Origin: reference.address, "Content-Type": "application/json" }, body: raw,
+            });
+            assert.equal(response.status, 200);
+            const { generation: actual, ...report } = await response.json();
+            assert.equal(actual, generation);
+            assert.equal(report.outcome, outcome, name + "/" + id);
+            assert.deepEqual(portable.match(target, currentOnly, raw), report, name + "/" + id);
+            checked++;
+          }
+        }
+      }
+      for (const q of ["AuthMethod", "price", "variant", "Amount", "Product", "DisplayName", "Open"]) {
+        const { generation: actual, ...result } = await (await fetch(
+          reference.address + "/api/search?" + new URLSearchParams({ q, generation }))).json();
+        assert.equal(actual, generation);
+        assert.deepEqual(portable.search(q), result);
+        checked++;
+      }
+    } finally {
+      await reference.stop();
+    }
+  }
   console.log(JSON.stringify({ version, checked, stats, wasmSize }));
 } finally {
   await server.stop();

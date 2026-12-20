@@ -22,7 +22,7 @@ impl Source {
     }
     pub fn root(p: &Plan, segments: &[&str]) -> Self {
         Self::new(
-            if p.root.join("opentp.yml").is_file() {
+            if p.root_yml {
                 "opentp.yml"
             } else {
                 "opentp.yaml"

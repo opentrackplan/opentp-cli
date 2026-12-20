@@ -123,14 +123,20 @@ fn initialize(groups: Groups, params: &Value) -> Result<Value, Value> {
 pub struct Server {
     store: Store,
     groups: Groups,
+    december: bool,
     tools: Vec<Value>,
 }
+const REFRESH: &str = "The plan profile changed. Refresh tools/list or restart the MCP session.";
 impl Server {
     pub fn new(store: Store, groups: Groups) -> Self {
+        let december = store
+            .installed()
+            .is_some_and(|s| s.plan.profile() == crate::Spec::December);
         Self {
             store,
             groups,
-            tools: groups.tools(),
+            december,
+            tools: groups.tools_for(december),
         }
     }
     fn call(&mut self, params: &Value) -> Result<Value, Value> {
@@ -160,6 +166,11 @@ impl Server {
         let mut invoke = || -> Result<Value, String> {
             catalog::validate(tool, &mut args)?;
             let snapshot = self.store.current()?;
+            if self.groups.describe
+                && self.december != (snapshot.plan.profile() == crate::Spec::December)
+            {
+                return Err(REFRESH.into());
+            }
             let mut data = snapshot.call(self.groups, name, &args)?;
             let content = if name == "generate" {
                 data.as_object_mut()
@@ -194,6 +205,9 @@ impl Server {
             return Err(missing(format!("Resource not found: {uri}")));
         };
         let plan = self.store.current().map_err(|e| error(-32603, e))?;
+        if self.december != (plan.plan.profile() == crate::Spec::December) {
+            return Err(error(-32603, REFRESH));
+        }
         let data = plan.call(self.groups, tool, &args).map_err(missing)?;
         let text = encoded(&data).map_err(|e| error(-32603, e))?;
         Ok(
@@ -209,7 +223,15 @@ impl Server {
             "server/discover" if modern => {
                 json!({"supportedVersions":[REVISION],"capabilities":g.capabilities(),"instructions":g.instructions()})
             }
-            "tools/list" => json!({"tools":self.tools}),
+            "tools/list" => {
+                // Discovery stays available during a load error. No call can
+                // read plan data until the store installs a valid snapshot.
+                if let Ok(s) = self.store.current() {
+                    self.december = s.plan.profile() == crate::Spec::December;
+                    self.tools = g.tools_for(self.december);
+                }
+                json!({"tools":self.tools})
+            }
             "tools/call" => self.call(params)?,
             "resources/list" if g.describe => {
                 json!({"resources":[{"uri":SUMMARY,"name":"plan-summary","title":"Tracking plan summary","description":"The same as describe_plan","mimeType":"application/json"}]})

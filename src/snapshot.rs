@@ -31,6 +31,8 @@ pub struct Snapshot {
     keys: HashMap<String, usize>,
     aliases: HashMap<String, Option<usize>>,
     search: OnceLock<TrigramIndex>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) type_index: OnceLock<crate::type_info::Index>,
     validation: OnceLock<(Vec<Issue>, Vec<String>)>,
     overlap: OnceLock<OverlapIndex>,
 }
@@ -109,6 +111,8 @@ impl Snapshot {
             search: OnceLock::new(),
             validation: OnceLock::new(),
             overlap: OnceLock::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            type_index: OnceLock::new(),
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -314,6 +318,20 @@ impl Store {
             self.generation + 1,
             self.inspection,
         )?;
+        // A partial registry would make valid references disappear from
+        // discovery and let consumers inspect an unrelated effective shape.
+        if snap.plan.profile() == crate::Spec::December
+            && snap.plan.dict_errors.iter().any(Issue::is_error)
+        {
+            return Err(crate::diagnostics::format::errors(
+                &snap
+                    .plan
+                    .dict_errors
+                    .iter()
+                    .filter(|i| i.is_error())
+                    .collect::<Vec<_>>(),
+            ));
+        }
         let signature = self.signature(&snap.plan)?;
         if before != signature {
             return Err("Plan changed while reading. Retry the request.".into());

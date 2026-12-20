@@ -11,7 +11,7 @@ Use the local `opentp` CLI for evidence. Read just the relevant workflow below. 
 
 1. Honor the requested mode. **Review only** leaves the user's tree untouched. For a **draft**, use a disposable copy or the specifically requested destination. **Apply** only the agreed edits. Existing approval for that scope is sufficient. Stop for a new overwrite, new personal data or a material change in scope.
 2. Locate the intended `opentp.yaml` and `opentp.cli.yaml` (also `.yml`) and any explicitly selected settings. If roots compete, ask which to use. Check `opentp --version` against the local `cli` range. If missing, point to the matching [CLI release](https://github.com/opentrackplan/opentp-cli/releases). Never install, loosen a pin or change host settings implicitly.
-3. With `plan:` in application settings, inspect the referenced plan locally. Propose contract edits in its source repository, never in the cache. If a pin is missing, report that a trusted maintainer can populate it separately with `opentp validate`. A broken or old plan is not a blank directory. Preserve `2026-09` or `2026-11` headers throughout. For `2026-01`, recommend a separate `opentp migrate --to 2026-11 --dry-run --json` on a copy.
+3. Read the actual `opentp` header. Preserve `2026-09`, `2026-11` or `2026-12` on every document. Treat `2026-01` as a separate migration task. Preview with `opentp migrate --to 2026-12 --dry-run --json` on a copy, then review presence, names, generated API changes and the CLI pin. With `plan:`, propose edits in the source repository. Leave the cache alone. A trusted maintainer can populate a missing pin separately.
 4. For an existing plan, establish a baseline with `opentp validate --offline --json`. Run from the selected root or pass `--root` explicitly. Keep existing warnings separate. If `complete` is false, name skipped check IDs and report incomplete validation. Never enable webhooks or fetch a pin implicitly.
 
 ## Choose a workflow
@@ -20,7 +20,9 @@ Use the local `opentp` CLI for evidence. Read just the relevant workflow below. 
 - [Review a ticket, spreadsheet or YAML batch](references/import.md)
 - [Change an event, verify a client or explain event coverage](references/change.md)
 
-Use targeted reads. With matching local MCP, check enabled tools and use `describe_plan`, `search_events` and `get_event` as available. Resolve a unique alias to its canonical owner. Follow `nextCursor` for a large dictionary. Never infer absence from a truncated page. Restart reads on a changed `opentp.dev/planRevision`. Without MCP, use relevant files and `opentp generate json --offline` with target and taxonomy filters. Add `--full` for history. Filter large outputs locally.
+With local MCP, check enabled tools and use `describe_plan`, `search_events` and `get_event`. Resolve a unique alias to its canonical owner. In December use `list_types`, then `get_type` with `section` set to `members` or `uses`. Earlier profiles use `list_dictionaries` and `get_dictionary`. Follow `nextCursor` with the same arguments. Restart reads on a changed `opentp.dev/planRevision`. Refresh `tools/list` after switching profiles.
+
+Without MCP, read relevant files and filter `opentp generate json --offline` locally by target and taxonomy. Add `--full` for history and type sources. Keep real plans and traffic local. Use synthetic data for examples.
 
 ## Protect the source
 

@@ -8,7 +8,7 @@ impl Groups {
     pub fn enabled(self, name: &str) -> bool {
         match name {
             "describe_plan" | "get_event" | "list_dictionaries" | "get_dictionary"
-            | "suggest_event" => self.describe,
+            | "list_types" | "get_type" | "suggest_event" => self.describe,
             "search_events" => self.search,
             "validate_event_draft" | "validate_plan" | "preview_import" => self.validate,
             "generate" => self.generate,
@@ -16,9 +16,20 @@ impl Groups {
         }
     }
     pub fn tools(self) -> Vec<Value> {
+        self.tools_for(false)
+    }
+    pub fn tools_for(self, december: bool) -> Vec<Value> {
         let mut tools: Vec<Value> =
             serde_json::from_str(include_str!("tools.json")).expect("MCP tool declarations");
-        tools.retain(|d| self.enabled(text(&d["name"])));
+        tools.retain(|d| {
+            let name = text(&d["name"]);
+            self.enabled(name)
+                && match name {
+                    "list_types" | "get_type" => december,
+                    "list_dictionaries" | "get_dictionary" => !december,
+                    _ => true,
+                }
+        });
         if !self.describe {
             for tool in &mut tools {
                 match text(&tool["name"]) {

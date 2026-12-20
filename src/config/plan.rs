@@ -20,6 +20,7 @@ pub(crate) type Reader<'a> = dyn FnMut(&Path) -> Result<Document, String> + 'a;
 
 pub struct Plan {
     pub root: PathBuf,
+    pub(crate) root_yml: bool,
     pub config: Value,
     pub settings: Value,
     pub settings_path: Option<PathBuf>,
@@ -90,6 +91,7 @@ impl Plan {
         );
         Self {
             root: root.into(),
+            root_yml: !root.as_os_str().is_empty() && root.join("opentp.yml").is_file(),
             config,
             settings,
             settings_path,

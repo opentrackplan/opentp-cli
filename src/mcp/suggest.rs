@@ -114,7 +114,9 @@ fn requirements(p: &Plan) -> Value {
             if f["enum"].is_array() {
                 item["enum"] = f["enum"].clone()
             }
-            if f["dict"].is_string() {
+            if p.profile() == crate::Spec::December && f["typeId"].is_string() {
+                item["typeId"] = f["typeId"].clone();
+            } else if f["dict"].is_string() {
                 item["dict"] = f["dict"].clone()
             }
             // Group only equivalent requirements. Different targets may

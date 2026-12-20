@@ -28,7 +28,7 @@ impl State {
         let bytes = &self.buffer;
         if matches!(req, Request::Load) {
             let engine = Engine::load(bytes)?;
-            let info = json!({"cli":VERSION,"targets":engine.targets()});
+            let info = json!({"cli":VERSION,"format":super::FORMAT,"targets":engine.targets()});
             self.engine = Some(engine);
             return Ok(info);
         }

@@ -8,7 +8,8 @@ tests/clients/** text eol=lf
 src/mcp/tools.json text eol=lf
 schemas/**/*.json text eol=lf
 tests/compat/*.json text eol=lf
-tests/data/spec-2026-11.json text eol=lf
+tests/data/spec-*.json text eol=lf
+tests/data/december/** text eol=lf
 tests/compat/*.mjs text eol=lf
 # Migration creates this settings file with LF and keeps existing files' line endings.
 tests/data/migrate-2026-01.expected/opentp.cli.yaml text eol=lf

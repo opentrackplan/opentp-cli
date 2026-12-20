@@ -17,7 +17,7 @@ pub const MAX_PLAN: usize = 4 * 1024 * 1024;
 pub const MAX_HIT: usize = 64 * 1024;
 pub const MAX_QUERY: usize = 1024;
 pub const MAX_REPLY: usize = 512 * 1024;
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +27,10 @@ struct Input {
     opentp: String,
     spec: Value,
     bindings: Value,
+    // Keep source diagnostics exact without shipping host filenames.
+    root_yml: bool,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    short_types: std::collections::BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Dictionaries::is_empty")]
     dictionaries: Dictionaries,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -71,6 +75,13 @@ pub fn project(root: &Path) -> Result<Vec<u8>, String> {
         opentp: plan.profile().version().into(),
         spec: plan.source_config()["spec"].clone(),
         bindings: bindings.clone(),
+        root_yml: plan.root_yml,
+        short_types: plan
+            .view()
+            .types()
+            .filter(|(_, d)| d.file.ends_with(".yml"))
+            .map(|(id, _)| id.to_owned())
+            .collect(),
         dictionaries: if plan.profile() == crate::Spec::December {
             Default::default()
         } else {
@@ -146,6 +157,23 @@ impl Engine {
             None,
             None,
         );
+        plan.root_yml = input.root_yml;
+        if input
+            .short_types
+            .iter()
+            .any(|name| !input.types.contains_key(name))
+        {
+            return Err(INVALID);
+        }
+        let safe = |path: &Path| {
+            path.components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+        };
+        let types_dir = plan.types_dir();
+        let events_dir = plan.events_dir();
+        if !safe(&types_dir) || !safe(&events_dir) {
+            return Err(INVALID);
+        }
         if input.opentp == SPEC_VERSION {
             if !input.dictionaries.is_empty() {
                 return Err(INVALID);
@@ -155,7 +183,13 @@ impl Engine {
                     .types
                     .into_iter()
                     .map(|(id, v)| {
-                        let name = format!("types/{id}.yaml");
+                        let ext = if input.short_types.contains(&id) {
+                            "yml"
+                        } else {
+                            "yaml"
+                        };
+                        let name =
+                            crate::config::files::slash(&types_dir.join(format!("{id}.{ext}")));
                         (id, (name, v))
                     })
                     .collect(),
@@ -198,7 +232,7 @@ impl Engine {
             }
             plan.events.push(Event {
                 key: key.into(),
-                file: Default::default(),
+                file: events_dir.join(&row.path),
                 path: row.path,
                 doc: json!({"event":row.event,"opentp":input.opentp}),
                 taxonomy: row.taxonomy,

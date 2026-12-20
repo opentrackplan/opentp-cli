@@ -394,7 +394,7 @@ impl Registry {
         if let Some(schema) = ev["payload"].get_mut("schema") {
             map(schema, path("spec.events.payload.schema"), "any")
         }
-        if let Some(schema) = ev["pii"].get_mut("schema") {
+        if let Some(schema) = ev.get_mut("pii").and_then(|v| v.get_mut("schema")) {
             map(schema, path("spec.events.pii.schema"), "scalar")
         }
         if let Some(targets) = spec.get_mut("targets").and_then(Value::as_object_mut) {
@@ -414,7 +414,7 @@ impl Registry {
             }
         }
         for k in ["kind", "masker"] {
-            if let Some(def) = spec["events"]["pii"].get_mut(k) {
+            if let Some(def) = spec["events"].get_mut("pii").and_then(|v| v.get_mut(k)) {
                 apply(def, path(&format!("spec.events.pii.{k}")), "string")
             }
         }

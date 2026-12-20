@@ -15,6 +15,34 @@ pub(crate) fn reference(s: &crate::snapshot::Snapshot, q: &str) -> Value {
         .map(|(e, _, _)| &e.key)
         .collect::<Vec<_>>();
     let query = crate::search::normalize(q);
+    if s.plan.profile() == crate::Spec::December {
+        let names = s
+            .plan
+            .view()
+            .types()
+            .filter(|(id, def)| {
+                [
+                    *id,
+                    crate::model::text(&def.field["title"]),
+                    crate::model::text(&def.field["type"]),
+                    crate::model::text(&def.source["type"]),
+                ]
+                .iter()
+                .any(|name| normalize(name).contains(&query))
+                    || def.field["dict"]
+                        .as_str()
+                        .and_then(|id| s.plan.dicts.get(id))
+                        .is_some_and(|vals| {
+                            vals.iter().any(|v| normalize(&display(v)).contains(&query))
+                        })
+                    || ["properties", "fragments"].iter().any(|k| {
+                        entries(&def.field[*k]).any(|(name, _)| normalize(name).contains(&query))
+                    })
+            })
+            .map(|(id, _)| id)
+            .collect::<std::collections::BTreeSet<_>>();
+        return serde_json::json!({"keys":keys,"dictionaries":[],"types":names});
+    }
     let names = s
         .plan
         .dicts
@@ -234,6 +262,12 @@ pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> 
     for (name, v) in entries(&e.taxonomy) {
         parts.push(name.clone());
         scalar(v, &mut parts);
+        if p.profile() == crate::Spec::December {
+            let f = &p.defs()[name];
+            for k in ["typeId", "title", "description", "typeParents"] {
+                scalar(&f[k], &mut parts);
+            }
+        }
     }
     for a in array(&e.raw()["aliases"]) {
         scalar(&a["key"], &mut parts);
@@ -245,6 +279,10 @@ pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> 
             for (name, f) in shape.fields {
                 parts.push(name.to_owned());
                 let field = &f.field;
+                if p.profile() == crate::Spec::December {
+                    named_field(field, &mut parts, &mut dicts, false);
+                    continue;
+                }
                 for k in ["name", "title", "description"] {
                     scalar(&field[k], &mut parts);
                 }
@@ -262,7 +300,9 @@ pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> 
         }
     }
     for id in dicts {
-        if let Some(values) = p.dicts.get(&id) {
+        if let Some(values) = p.dicts.get(&id)
+            && (p.profile() != crate::Spec::December || values.len() <= 128)
+        {
             parts.extend(values.iter().map(display));
         }
     }
@@ -272,6 +312,38 @@ pub fn plan_document(p: &crate::config::plan::Plan, e: &crate::model::Event) -> 
         .into_iter()
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn named_field(
+    f: &Value,
+    parts: &mut Vec<String>,
+    domains: &mut IndexSet<String>,
+    parent_private: bool,
+) {
+    for k in ["name", "title", "typeId", "typeParents", "description"] {
+        scalar(&f[k], parts);
+    }
+    let private = parent_private || f["pii"].is_object();
+    if !private {
+        if !crate::inspection::protected(f) {
+            scalar(&f["value"], parts);
+        }
+        if array(&f["enum"]).len() <= 128 {
+            scalar(&f["enum"], parts);
+        }
+        if let Some(id) = f["dict"].as_str() {
+            domains.insert(id.into());
+        }
+    }
+    if let Some(item) = f.get("items") {
+        named_field(item, parts, domains, private);
+    }
+    for k in ["properties", "fragments"] {
+        for (name, child) in entries(&f[k]) {
+            parts.push(name.clone());
+            named_field(child, parts, domains, private);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -41,8 +41,20 @@ impl Snapshot {
         let mut result = match name {
             "describe_plan" if groups.describe => inspect::describe(self, groups),
             "get_event" if groups.describe => inspect::event(self, args)?,
-            "list_dictionaries" if groups.describe => inspect::dictionaries(self),
-            "get_dictionary" if groups.describe => inspect::dictionary(self, args)?,
+            "list_dictionaries"
+                if groups.describe && self.plan.profile() != crate::Spec::December =>
+            {
+                inspect::dictionaries(self)
+            }
+            "get_dictionary" if groups.describe && self.plan.profile() != crate::Spec::December => {
+                inspect::dictionary(self, args)?
+            }
+            "list_types" if groups.describe && self.plan.profile() == crate::Spec::December => {
+                crate::type_info::list(self, args)?
+            }
+            "get_type" if groups.describe && self.plan.profile() == crate::Spec::December => {
+                crate::type_info::detail(self, args)?
+            }
             "suggest_event" if groups.describe => suggest::suggest(self, &args["taxonomy"])?,
             "search_events" if groups.search => inspect::search(self, args)?,
             "validate_event_draft" if groups.validate => validate::event(self, args)?,

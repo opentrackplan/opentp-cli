@@ -143,6 +143,34 @@ try {
   assert.equal(JSON.parse(execute(verify)).events, 1);
   execute(positive);
   execute(negative, 1);
+  const orchard = join(temp, "orchard");
+  cpSync("tests/data/december/orchard", orchard, { recursive: true });
+  const hits = JSON.parse(readFileSync("tests/data/december/orchard.json", "utf8"));
+  const input = JSON.stringify(hits.find((v) => v.id === "second-price").input);
+  const invalid = JSON.parse(command(orchard, binary,
+    ["match", "-", "--target", "web", "--current-only", "--expect", "checkout::purchase", "--json"], 1, input));
+  assert.equal(invalid.outcome, "invalid");
+  const issue = invalid.matches[0].issues[0];
+  assert.deepEqual(issue.segments, ["items", 1, "price"]);
+  assert.equal(issue.source.file, "types/Amount.yaml");
+  assert.equal(issue.useSource.file, "events/shop/checkout/purchase.yaml");
+  const proposalFile = join(temp, "typed.yaml");
+  writeFileSync(proposalFile, JSON.stringify({
+    opentp: "2026-12",
+    event: { key: "auth::logout", taxonomy: { application: "shop", area: "auth", action: "logout" },
+      payload: { schema: { application_id: { value: "shop" }, event_name: { value: "logout" } } } },
+  }));
+  const previewArgs = ["import", proposalFile, "--json", "--dry-run"];
+  const typed = JSON.parse(command(orchard, binary, previewArgs));
+  const authMethod = join(orchard, "types", "AuthMethod.yaml");
+  writeFileSync(authMethod, readFileSync(authMethod, "utf8").replace("email", "phone"));
+  const changed = files(orchard);
+  const fresh = JSON.parse(command(orchard, binary, previewArgs));
+  assert.ok(fresh.previewId && fresh.previewId !== typed.previewId);
+  command(orchard, binary, ["import", proposalFile, "--json", "--expect-preview", typed.previewId], false);
+  assert.deepEqual(files(orchard), changed);
+  const written = JSON.parse(command(orchard, binary, ["import", proposalFile, "--json", "--expect-preview", fresh.previewId]));
+  assert.deepEqual(written.writtenFiles, ["events/shop/auth/logout.yaml"]);
   console.log("Project skill install, upgrade, removal, conflict and first-event recipes passed");
 } finally {
   rmSync(temp, { recursive: true, force: true });

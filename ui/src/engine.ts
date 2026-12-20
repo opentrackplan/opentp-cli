@@ -51,7 +51,7 @@ export async function engine(module: WebAssembly.Module): Promise<Engine> {
     load(bytes, version) {
       targets = undefined
       const result = exchange(0, bytes)
-      if (result.cli !== version || !strings(result.targets) || !result.targets.length)
+      if (result.cli !== version || result.format !== 2 || !strings(result.targets) || !result.targets.length)
         throw new Error('Reference version mismatch')
       targets = result.targets
       return [...result.targets]
@@ -59,7 +59,12 @@ export async function engine(module: WebAssembly.Module): Promise<Engine> {
     search(query) {
       if (!targets) throw new Error('Reference unavailable')
       const result = exchange(1, raw(query, 1024, 'Invalid search query'))
-      if (!strings(result.keys) || !strings(result.dictionaries)) throw new Error('Invalid search response')
+      if (
+        !strings(result.keys) ||
+        !strings(result.dictionaries) ||
+        (result.types !== undefined && !strings(result.types))
+      )
+        throw new Error('Invalid search response')
       return result
     },
     match(target, current, text) {

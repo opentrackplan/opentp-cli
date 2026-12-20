@@ -92,6 +92,42 @@ pub fn describe(s: &Snapshot, groups: Groups) -> Value {
             "Use suggest_event for the path, key and skeleton. Validate locally and review the proposal before any write."
         }
     ]);
+    if p.profile() == crate::Spec::December {
+        let root = result
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("dictionariesRoot");
+        result["typesRoot"] = root.unwrap_or_default();
+        result["counts"] = json!({"events":p.events.len(),"types":p.types.declarations.len(),"loadProblems":s.problems.len()});
+        result["howTo"][1] = json!(
+            "Use list_types and get_type to inspect named types, enum members, object properties, fragments and affected events. A policy requires a field to be listed (specified), narrowed (restricted), or fixed to a constant (fixed)."
+        );
+        let compact = |fields: &mut Value| {
+            if let Some(fields) = fields.as_object_mut() {
+                for f in fields.values_mut() {
+                    *f = crate::type_info::compact(p, f);
+                }
+            }
+        };
+        for key in ["taxonomy", "catalog"] {
+            compact(&mut result[key]);
+        }
+        if let Some(common) = result["commonFields"].as_object_mut() {
+            for fields in common.values_mut() {
+                compact(fields);
+            }
+        }
+        if let Some(pii) = result["pii"].as_object_mut() {
+            if let Some(fields) = pii.get_mut("schema") {
+                compact(fields);
+            }
+            for key in ["kind", "masker"] {
+                if let Some(f) = pii.get_mut(key) {
+                    *f = crate::type_info::compact(p, f);
+                }
+            }
+        }
+    }
     result
 }
 pub fn search(s: &Snapshot, args: &Value) -> Result<Value, String> {
@@ -196,7 +232,11 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         let mut layers = json!({});
         for (name, field) in shape.fields {
             layers[name] = json!(field.layers());
-            fields[name] = field.field.into_owned();
+            fields[name] = if p.profile() == crate::Spec::December {
+                crate::type_info::compact(p, &field.field)
+            } else {
+                field.field.into_owned()
+            };
         }
         let mut keys = Value::Object(
             t.versions

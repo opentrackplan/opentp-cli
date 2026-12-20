@@ -69,4 +69,6 @@ pub mod search;
 mod serve;
 pub mod snapshot;
 pub mod transforms;
+#[cfg(not(target_arch = "wasm32"))]
+mod type_info;
 pub mod validation;

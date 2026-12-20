@@ -23,6 +23,8 @@ The eight rows have two safe additions, one duplicate, one existing event and fo
 
 ## Additional checks
 
+The [December worksheet](december.md) uses Orchard on a disposable copy. The executable skill recipe checks the nested source and a type-only edit between preview and apply. Search runs the same queries with November dictionaries and December types, plus direct lookups by nominal ID.
+
 - `init.rs`, `batch.rs`, `drafts.rs`, `offline.rs` and `protocol.rs` cover both supported headers where applicable. Unit tests in the Rust modules inject changes at publication boundaries.
 - `skill.mjs` runs the installation, upgrade and removal recipes in a nested disposable project for both host folders. It checks a collision, an existing backup, the release version and the first-event walkthrough. This verifies the files without launching a host.
 - `search.py` builds 72 events with distractors. It reports hit rates for 72 labelled queries across six groups and five separate negative queries. Exact keys and aliases must rank first. Supply several binary paths to compare them on the same files.

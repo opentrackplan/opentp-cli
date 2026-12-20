@@ -133,7 +133,7 @@ impl Signature {
         }))
     }
 
-    fn collect(&mut self, contents: bool) -> Result<(), String> {
+    fn collect(&mut self, contents: bool, types: Option<&Path>) -> Result<(), String> {
         // Canonical input order is independent of directory iteration and
         // scheduling. Hash every byte even if both size and mtime match.
         self.stamps
@@ -141,7 +141,10 @@ impl Signature {
         self.stamps.dedup_by(|a, b| a.0 == b.0);
         let fill = |entries: &mut [(PathBuf, Option<Stamp>)]| -> Result<(), String> {
             for (file, stamp) in entries {
-                *stamp = Self::read(file, contents)?;
+                *stamp = Self::read(
+                    file,
+                    contents || types.is_some_and(|root| file.starts_with(root)),
+                )?;
             }
             Ok(())
         };
@@ -203,7 +206,11 @@ impl Signature {
             track(file);
             Ok(())
         })?;
-        result.collect(contents)?;
+        // Local reference polling uses cheap event stamps. Type definitions
+        // affect every view, even after same-length edits with restored times.
+        let types =
+            (plan.profile() == crate::Spec::December).then(|| files::absolute(&plan.types_dir()));
+        result.collect(contents, types.as_deref())?;
         if contents {
             let mut id = Identity::default();
             id.add("opentp-plan-v1");

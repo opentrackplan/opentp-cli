@@ -79,7 +79,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 5000,
-          "description": "Up to 5,000 values per page, also bounded by encoded size."
+          "description": "Maximum rows, 100 by default and bounded by encoded size."
         },
         "cursor": {
           "type": "string",
@@ -91,6 +91,82 @@
       "required": [
         "name"
       ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_types",
+    "title": "List plan types",
+    "description": "Find reusable named types by ID, title or kind. Follow nextCursor with unchanged arguments.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Maximum rows, 100 by default and bounded by encoded size."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "description": "The nextCursor from the preceding page."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_type",
+    "title": "Get a plan type",
+    "description": "Read a declaration and its effective constraints. Request members for enum values, properties or fragments. Choose uses for direct and inherited references. Pass nextCursor with unchanged arguments or restart after a plan change.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "members",
+            "uses"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "Maximum rows, 100 by default and bounded by encoded size."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "description": "The nextCursor from the preceding page."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": true,

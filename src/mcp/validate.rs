@@ -252,7 +252,8 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
     }
     if checked.plan_problems > 0 {
         result["planProblems"] = checked.plan_problems.into();
-        result["planProblemsNote"]="opentp.yaml or dictionaries have problems that are not specific to this event: run validate_plan".into();
+        result["planProblemsNote"] =
+            "Run validate_plan to inspect problems in the plan or its shared definitions.".into();
     }
     Ok(result)
 }
