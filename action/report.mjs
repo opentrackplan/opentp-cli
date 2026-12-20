@@ -97,26 +97,28 @@ const property = (s) =>
     .replaceAll("\n", "%0A")
     .replaceAll(",", "%2C")
     .replaceAll(":", "%3A");
+const quantity = (n, label) => n + " " + label + (n === 1 ? "" : "s");
 function* details(validation, diff) {
+  // Put policy failures before ordinary warnings in the bounded report.
+  if (diff) {
+    for (const change of diff.changes)
+      if (change.category === "breaking") yield ["error", "Breaking change", [change.afterLocation]];
+    for (const pair of diff.newOverlaps)
+      yield [
+        "warning",
+        pair.reason === "newlyCurrent" ? "Overlap now affects both current versions" : "New overlap",
+        [pair.locations?.[0], pair.locations?.[1]],
+        pair.keys.map(safeKey),
+      ];
+  }
   if (validation)
     for (const rows of [validation.errors, validation.warnings]) {
       for (const row of rows)
-        yield [row.severity, reasons.get(row.code) ?? "Check tracking plan", row.location];
+        yield [row.severity, reasons.get(row.code) ?? "Check tracking plan", [row.location]];
     }
-  if (!diff) return;
-  for (const pair of diff.newOverlaps) {
-    const keys = pair.keys.map(safeKey);
-    for (let i = 0; i < 2; i++)
-      yield ["warning", "New overlap · related event", pair.locations?.[i], keys[i] + " and " + keys[1 - i]];
-  }
-  for (const change of diff.changes) {
-    if (["documentation", "compatible"].includes(change.category)) continue;
-    yield [
-      change.category === "breaking" ? "error" : "notice",
-      change.category === "breaking" ? "Breaking change" : "Review change",
-      change.afterLocation,
-    ];
-  }
+  if (diff)
+    for (const change of diff.changes)
+      if (change.category === "review") yield ["notice", "Review change", [change.afterLocation]];
 }
 export async function render(report, repo) {
   const { outputs: o, validation: v, diff, counts, problem } = report;
@@ -126,15 +128,26 @@ export async function render(report, repo) {
     "Validation **" + o.validation + "** · Comparison **" + o.comparison + "**",
     "",
   ];
-  if (o.version) lines.push(`OpenTP ${o.version}`);
-  if (o.base) lines.push(`Compared with \`${o.base}\``);
+  if (o.version) lines.push("OpenTP " + o.version + (o.base ? " · Compared with `" + o.base + "`" : ""), "");
   if (v)
     lines.push(
-      `${v.events} events · ${v.errors.length} errors · ${o.warnings} warnings · ${v.skippedChecks.length} skipped checks`,
+      "- " +
+        [
+          quantity(v.events, "event"),
+          quantity(v.errors.length, "error"),
+          quantity(o.warnings, "warning"),
+          quantity(v.skippedChecks.length, "skipped check"),
+        ].join(" · "),
     );
   if (diff)
     lines.push(
-      `${o.breaking} breaking changes · ${o.review} review items · ${o["new-pairs"]} new key pairs · ${diff.newOverlaps.length} new version pairs`,
+      "- " +
+        [
+          quantity(o.breaking, "breaking change"),
+          quantity(o.review, "review item"),
+          quantity(o["new-pairs"], "new key pair"),
+          quantity(diff.newOverlaps.length, "new version pair"),
+        ].join(" · "),
     );
   if (problem) lines.push("", problem);
   if (v && !v.complete)
@@ -144,25 +157,30 @@ export async function render(report, repo) {
     lines.push("");
     const seen = new Set();
     let omitted = 0;
-    for (const [severity, label, location, keys] of details(v, diff)) {
+    for (const [severity, label, locations, keys] of details(v, diff)) {
+      const token = JSON.stringify([severity, label, locations.map((loc) => [loc?.file, loc?.line]), keys]);
+      if (seen.has(token)) continue;
       if (seen.size >= 20) {
         omitted++;
         continue;
       }
-      const token = JSON.stringify([label, location?.file, location?.line, keys]);
-      if (seen.has(token)) continue;
       seen.add(token);
-      const found = await repo.checked(location);
-      let where = "See the local report";
-      if (found) {
+      const positions = new Set();
+      for (const location of locations) {
+        const found = location && (await repo.checked(location));
+        if (!found) continue;
         const { path, line } = found;
-        if (annotations.length < 10)
-          annotations.push(`::${severity} file=${property(path)},line=${line},title=OpenTP::${label}`);
-        if (/^[\p{L}\p{N}._ /-]{1,240}$/u.test(path)) where = `\`${path}#L${line}\``;
+        const related = keys ? " · related event" : "";
+        const command = `::${severity} file=${property(path)},line=${line},title=OpenTP::${label}${related}`;
+        if (annotations.length < 10 && !annotations.includes(command)) annotations.push(command);
+        if (/^[\p{L}\p{N}._ /-]{1,240}$/u.test(path) && Buffer.byteLength(path) <= 300)
+          positions.add("`" + path + "#L" + line + "`");
       }
-      lines.push(`- ${label}${keys ? ` (\`${keys}\`)` : ""} · ${where}`);
+      const where = positions.size ? [...positions].join(" · ") : "See the local report";
+      const names = keys ? " (`" + keys.join("` and `") + "`)" : "";
+      lines.push(`- ${label}${names} · ${where}`);
     }
-    if (omitted) lines.push(`${omitted} further entries omitted.`);
+    if (omitted) lines.push(`${omitted} further ${omitted === 1 ? "entry" : "entries"} omitted.`);
   }
   if (report.code)
     lines.push("", "Run `opentp validate --offline` locally and review the comparison with the same base.");

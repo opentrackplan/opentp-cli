@@ -242,6 +242,39 @@ try {
     rendered.annotations.every((s) => s.includes("%25%3A%2C") && s.includes("%0D%0A") && !/[\r\n]/.test(s)),
   );
   assert.match(rendered.summary, /103 further/);
+  assert.match(rendered.summary, /1 event · 0 errors · 123 warnings · 0 skipped checks/);
+  const related = {
+    keys: ["checkout::express", "checkout::pay"],
+    locations: [
+      { file: "express.yaml", line: 4 },
+      { file: "pay.yaml", line: 7 },
+    ],
+  };
+  const shared = await render(
+    {
+      code: 1,
+      outputs: {
+        validation: "passed",
+        comparison: "failed",
+        warnings: 123,
+        breaking: 0,
+        review: 1,
+        "new-pairs": 1,
+      },
+      validation: fake,
+      diff: { newOverlaps: [related, related], changes: [{ category: "review" }] },
+    },
+    { checked: async (loc) => ({ path: loc.file, line: loc.line }) },
+  );
+  // A pair can be new in two versions. It belongs on one line even when
+  // unrelated warnings would otherwise crowd it out of the report.
+  assert.match(shared.summary, /1 review item · 1 new key pair · 2 new version pairs/);
+  assert.match(shared.summary, /checkout::express.*checkout::pay.*express\.yaml#L4.*pay\.yaml#L7/);
+  assert.equal(shared.summary.match(/checkout::pay/g).length, 1);
+  assert.equal(shared.annotations.length, 10);
+  assert.ok(shared.annotations[0].includes("file=express.yaml,line=4"));
+  assert.ok(shared.annotations[1].includes("file=pay.yaml,line=7"));
+  assert.match(shared.summary, /105 further/);
   assert.ok(!rendered.summary.includes(secret) && !rendered.summary.includes("@all"));
   git("init", "-q");
   git("config", "core.autocrlf", "false");
@@ -301,6 +334,10 @@ try {
   assert.equal(bad.outputs["new-pairs"], 1);
   assert.ok(bad.annotations.some((s) => s.includes("file=tracking/events/cart/pay.yaml,line=1")));
   assert.ok(bad.summary.includes("cart::express") && bad.summary.includes("cart::pay"));
+  assert.match(bad.summary, /1 warning · 0 skipped checks/);
+  assert.match(bad.summary, /1 new key pair · 1 new version pair\b/);
+  assert.equal(bad.summary.match(/cart::pay/g).length, 1);
+  assert.ok(bad.annotations.some((s) => s.includes("file=tracking/events/cart/express.yaml,line=1")));
   const logs = [];
   publish(bad, input, (s) => logs.push(s));
   assert.ok(readFileSync(input.GITHUB_OUTPUT, "utf8").includes("new-pairs=1"));
@@ -316,7 +353,11 @@ try {
   await check(0, { INPUT_MODE: "compare", INPUT_BASE: proposed });
   await check(2, { INPUT_MODE: "compare", INPUT_BASE: "HEAD" });
   await check(2, { INPUT_ROOT: "../tracking" });
-  lab(1, proposed, base);
+  const labProposed = lab(1, proposed, base);
+  if (process.platform !== "win32") {
+    assert.match(labProposed, /2 events, 0 errors, 1 warning, 0 skipped checks/);
+    assert.match(labProposed, /1 new key pair, 1 new version pair\b/);
+  }
   lab(0, proposed, base, { CI_PIPELINE_SOURCE: "push" });
   lab(2, proposed, base, { CI_MERGE_REQUEST_EVENT_TYPE: "merged_result" });
   lab(2, proposed, "");
@@ -325,6 +366,31 @@ try {
   await check(2);
   pr(proposed, "f".repeat(40));
   await check(2);
+  // A pair that already overlaps in history can still break the current plan.
+  const history = payment();
+  history.event.payload = {
+    current: "v2",
+    v1: payment().event.payload,
+    v2: { ...payment(["normal"]).event.payload, meta: { changes: "Narrow the current kind" } },
+  };
+  write(plan, path, history);
+  const old = commit("Keep an old overlap");
+  pr(old, old);
+  const unchanged = await check(0);
+  assert.equal(unchanged.outputs["new-pairs"], 0);
+  lab(0, old, old);
+  history.event.payload.current = "v1";
+  write(plan, path, history);
+  const now = commit("Reactivate the old overlap");
+  pr(now, old);
+  const promoted = await check(1, { "INPUT_FAIL-ON": "new-overlap" });
+  assert.equal(promoted.outputs["new-pairs"], 0);
+  assert.equal(promoted.outputs.comparison, "failed");
+  assert.match(promoted.summary, /0 new key pairs · 1 new version pair\b/);
+  assert.match(promoted.summary, /Overlap now affects both current versions/);
+  const labCurrent = lab(1, now, old);
+  if (process.platform !== "win32") assert.match(labCurrent, /1 overlap now affects both current versions/);
+  git("checkout", "-q", "--detach", proposed);
   const shallow = join(temp, "shallow");
   git("clone", "-q", "--depth=1", pathToFileURL(workspace).href, shallow);
   pr(proposed, base);

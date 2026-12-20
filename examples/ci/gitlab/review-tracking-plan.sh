@@ -7,7 +7,7 @@ workspace=$(pwd -P)
 mkdir opentp-review || exit 2
 summary="$workspace/opentp-review/summary.md"
 printf '# OpenTP review\n\n' >"$summary"
-note() { printf '%s\n' "$1" | tee -a "$summary"; }
+note() { printf '%s\n\n' "$1" | tee -a "$summary"; }
 fail() { note "$1"; exit 2; }
 tmp=$(mktemp -d /tmp/opentp-gitlab.XXXXXXXX) || fail 'Runner temp directory unavailable.'
 trap 'rm -rf -- "$tmp"' EXIT
@@ -58,6 +58,27 @@ case "${CI_PIPELINE_SOURCE:-}" in
     ;;
   *) fail 'Use a push or detached merge request pipeline.' ;;
 esac
+summarize() {
+  text=$(jq -er --arg stage "$1" '
+    def qty($label): "\(.) \($label)\(if .==1 then "" else "s" end)";
+    if $stage=="validation" then
+      "Validation · " + ([
+        (.events|qty("event")), (.errors|length|qty("error")),
+        (.warnings|length|qty("warning")), (.skippedChecks|length|qty("skipped check"))
+      ]|join(", "))
+    else
+      ([.newOverlaps[]|select(.reason=="newlyCurrent")]|length) as $promoted |
+      .summary | "Comparison · " + ([
+        (.breaking|qty("breaking change")), (.review|qty("review item")),
+        (.newKeyPairs|qty("new key pair")), (.newVersionPairs|qty("new version pair"))
+      ]|join(", ")) +
+      (if $promoted==0 then ""
+       elif $promoted==1 then ". 1 overlap now affects both current versions."
+       else ". \($promoted) overlaps now affect both current versions." end)
+    end
+  ' "$tmp/report") || fail 'Could not summarize the report.'
+  note "$text"
+}
 run_report() {
   rc=0
   local_run "$binary" "$@" >"$tmp/report" || rc=$?
@@ -72,7 +93,7 @@ jq -es --argjson rc "$rc" '
     (.complete==(.skippedChecks==[])) and (.localValid==(.errors==[])) and
     (.success==(.localValid and .complete)) and (.success==($rc==0)))
 ' "$tmp/report" >/dev/null 2>&1 || fail 'Invalid validation report.'
-note "$(jq -r '"Validation · \(.events) events, \(.errors|length) errors, \(.warnings|length) warnings, \(.skippedChecks|length) skipped checks"' "$tmp/report")"
+summarize validation
 if [ "$rc" = 1 ]; then note 'Validation failed or incomplete. Comparison skipped.'; exit 1; fi
 if [ -z "$base" ]; then note 'Validation passed. Push validation only.'; exit 0; fi
 run_report diff --root "$plan" --base "$base" --json --locations --fail-on breaking,new-overlap
@@ -90,6 +111,6 @@ jq -es --arg sha "$base" --argjson rc "$rc" '
                         if .summary.newVersionPairs>0 then "new-overlap" else empty end]) and
     ((.failedPolicies==[])==($rc==0)))
 ' "$tmp/report" >/dev/null 2>&1 || fail 'Invalid comparison report.'
-note "$(jq -r '.summary|"Comparison · \(.breaking) breaking, \(.review) review, \(.newKeyPairs) new key pairs, \(.newVersionPairs) new version pairs"' "$tmp/report")"
+summarize comparison
 if [ "$rc" = 1 ]; then note 'Changes requested.'; exit 1; fi
 note 'Required checks passed.'
