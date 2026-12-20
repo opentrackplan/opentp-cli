@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -220,6 +221,19 @@ try {
   ]) {
     assert.throws(() => validation(result));
     assert.throws(() => comparison(result, "a", []));
+  }
+  const declarationOnly = {
+    base: {commit: "a"},
+    changes: [{category: "declaration"}],
+    summary: {changes: 1, breaking: 0, review: 0, documentation: 0, changedIntersections: 0,
+      newKeyPairs: 0, newVersionPairs: 0},
+    newOverlaps: [], failedPolicies: [], changedIntersections: [],
+  };
+  const parseChange = () => comparison({code: 0, stdout: JSON.stringify(declarationOnly)}, "a", ["breaking"]);
+  assert.deepEqual(parseChange(), declarationOnly);
+  for (const category of ["other", "breaking", "review", null, 2]) {
+    declarationOnly.changes[0].category = category;
+    assert.throws(parseChange);
   }
   const fake = {
     errors: [],
@@ -446,6 +460,30 @@ try {
   const empty = await check(0, { GITHUB_EVENT_NAME: "push" });
   assert.match(empty.summary, /0 events/);
   assert.deepEqual(readdirSync(runner), []);
+
+  // Use real Git blobs for nested types. An unused declaration does not
+  // affect existing callers, while a new required child must reach the PR.
+  rmSync(plan, { recursive: true, force: true });
+  cpSync(resolve("tests/data/december/orchard"), plan, { recursive: true });
+  const orchard = commit("Typed shopping plan");
+  write(plan, "types/Extra.yaml", { opentp: "2026-12", type: "string", enum: [secret] });
+  const unused = commit("Add an unused type");
+  pr(unused, orchard);
+  const declaration = await check(0);
+  assert.equal(declaration.outputs.comparison, "passed");
+  assert.equal(declaration.outputs.breaking, 0);
+  assert.match(declaration.summary, /1 declaration change\b/);
+  if (process.platform !== "win32") assert.match(lab(0, unused, orchard), /1 declaration change\b/);
+  const product = join(plan, "types/Product.yaml");
+  writeFileSync(product, readFileSync(product, "utf8") + "  sku: {type: string, required: true}\n");
+  const requiresSku = commit("Require the stock code on every purchased item");
+  pr(requiresSku, unused);
+  const typed = await check(1);
+  assert.equal(typed.outputs.validation, "passed");
+  assert.equal(typed.outputs.comparison, "failed");
+  assert.equal(typed.outputs.breaking, 1);
+  assert.ok(typed.annotations.some(s => s.includes("file=tracking/types/Product.yaml,line=8")), typed.annotations);
+  lab(1, requiresSku, unused);
   const mismatch = await check(2, { INPUT_MODE: "install", INPUT_VERSION: "0.18.1" }, async (url, params) =>
     download(new URL(url.href.replace("v0.18.1", "v0.18.0")), params),
   );

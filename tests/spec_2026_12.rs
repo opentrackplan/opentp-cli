@@ -445,6 +445,81 @@ fn one_review_matches_the_handwritten_tree_and_rejects_stale_preview() {
     assert_eq!(result, snapshot(root));
 }
 #[test]
+fn documented_january_repair_preserves_the_example_and_webhook_binding() {
+    let guide = include_str!("../docs/migrate.md").replace("\r\n", "\n");
+    let example = |marker: &str| {
+        guide
+            .split_once(marker)
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0
+    };
+    for version in ["2026-09", DEC] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "opentp.yaml",
+            r#"opentp: 2026-01
+info: {title: Example, version: '1'}
+spec:
+  paths:
+    events: {root: /events, template: '{area}/{name}.yaml'}
+  events:
+    taxonomy:
+      area: {title: Area, type: string}
+      name: {title: Name, type: string}
+    payload:
+      targets: {all: [web]}
+      schema:
+        event_category: {type: string}
+        event_label: {type: string}
+        dimension_1: {type: string}
+"#,
+        );
+        write(root, EVENT, example("```yaml\n# 2026-01\n"));
+        let mut args = vec!["migrate", "--json"];
+        if version == DEC {
+            args.extend(["--to", DEC]);
+        }
+        let before = snapshot(root);
+        let blocked = run(root, &args, 1);
+        assert!(blocked.to_string().contains("--accept-required-values"));
+        assert_eq!(snapshot(root), before);
+        args.push("--accept-required-values");
+        if version == DEC {
+            let blocked = run(root, &args, 1);
+            assert!(
+                blocked["blockers"]
+                    .to_string()
+                    .contains("empty January enum")
+            );
+            assert_eq!(snapshot(root), before);
+            let reviewed = example("```yaml\n# 2026-01\n").replace("        enum: []\n", "");
+            write(root, EVENT, reviewed);
+        }
+        run(root, &args, 0);
+        let expected = example("```yaml\n# 2026-09\n").replacen("2026-09", version, 1);
+        let parsed = |text: &str| opentp::parser::parse(text).unwrap().value;
+        assert_eq!(
+            parsed(&fs::read_to_string(root.join(EVENT)).unwrap()),
+            parsed(&expected)
+        );
+        let settings = parsed(&fs::read_to_string(root.join("opentp.cli.yaml")).unwrap());
+        assert_eq!(
+            settings["checks"]["bindings"]["webhook-1"]["webhook"]["url"],
+            "https://example.com/hooks/check"
+        );
+        assert_eq!(
+            run(root, &["validate", "--offline", "--json"], 0)["events"],
+            1
+        );
+    }
+}
+
+#[test]
 fn january_decisions_and_explicit_september_input() {
     let dir = january();
     let root = dir.path();
@@ -1195,5 +1270,201 @@ spec:
         assert!(json.contains("T0"));
         let (kotlin, _) = output(root, &["generate", "kotlin", "--target", "web"], 0);
         assert!(!kotlin.is_empty());
+    }
+}
+
+#[test]
+fn import_protects_existing_and_new_type_paths_inside_the_event_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "opentp.yaml",
+        r#"opentp: 2026-12
+info: {title: Store, version: "1"}
+spec:
+  paths:
+    events: {root: /events, template: "{area}/{name}.yaml"}
+    types: {root: /events/types}
+  events:
+    taxonomy: {area: {type: string}, name: {type: string}}
+    payload:
+      targets: {all: [web]}
+      schema: {code: {type: Code}}
+"#,
+    );
+    write(
+        root,
+        "events/types/Code.yaml",
+        "opentp: 2026-12\ntype: string\n",
+    );
+    write(
+        root,
+        EVENT,
+        "opentp: 2026-12\nevent: {key: start, payload: {schema: {code: {value: start}}}}\n",
+    );
+    assert_eq!(run(root, &["validate", "--json"], 0)["events"], 1);
+    for name in ["Code", "NewType"] {
+        save(
+            root,
+            "batch.yaml",
+            &json!({"opentp":DEC, "event":{
+                "key":"new","taxonomy":{"area":"types","name":name}, "payload":{"schema":{"code":{"value":"new"}}}
+            }}),
+        );
+        let before = snapshot(root);
+        let report = run(root, &["import", "batch.yaml", "--force", "--json"], 1);
+        assert!(
+            report.to_string().contains("reserved for types"),
+            "{report}"
+        );
+        assert_eq!(snapshot(root), before);
+    }
+}
+
+#[test]
+fn composite_fragments_feed_fix_import_and_ordinary_hits_without_rewriting_types() {
+    let dir = copy_example("labels");
+    let root = dir.path();
+    let original = "events/Open - Panel - Cart - Summary.yaml";
+    let input = fs::read_to_string(root.join(original))
+        .unwrap()
+        .replace("cart::open", "'outdated' # owned by the plan author");
+    write(root, original, &input);
+    write(
+        root,
+        "opentp.cli.yaml",
+        "opentp: 2026-12\nkeygen: {template: '{subject}::{verb}'}\n",
+    );
+    write(
+        root,
+        "events/notes/draft.yaml",
+        "# not under the event template\n",
+    );
+    let before = snapshot(root);
+    let repaired = run(root, &["fix", "--json"], 0);
+    assert_eq!(repaired["events"], 1);
+    assert!(
+        array(&repaired["warnings"])
+            .iter()
+            .any(|w| w["rule"] == "unmatchedEventPath")
+    );
+    let fixed = fs::read_to_string(root.join(original)).unwrap();
+    assert_eq!(fixed, input.replace("outdated", "Panel::Open"));
+    for (name, value) in before {
+        if name != original {
+            assert_eq!(fs::read(root.join(name)).unwrap(), value);
+        }
+    }
+    let batch = concat!(
+        "opentp: 2026-12\nevent:\n  key: Screen::Close # batch note\n",
+        "  taxonomy: {name: Close - Screen - Summary}\n",
+        "  payload:\n    schema:\n      event_name: {value: closed}\n      label: {required: true}\n"
+    );
+    let file = "events/Close - Screen - Summary.yaml";
+    let preview = |status| {
+        run(
+            root,
+            &["import", "task.yaml", "--dry-run", "--json"],
+            status,
+        )
+    };
+    write(root, "task.yaml", batch.replace("Screen", "BadGroup"));
+    let bad = preview(1);
+    assert_eq!(bad["errors"][0]["path"], "taxonomy.subject");
+    assert!(
+        text(&bad["errors"][0]["message"]).contains("type 'Subject'"),
+        "{bad}"
+    );
+    assert!(!root.join(file).exists());
+    let refused = run(root, &["import", "types/Subject.yaml", "--json"], 1);
+    assert_eq!(refused["written"], false);
+    write(root, "task.yaml", batch);
+    let review = preview(0);
+    assert_eq!(review["events"][0]["file"], file);
+    let apply = |proposal: &Value, status| {
+        run(
+            root,
+            &[
+                "import",
+                "task.yaml",
+                "--expect-preview",
+                text(&proposal["previewId"]),
+                "--json",
+            ],
+            status,
+        )
+    };
+    write(
+        root,
+        "types/Subject.yaml",
+        "opentp: 2026-12\ntype: string\nenum: [Panel, Screen, Page]\n",
+    );
+    let before = snapshot(root);
+    assert_eq!(apply(&review, 1)["written"], false);
+    assert_eq!(snapshot(root), before);
+    assert_eq!(apply(&preview(0), 0)["written"], true);
+    assert_eq!(fs::read_to_string(root.join(file)).unwrap(), batch);
+    let all = run(root, &["generate", "json"], 0);
+    let item = array(&all["events"])
+        .iter()
+        .find(|e| e["key"] == "Screen::Close")
+        .unwrap();
+    for (key, value) in [
+        ("subject", "Screen"),
+        ("verb", "Close"),
+        ("detail", "Summary"),
+    ] {
+        assert_eq!(item["taxonomy"][key], value);
+    }
+    write(
+        root,
+        "hit.json",
+        r#"{"event_name":"closed","label":"Open - Page - Offer"}"#,
+    );
+    let hit = run(root, &["match", "hit.json", "--json"], 0);
+    assert_eq!(hit["outcome"], "matched");
+}
+
+#[test]
+fn taxonomy_waivers_are_local_to_a_capture_or_its_parent_and_never_waive_the_hit() {
+    let dir = copy_example("labels");
+    let root = dir.path();
+    let path = "events/Open - Panel - Cart - Summary.yaml";
+    let check = |status| run(root, &["validate", "--json"], status);
+    write(
+        root,
+        "types/Subject.yaml",
+        "opentp: 2026-12\ntype: string\nenum: [Screen]\n",
+    );
+    write(
+        root,
+        "types/Verb.yaml",
+        "opentp: 2026-12\ntype: string\nenum: [Close]\n",
+    );
+    assert_eq!(array(&check(1)["errors"]).len(), 2);
+    edit(root, path, |v| {
+        v["event"]["ignore"] = json!([{"path":"taxonomy.subject"}])
+    });
+    let errors = check(1);
+    assert_eq!(array(&errors["errors"]).len(), 1);
+    assert_eq!(errors["errors"][0]["path"], "taxonomy.verb");
+    edit(root, path, |v| {
+        v["event"]["ignore"] = json!([{"path":"taxonomy.name"}])
+    });
+    check(0);
+    write(
+        root,
+        "hit.json",
+        r#"{"event_name":"opened","label":"Open - Panel - Offer"}"#,
+    );
+    let hit = run(root, &["match", "hit.json", "--json"], 1);
+    assert_eq!(hit["outcome"], "invalid");
+    let issues = array(&hit["matches"][0]["issues"]);
+    assert_eq!(issues.len(), 2);
+    for (issue, fragment) in issues.iter().zip(["verb", "subject"]) {
+        assert_eq!(issue["fragment"], fragment);
+        assert_eq!(issue["segments"], json!(["label"]));
+        assert_eq!(issue["code"], "enum");
     }
 }

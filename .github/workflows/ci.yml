@@ -116,7 +116,7 @@ jobs:
       OPENTP_UI_DIGEST: ${{ needs.frontend.outputs.digest }}
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
-      SPEC_COMMIT: 98762fd76533327a4c9c2054d0517f180eca1ca7
+      SPEC_COMMIT: e23c7107708d2c77c798835f2037fa9e3a9b65e7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,6 +286,9 @@ jobs:
           node ui/types-browser.mjs "./$ASSET"
           node ui/coverage-browser.mjs "./$ASSET"
           node ui/site-browser.mjs "./$ASSET"
+      - name: Replay compiled Google clients in an offline browser
+        if: runner.os == 'Linux'
+        run: node ui/trackers-browser.mjs
       - name: Measure HTML builds, filtering and source annotations
         if: startsWith(github.ref, 'refs/heads/ci/')
         run: |

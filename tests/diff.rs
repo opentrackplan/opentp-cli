@@ -450,3 +450,73 @@ fn base_links_and_working_tree_links_are_not_followed() {
     assert!(invoke(p, &["overlap"], &[], 2).1.contains("link"));
     assert!(link.is_symlink());
 }
+
+fn format_plan(version: &str, plan: &Path) {
+    let source = if version == "2026-12" {
+        "expected"
+    } else {
+        "before"
+    };
+    let folder = if version == "2026-12" {
+        "types"
+    } else {
+        "dictionaries"
+    };
+    let prefix = Path::new("tests/data/december/migration").join(source);
+    for file in [
+        ROOT.to_owned(),
+        "opentp.cli.yaml".to_owned(),
+        "events/shop/login.yaml".to_owned(),
+        "events/shop/signup.yaml".to_owned(),
+        format!("{folder}/AuthMethod.yaml"),
+        format!("{folder}/ApplicationId.yaml"),
+    ] {
+        let path = plan.join(&file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut data = fs::read_to_string(prefix.join(&file)).unwrap();
+        if version == "2026-09" && file.starts_with("events/") {
+            data = data.replace("event:\n", "event:\n  taxonomy: {}\n");
+        }
+        fs::write(path, data.replace("2026-11", version)).unwrap();
+    }
+}
+
+#[test]
+fn all_nine_profile_pairs_match_git_blobs_directories_and_diagnostic_coordinates() {
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q"]);
+    git(dir, &["config", "core.autocrlf", "false"]);
+    let plan = dir.join("tracked");
+    let versions = ["2026-09", "2026-11", "2026-12"];
+    for base in versions {
+        let old = tempfile::tempdir().unwrap();
+        format_plan(base, old.path());
+        format_plan(base, &plan);
+        git(dir, &["add", "--", "tracked"]);
+        git(dir, &["commit", "-qm", base]);
+        let hash = git(dir, &["rev-parse", "HEAD"]);
+        let index = fs::read(dir.join(".git/index")).unwrap();
+        for head in versions {
+            fs::remove_dir_all(&plan).unwrap();
+            format_plan(head, &plan);
+            let mut directory = compare(old.path(), &plan, &["--locations"], 0);
+            let from_git = run(
+                &plan,
+                &["diff", "--base", &hash, "--json", "--locations"],
+                0,
+            );
+            assert_eq!(from_git["base"]["commit"], hash);
+            assert_eq!(from_git["base"]["opentp"], base);
+            assert_eq!(from_git["head"]["opentp"], head);
+            directory["base"]["commit"] = json!(hash);
+            assert_eq!(from_git, directory, "{base} to {head}");
+            assert!(array(&from_git["newOverlaps"]).is_empty());
+            if base == head {
+                assert_eq!(from_git["summary"]["changes"], 0);
+            }
+            assert_eq!(fs::read(dir.join(".git/index")).unwrap(), index);
+        }
+        fs::remove_dir_all(&plan).unwrap();
+    }
+}

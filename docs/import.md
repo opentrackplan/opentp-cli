@@ -7,7 +7,7 @@ sidebar:
 
 # opentp import
 
-Each batch document needs the same explicit `opentp` header as its destination. On a `2026-11` or `2026-12` plan, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a dictionary or the selected settings file. See [November upgrade](/cli/migrate#november-upgrade).
+Each batch document needs the same explicit `opentp` header as its destination. On a `2026-11` or `2026-12` plan, `event.taxonomy` can be omitted if every necessary path value can be recovered. The reader verifies that the generated path yields the same typed metadata. Even `--force` cannot replace a type, a legacy dictionary or the selected settings file. See the [December upgrade](/cli/migrate#december-upgrade) and [November upgrade](/cli/migrate#november-upgrade).
 
 Reads one YAML file with several events, validates them against the plan, and writes each event to its own file at the path of the events template. Use it when events arrive as one file: written by an analyst or an AI agent for one task, attached to a ticket, or pasted from a review.
 

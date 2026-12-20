@@ -1,6 +1,7 @@
 // Exercise a release binary against the checked-out fixtures on its target OS.
 // The separate contract runner also verifies the frozen inputs byte for byte.
 import assert from "node:assert/strict";
+import { checkBundle } from "./release-guards.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -57,13 +58,7 @@ function specHistory() {
   const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
   const rev = (ref) => git("rev-parse", `${ref}^{commit}`).toString().trim();
   assert.equal(rev("HEAD"), specCommit);
-  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-12")));
-  assert.ok(
-    readFileSync(join(repo, "conformance/cases.json")).equals(
-      readFileSync("tests/data/spec-2026-12.json"),
-    ),
-    "The bundled conformance cases differ from the pinned specification",
-  );
+  checkBundle(repo, "schemas/spec-2026-12", "tests/data/spec-2026-12.json");
   report(join(examples, "path-only"), 1);
   report(join(examples,"orchard"),5);
   report(join(examples,"labels"),1);

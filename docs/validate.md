@@ -304,9 +304,9 @@ event:
 
 | Path | Silences |
 |---|---|
-| `key` or `event.key` | The key checks: missing key, `spec.events.key` constraints, keygen mismatch |
-| `opentp` | The event file's version check |
-| `taxonomy.<field>` | The checks of one taxonomy field or fragment |
+| `key` or `event.key` | Key constraints and keygen mismatch. November and December still require an unambiguous nonblank key. |
+| `opentp` | The event file's version check in September only. November and December always check the header. |
+| `taxonomy.<field>` | Checks on this field, including its captures. Naming one fragment leaves the parent and sibling checks in force. |
 | `payload::<field>` | The field-level checks of one payload field on every target and version: values, enum members, examples, policy, names, checks (also unknown check ids), dictionaries (also unknown ones). The only form for a field whose name contains `.` |
 | `payload.<...>.schema.<field>[...]` | The same, for the field right after the first `.schema.` (`payload.web.1.0.0.schema.user_id.value` silences `user_id` everywhere) |
 | `payload.<field>[.<keyword>]` | The same |

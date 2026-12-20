@@ -10,6 +10,8 @@ Releases up to 0.7.4 are described only in their
 
 ## [Unreleased]
 
+Candidate 0.18.0 reviewed on 2026-12-20.
+
 ### Added
 
 - Read OpenTrackPlan `2026-12`. Define shared choices, records, arrays and composite strings in local type files. Resolve declarations before validating hits, including definitions that are currently unused.
@@ -24,6 +26,11 @@ Releases up to 0.7.4 are described only in their
 - December replaces dictionary definitions and `dict` with `type` references. Resolved exports carry built-in types and optional `typeId`. Full exports include `types` and `typeSources`. Rebuild consumers that read definition maps or rely on per-event enum names.
 - September and November plans remain readable without conversion, including their dictionary tools. Plain `migrate` retains the January to September route. January remains a migration input only.
 - Reuse large finite sets in recognition and overlap checks. Compress the verified reference assets during the release build and inflate them only when requested. Record executable sizes and signed differences in CI.
+
+### Fixed
+
+- Accept declaration-only changes in pull request comparisons. Report their count separately from breaking changes.
+- Keep examples hidden when a nested property inherits a personal data marker from another type.
 
 ## [0.17.0] - 2026-12-20
 

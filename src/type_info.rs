@@ -236,7 +236,9 @@ pub(crate) fn detail(s: &Snapshot, args: &Value) -> Result<Value, String> {
         .ok_or_else(|| format!("Unknown type '{id}'. Use list_types to find a declared ID."))?;
     let mut row = summary(s, id, d);
     row["file"] = json!(d.file);
-    row["declaration"] = clean(p, &d.source, true, false);
+    // A refinement can supply only an example and inherit its PII marker
+    // from a base type. Apply the effective protection to both projections.
+    row["declaration"] = clean(p, &d.source, true, protected(&d.field));
     row["effective"] = clean(p, &d.field, true, false);
     match args
         .get("section")
@@ -278,7 +280,7 @@ pub(crate) fn detail(s: &Snapshot, args: &Value) -> Result<Value, String> {
                 let members = entries(&d.field[k]).map(|(name, f)| {
                     let mut member = json!({"name":name,"effective":compact(p,f)});
                     if let Some(raw) = d.source[k].get(name) {
-                        member["declaration"] = compact(p, raw);
+                        member["declaration"] = clean(p, raw, false, protected(f));
                     } else {
                         member["inherited"] = true.into();
                     }

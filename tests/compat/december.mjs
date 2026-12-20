@@ -99,10 +99,18 @@ try {
   const protectedPlan = await read("plan");
   await read("type?id=Product");
   await read("event?key=checkout::purchase");
+  writeFileSync(join(plan, "types", "Variant.yaml"),
+    "opentp: 2026-12\ntype: Product\nproperties:\n  product_id: {example: " + sentinel + "}\n" +
+    "example: {product_id: " + sentinel + ", price: 2, quantity: 1}\n");
+  const variant = await read("type?id=Variant");
+  assert(variant.generation > protectedPlan.generation);
+  assert.equal(variant.parent, "Product");
+  assert.equal(variant.members[0].effective.pii, true);
+  assert(!("example" in variant.declaration || "example" in variant.members[0].declaration));
   assert(!html().includes(sentinel));
   for (const [language, target] of [["kotlin", "android"], ["swift", "ios"], ["ts", "web"]]) {
     const snippet = await read("snippet?" + new URLSearchParams({
-      key: "checkout::purchase", language, target, generation: protectedPlan.generation,
+      key: "checkout::purchase", language, target, generation: variant.generation,
     }));
     assert.equal(snippet.status, "protectedInput");
     assert(!("code" in snippet || "imports" in snippet));

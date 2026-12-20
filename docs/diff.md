@@ -36,6 +36,8 @@ The CLI joins events by canonical key. For unmatched keys it can follow a unique
 | Change | Interpretation |
 |---|---|
 | Add an unused field to the catalog | A declaration with zero affected payloads |
+| Add an unused December type | A declaration change in CI, with no affected payloads |
+| Add a required property to a shared object | A breaking change pointing to the type file with the affected targets and versions |
 | Add one common required field | A breaking change grouped by the original declaration, with every affected version |
 | Narrow the allowed set, remove a version or change a field type | A breaking change for the affected contracts |
 | Widen an enum or a legacy dictionary | Review historical recognition and inspect new intersections |

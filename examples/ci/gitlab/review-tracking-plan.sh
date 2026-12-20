@@ -68,8 +68,10 @@ summarize() {
       ]|join(", "))
     else
       ([.newOverlaps[]|select(.reason=="newlyCurrent")]|length) as $promoted |
+      ([.changes[]|select(.category=="declaration")]|length) as $declarations |
       .summary | "Comparison · " + ([
         (.breaking|qty("breaking change")), (.review|qty("review item")),
+        (if $declarations>0 then $declarations|qty("declaration change") else empty end),
         (.newKeyPairs|qty("new key pair")), (.newVersionPairs|qty("new version pair"))
       ]|join(", ")) +
       (if $promoted==0 then ""
@@ -105,6 +107,8 @@ jq -es --arg sha "$base" --argjson rc "$rc" '
     .summary.changes==(.changes|length) and
     .summary.breaking==([.changes[]|select(.category=="breaking")]|length) and
     .summary.review==([.changes[]|select(.category=="review")]|length) and
+    .summary.documentation==([.changes[]|select(.category=="documentation")]|length) and
+    all(.changes[]; .category as $c | ["breaking","review","documentation","declaration","compatible"] | index($c)!=null) and
     .summary.newVersionPairs==(.newOverlaps|length) and
     .summary.newKeyPairs<=.summary.newVersionPairs and
     .failedPolicies==([if .summary.breaking>0 then "breaking" else empty end,

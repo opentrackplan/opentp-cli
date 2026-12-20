@@ -20,6 +20,30 @@ bin=./target/release/opentp
 node tests/clients/snippets.mjs "$bin"
 ```
 
+### December consumers
+
+The Orchard and Labels cases use one domain for multiple calls and check
+the raw field names produced for nested records and composite strings.
+Compile the snippets returned by the local reference directly. A successful
+handoff to a recorder is the end of the test. No SDK connects to a service.
+
+```sh
+npm ci --prefix tests/clients/web --ignore-scripts --no-fund --no-audit
+node tests/clients/december/web.mjs "$bin"
+node ui/node_modules/playwright/cli.js install chromium --only-shell
+node ui/trackers-browser.mjs
+bash tests/clients/december/native.sh "$bin" kotlin
+bash tests/clients/december/native.sh "$bin" swift
+```
+
+For browser calls, first compile the actual generated modules. Chromium
+replays two consecutive purchases against an application-owned queue and
+an injected Google tag, offline. Use `OPENTP_BROWSER=firefox` or
+`OPENTP_BROWSER=webkit` to repeat with another installed engine.
+The Android and Apple SDK jobs below also check Firebase calls.
+See the [shared-domain compiler benchmark](../bench/README.md#december-reader-and-clients)
+for large domains and performance measurements.
+
 ### TypeScript
 
 Use Node.js 24 and the checked-in lockfile for TypeScript 5.9.3 and `@snowplow/browser-tracker` 4.12.0. The official SDK types are used at compile time. The executable calls use local test trackers.

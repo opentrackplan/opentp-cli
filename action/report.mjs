@@ -64,8 +64,9 @@ export function comparison(result, base, policy) {
       ["breaking", "review", "documentation"].every(
         (category) => s[category] === changes.filter((c) => c?.category === category).length,
       ) &&
-      s.changes ===
-        s.breaking + s.review + s.documentation + changes.filter((c) => c?.category === "compatible").length,
+      changes.every((c) =>
+        ["breaking", "review", "documentation", "compatible", "declaration"].includes(c?.category),
+      ),
     malformed,
   );
   const failures = policy.filter((p) => (p === "breaking" ? s.breaking : s.newVersionPairs));
@@ -139,16 +140,19 @@ export async function render(report, repo) {
           quantity(v.skippedChecks.length, "skipped check"),
         ].join(" · "),
     );
-  if (diff)
+  if (diff) {
+    const declarations = diff.changes.filter((c) => c.category === "declaration").length;
     lines.push(
       "- " +
         [
           quantity(o.breaking, "breaking change"),
           quantity(o.review, "review item"),
+          ...(declarations ? [quantity(declarations, "declaration change")] : []),
           quantity(o["new-pairs"], "new key pair"),
           quantity(diff.newOverlaps.length, "new version pair"),
         ].join(" · "),
     );
+  }
   if (problem) lines.push("", problem);
   if (v && !v.complete)
     lines.push("Required external checks were skipped offline. Review them in a trusted environment.");

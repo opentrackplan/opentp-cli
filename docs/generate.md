@@ -222,6 +222,8 @@ events:
 - Legacy dictionaries become typed `enum` arrays, including array item dictionaries. The same dictionary can appear in many fields, so a resolved export may be larger than the full view. The optional top-level `checks` object includes portable definitions used by enabled payload checks. Local settings and webhook bindings stay out.
 - No local paths, timestamps or duplicate raw payloads are added. Use [match](/cli/match) for the actual CLI validation rules.
 
+For December plans, JSON, YAML and templates check the estimated size of the expanded data in memory before building it. A 24,000-member enum used by 1,000 events can require 24 million member copies. If the estimate exceeds 128 MiB, generation stops before writing a partial export. This estimate includes per-value overhead and can exceed the serialized file size. Select a smaller set with `--taxonomy` or narrow a resolved export with `--target`. Generated clients can share one definition across all those events.
+
 ### Full authoring view
 
 For the authoring view, add `--full`, set `full: true` on a configured run or pass `full: true` with the named [MCP generator](/cli/mcp). This is useful for consumers of `effectivePayload` or the original dictionaries. Templates can inspect the same declarations and the tracker binding.

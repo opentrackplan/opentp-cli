@@ -3,9 +3,24 @@ use crate::{
     diagnostics::Issue,
     model::{Event, array},
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 const SUCCESSOR: &str = "event.lifecycle.replacedBy";
+
+// Drafts recheck the complete namespace. Keep one borrowed owner per key and
+// format the location only when a conflict is actually reported.
+enum Owner<'a> {
+    Key(&'a Event),
+    Alias(&'a Event, usize),
+}
+impl std::fmt::Display for Owner<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Key(e) => write!(f, "{} event.key", e.path),
+            Self::Alias(e, i) => write!(f, "{} event.aliases[{i}].key", e.path),
+        }
+    }
+}
 
 pub(crate) fn issues<'a>(
     events: impl Iterator<Item = &'a Event>,
@@ -14,9 +29,8 @@ pub(crate) fn issues<'a>(
     let mut files: Vec<_> = events.collect();
     files.sort_by_key(|event| &event.path);
     let mut out = vec![];
-    let mut canonical = HashMap::new();
-    let mut owners = HashMap::new();
-    let mut paths = HashMap::new();
+    let mut owners = HashMap::with_capacity(files.len());
+    let mut paths = HashMap::with_capacity(files.len());
     for &e in &files {
         if let Some((stem, _)) = e.path.rsplit_once('.')
             && let Some(other) = paths.insert(stem, &e.path)
@@ -35,18 +49,21 @@ pub(crate) fn issues<'a>(
         } else {
             &e.key
         };
-        if let Some(first) = owners.get(key) {
-            out.push(
+        match owners.entry(key) {
+            Entry::Occupied(first) => out.push(
                 Issue::new(
                     "event.key",
-                    format!("Duplicate event key '{key}' (already used in '{first}')"),
+                    format!(
+                        "Duplicate event key '{key}' (already used in '{}')",
+                        first.get()
+                    ),
                 )
                 .with_rule("historyAlias")
                 .for_event(&e.path),
-            );
-        } else {
-            owners.insert(key, format!("{} event.key", e.path));
-            canonical.insert(key, e);
+            ),
+            Entry::Vacant(slot) => {
+                slot.insert(Owner::Key(e));
+            }
         }
     }
 
@@ -56,19 +73,22 @@ pub(crate) fn issues<'a>(
             let Some(name) = alias["key"].as_str() else {
                 continue;
             };
-            let at = format!("event.aliases[{i}].key");
-            if let Some(owner) = owners.get(name) {
-                out.push(
-                    Issue::new(&at, format!("Alias '{name}' is already owned by {owner}"))
-                        .with_rule("historyAlias")
-                        .for_event(&event.path),
-                );
-            } else {
-                owners.insert(name, format!("{} {at}", event.path));
+            match owners.entry(name) {
+                Entry::Occupied(owner) => out.push(
+                    Issue::new(
+                        format!("event.aliases[{i}].key"),
+                        format!("Alias '{name}' is already owned by {}", owner.get()),
+                    )
+                    .with_rule("historyAlias")
+                    .for_event(&event.path),
+                ),
+                Entry::Vacant(slot) => {
+                    slot.insert(Owner::Alias(event, i));
+                }
             }
         }
         if let Some(key) = event.raw()["lifecycle"]["replacedBy"].as_str() {
-            if let Some(successor) = canonical.get(key) {
+            if let Some(Owner::Key(successor)) = owners.get(key) {
                 next.insert(event.path.as_str(), *successor);
             } else {
                 let message = format!(
@@ -81,6 +101,9 @@ pub(crate) fn issues<'a>(
                 );
             }
         }
+    }
+    if next.is_empty() {
+        return out;
     }
     // A vertex has at most one outgoing edge. Mark completed chains once and
     // keep the current path separate so converging chains stay legal.

@@ -1,9 +1,10 @@
 // Run only after startup.mjs has verified the published 0.17.0 asset.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { cliEnv, write } from "./service.mjs";
 
 const [candidate, control] = process.argv.slice(2).map((p) => resolve(p));
@@ -98,7 +99,52 @@ try {
     run(control, head, validate);
     run(control, head, ["generate", "--offline", "--check"]);
   }
-  console.log("Both profiles, pin bridge, application settings, exact validation and rollback passed.");
+  // The November API used a separate native enum for each event. Upgrade
+  // the plan and consumer pin independently and replay the logical calls.
+  const shared = join(temp, "shared");
+  const app = join(temp, "consumer");
+  cpSync(resolve("tests/data/december/migration/before"), shared, {recursive: true});
+  const settings = (spec) => write(app, "opentp.cli.yaml", {
+    opentp: spec, plan: "../shared", cli: "0.17.0 || 0.18.0",
+  });
+  settings("2026-11");
+  const client = (exe, lang) => run(exe, app, ["generate", lang, "--target", "android", "--offline"]);
+  const earlier = {};
+  for (const lang of ["ts", "kotlin", "swift"]) {
+    earlier[lang] = client(control, lang);
+    assert.equal(client(candidate, lang), earlier[lang], lang);
+  }
+  const migrate = ["migrate", "--to", "2026-12", "--json"];
+  const review = JSON.parse(run(candidate, shared, [...migrate, "--dry-run"]));
+  assert.ok(review.previewId);
+  run(candidate, shared, [...migrate, "--expect-preview", review.previewId]);
+  run(candidate, app, ["validate", "--offline"], 2);
+  settings("2026-12");
+  run(control, app, ["validate", "--offline"], 2);
+  run(candidate, app, ["validate", "--offline"]);
+  for (const lang of ["kotlin", "swift"]) {
+    const current = client(candidate, lang);
+    assert.equal(earlier[lang].match(/enum (?:class )?AuthMethod\b/g)?.length, 2);
+    assert.equal(current.match(/enum (?:class )?AuthMethod\b/g)?.length, 1);
+    assert.equal(current.match(/authMethod: Types\.AuthMethod/g)?.length, 2);
+  }
+  const latest = client(candidate, "ts");
+  assert.equal(latest.match(/^export type AuthMethod = /gm)?.length, 1);
+  for (const [file, text] of [["before.mts", earlier.ts], ["after.mts", latest]]) {
+    write(temp, file, text);
+    const {createAnalytics} = await import(pathToFileURL(join(temp, file)).href);
+    const hits = [];
+    const analytics = createAnalytics({send(key, payload) {hits.push({key, payload})}});
+    for (const authMethod of ["email", "google", "apple"]) {
+      analytics.auth.login({authMethod});
+      analytics.auth.signup({authMethod});
+    }
+    assert.deepEqual(hits, ["email", "google", "apple"].flatMap((auth_method) => [
+      {key:"auth::login", payload:{application_id:"shop", event_name:"login", auth_method}},
+      {key:"auth::signup", payload:{application_id:"shop", event_name:"sign_up", auth_method}},
+    ]));
+  }
+  console.log("Three profiles, pin bridge, application settings, migration, recorded calls and rollback passed.");
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

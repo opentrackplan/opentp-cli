@@ -3,16 +3,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { checkBanner, checkNotes, checkSpecTag } from "./release-guards.mjs";
+import { checkBanner, checkBundle, checkCandidate, checkInvocation, checkNotes, checkSpecTag } from "./release-guards.mjs";
 
 const read = (file) => readFileSync(file, "utf8");
 const json = (file) => JSON.parse(read(file));
 const [, , tag, binary, repo, commit] = process.argv;
-const release = Boolean(tag && tag !== "-");
-if (process.env.GITHUB_REF?.startsWith("refs/tags/")) {
-  assert.equal(tag, process.env.GITHUB_REF.slice("refs/tags/".length));
-  if (binary) assert.ok(repo, "A release build requires the specification checkout");
-}
+const release = checkInvocation(process.env.GITHUB_REF, tag, binary, repo);
 const cargo = JSON.parse(
   execFileSync("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"]),
 );
@@ -93,6 +89,8 @@ assert.equal(
 if (release) {
   assert.equal(tag, `v${version}`, "Use a new matching version for a new immutable tag");
   checkNotes(read("CHANGELOG.md"), version);
+} else {
+  checkCandidate(read("CHANGELOG.md"), version, process.env.GITHUB_REF);
 }
 if (binary) {
   const reported = execFileSync(resolve(binary), ["--version"], { encoding: "utf8" });
@@ -102,6 +100,7 @@ if (repo || commit) {
   assert.ok(repo && commit, "Pass both the specification checkout and its reviewed commit");
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
   assert.equal(git("rev-parse", "HEAD").trim(), commit, "Unexpected specification checkout");
+  checkBundle(repo, `schemas/spec-${spec}`, `tests/data/spec-${spec}.json`);
   const refs = git(
     "for-each-ref",
     "--format=%(refname) %(objecttype) %(*objectname)",

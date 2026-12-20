@@ -244,6 +244,8 @@ Each file is migrated by its own header, so the command can finish an interrupte
 
 Keys, taxonomy values, lifecycle, `ignore` entries and the rest of the payload are not touched.
 
+The January input below intentionally contains a numeric `example` on a string field. It fails the original schema. The migration can still repair the file, preserving the leading zeros when it quotes `"0012"`. The September result assumes you reviewed **all** optional constants and accepted the changes with `--accept-required-values`. A direct upgrade to November or December also stops on `enum: []`. Specify the legal choices or remove the empty enum if you intend to allow any string.
+
 ```yaml
 # 2026-01
 opentp: 2026-01

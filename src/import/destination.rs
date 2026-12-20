@@ -61,21 +61,26 @@ fn reserved(plan: &Plan, path: &Path, fold: bool) -> bool {
     {
         return true;
     }
-    let Some(dicts) = plan.dictionaries_dir() else {
+    let Some(other) = plan.dictionaries_dir() else {
         return false;
     };
     let events = normalize(&plan.events_dir());
-    let dicts = normalize(&dicts);
-    dicts.starts_with(events) && path.starts_with(dicts)
+    let other = normalize(&other);
+    other.starts_with(events) && path.starts_with(other)
 }
 
 pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination, String> {
     contained(&plan.root, file)?;
     let dest = files::absolute(&plan.root.join(file));
-    let november = plan.profile() != crate::Spec::September;
-    if november && reserved(plan, &dest, fold) {
+    let protect_roots = plan.profile() != crate::Spec::September;
+    let resources = if plan.profile() == crate::Spec::December {
+        "types"
+    } else {
+        "dictionaries"
+    };
+    if protect_roots && reserved(plan, &dest, fold) {
         return Err(format!(
-            "{file} is reserved for dictionaries or project configuration"
+            "{file} is reserved for {resources} or project configuration"
         ));
     }
     let events = files::absolute(&plan.events_dir());
@@ -103,7 +108,7 @@ pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination,
         && (config::TOOL_FILES
             .iter()
             .any(|name| identity(&plan.root.join(name)).is_ok_and(|id| id == prefix))
-            || (november
+            || (protect_roots
                 && plan
                     .settings_path
                     .as_deref()
@@ -114,13 +119,13 @@ pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination,
     let rest = dest.strip_prefix(existing).unwrap();
     let actual = fs::canonicalize(existing).map_err(|e| e.to_string())?;
     let actual = if exists { actual } else { actual.join(rest) };
-    if november {
+    if protect_roots {
         let root = fs::canonicalize(&plan.root).map_err(|e| e.to_string())?;
         if let Ok(rel) = actual.strip_prefix(root)
             && reserved(plan, &plan.root.join(rel), fold)
         {
             return Err(format!(
-                "{file} resolves to dictionaries or project configuration"
+                "{file} resolves to {resources} or project configuration"
             ));
         }
     }

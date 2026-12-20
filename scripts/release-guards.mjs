@@ -1,5 +1,43 @@
 // Keep the release checks independent of the executable and of mutable Git refs.
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export function checkInvocation(ref, tag, binary, repo) {
+  const release = Boolean(tag && tag !== "-");
+  if (ref?.startsWith("refs/tags/")) {
+    assert.ok(release, "A tag cannot choose rehearsal mode");
+    assert.equal(tag, ref.slice("refs/tags/".length));
+    if (binary) assert.ok(repo, "A release build requires the specification checkout");
+  }
+  return release;
+}
+
+export function checkCandidate(changelog, version, ref) {
+  const branch = ref?.match(/^refs\/heads\/ci\/(\d+\.\d+\.\d+)$/)?.[1];
+  if (!branch) return;
+  assert.equal(branch, version, "The rehearsal branch and package versions must agree");
+  const notes = changelog.replaceAll("\r\n", "\n");
+  const sections = notes.split(/^## /m).slice(1);
+  if (sections.some((s) => s.startsWith(`[${version}]`))) return checkNotes(notes, version);
+  const draft = sections.find((s) => s.startsWith("[Unreleased]\n"));
+  const [candidate, ...lines] = draft?.slice("[Unreleased]".length).trim().split("\n") ?? [];
+  const review = candidate?.match(/^Candidate (\S+) reviewed on (\d{4}-\d{2}-\d{2})\.$/);
+  assert.equal(review?.[1], version, "Expected dated notes for the candidate version");
+  assert.ok(lines.join("\n").trim(), "Missing candidate notes");
+}
+
+export function checkBundle(reviewed, bundle, corpus) {
+  const schemas = join(reviewed, "schemas");
+  const names = (dir) => readdirSync(dir).filter((file) => file.endsWith(".json")).sort();
+  assert.deepEqual(names(bundle), names(schemas), "The schema file sets differ");
+  for (const name of names(schemas)) {
+    assert.ok(readFileSync(join(bundle, name)).equals(readFileSync(join(schemas, name))),
+      `The bundled ${name} differs from the reviewed specification`);
+  }
+  assert.ok(readFileSync(corpus).equals(readFileSync(join(reviewed, "conformance/cases.json"))),
+    "The bundled conformance cases differ from the reviewed specification");
+}
 
 export function checkSpecTag(spec, commit, refs, release) {
   assert.match(spec, /^\d{4}-(0[1-9]|1[0-2])$/);

@@ -87,16 +87,23 @@ impl Validator<'_> {
                 ),
             ))
         }
-        if let Some(dict) = def["dict"].as_str()
-            && self
+        if let Some(id) = def["dict"].as_str()
+            && let Some(domain) = self.plan.dicts.get(id)
+            && !self
                 .plan
-                .dicts
-                .get(dict)
-                .is_some_and(|d| !d.contains(value))
+                .types
+                .membership
+                .get(id)
+                .map_or_else(|| domain.contains(value), |index| index.contains(value))
         {
+            let source = if self.plan.profile() == crate::Spec::December {
+                "type"
+            } else {
+                "dictionary"
+            };
             out.push(Issue::new(
                 &at,
-                format!("Value '{}' is not in dictionary '{dict}'", display(value)),
+                format!("Value '{}' is not in {source} '{id}'", display(value)),
             ))
         }
         out.extend(

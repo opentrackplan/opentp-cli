@@ -22,7 +22,7 @@ fn push(out: &mut Vec<Issue>, at: &str, problems: Vec<fields::Problem>) {
             .map(|p| Issue::new(format!("{at}{}", p.suffix), p.message)),
     )
 }
-fn needs_policy(b: &BaseField, written: Option<&Value>) -> Option<&'static str> {
+fn needs_policy(b: &BaseField, written: Option<&Value>, spec: crate::Spec) -> Option<&'static str> {
     let policy = b.policy.as_deref()?;
     let Some(w) = written else {
         return Some("every event must list it");
@@ -35,7 +35,13 @@ fn needs_policy(b: &BaseField, written: Option<&Value>) -> Option<&'static str> 
                         && w["typeId"] == b.field["typeId"]
                         && w["dict"].is_string())) =>
         {
-            Some(if b.field["type"] == "array" {
+            Some(if spec == crate::Spec::December {
+                if b.field["type"] == "array" {
+                    "every event must restrict this array with a value"
+                } else {
+                    "every event must restrict it with value, enum or a narrower named choice"
+                }
+            } else if b.field["type"] == "array" {
                 "every event must restrict it with a value (enum and dict are not allowed on arrays)"
             } else {
                 "every event must restrict it with value, enum or dict"
@@ -392,7 +398,7 @@ impl Validator<'_> {
                             continue;
                         }
                         if let Some(policy) = &b.policy
-                            && let Some(need) = needs_policy(b, v.schema.get(name))
+                            && let Some(need) = needs_policy(b, v.schema.get(name), p.profile())
                         {
                             out.push(Issue::new(
                                 format!("{prefix}.{name}"),
