@@ -11,7 +11,7 @@ use crate::{
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
 pub const MAX_DEPTH: usize = 64;
@@ -24,6 +24,9 @@ const MAX_PLAN: usize = 96 * 1024 * 1024;
 pub struct Registry {
     pub declarations: IndexMap<String, Definition>,
     pub consumers: BTreeMap<String, BTreeSet<Use>>,
+    // Hot checks inside objects, array items and captures can't rely on
+    // top-level recognition. Share one lookup across uses of a large enum.
+    pub(crate) membership: HashMap<String, HashSet<Value>>,
 }
 #[derive(Clone, Debug)]
 pub struct Definition {
@@ -242,6 +245,11 @@ impl Registry {
                 // Only declarations own the finite values. An alias without a
                 // new domain continues to use its parent's pool entry.
                 if let Value::Array(values) = values {
+                    if values.len() > 32 {
+                        registry
+                            .membership
+                            .insert(name.clone(), values.iter().cloned().collect());
+                    }
                     domains.insert(name.clone(), values);
                 }
                 field["dict"] = json!(name);

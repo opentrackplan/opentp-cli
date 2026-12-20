@@ -97,3 +97,28 @@ node ui/site-bench.mjs "$bin" /tmp/site.json
 ```
 
 The first command compares validation with and without source locations on clean and noisy plans. It times the action report separately and samples RSS where `ps` is available. The file generator runs five measured times for 100, 1,000 and 10,000 events after a reference build. The second command opens the output in Chromium three times, warms up the filter and reports p95 over 30 searches. Set `OPENTP_BROWSER` to `firefox` or `webkit` for another Playwright engine. CI compares byte hashes across the four native jobs.
+
+## December workloads
+
+Run `python3 tests/bench/december.py ./target/release/opentp` for the bounded
+CI check. On Windows use `python`. Add `--full` to include 10,000 events,
+1,000 named types, all client thresholds and 200-item orders. Use
+`--only reading`, `--only generation`, `--only migration`, `--only diff`,
+`--only composites` or `--only wide` to isolate suites. The full set defaults
+to five observations per read-only operation. Override with `--repeat N`.
+Use a release build, idle hardware and a fresh output file for comparisons.
+
+Each JSON Lines report identifies the executable and deterministic input.
+Times include process creation, reading the plan and writing to local storage.
+On Unix `wait4` gives the child's peak RSS. Unavailable counters are null.
+A timing is valid only if the final row has `"exact":true`. Assertions compare
+both representations, literal member counts and hashes, a separately counted
+traffic manifest, the affected key set, file bytes after rejected changes
+and the post-migration check. Over-budget projections must fail explicitly.
+These figures do not include compiling the generated source.
+
+For the ten-product interval, pass `1 products` or `1 inline` after the new
+directory in `fixture.mjs`. The two forms use identical JSONL. Both run
+100,000 rows, one million products and the same mixed outcome checks.
+The ignored `matching::tests::benchmark_december` Rust test separates parsing
+from classification and varies list length, failure position and frequency.

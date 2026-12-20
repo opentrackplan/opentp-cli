@@ -329,11 +329,21 @@ jobs:
           chmod +x "$previous"
           node tests/bench/startup.mjs "./$ASSET" "$previous" "$RUNNER_TEMP/startup.json"
           node tests/compat/upgrade.mjs "./$ASSET" "$previous"
+      - name: Measure type reuse, clients, migration and impact
+        if: startsWith(github.ref, 'refs/heads/ci/')
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          interpreter=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then interpreter=python; fi
+          "$interpreter" tests/bench/december.py "./$ASSET" > "$RUNNER_TEMP/december.jsonl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: startsWith(github.ref, 'refs/heads/ci/')
         with:
           name: startup-${{ matrix.asset }}
-          path: ${{ runner.temp }}/startup.json
+          path: |
+            ${{ runner.temp }}/startup.json
+            ${{ runner.temp }}/december.jsonl
           if-no-files-found: error
           retention-days: 7
       - name: Compare serial and parallel JSONL on one million records
@@ -345,11 +355,17 @@ jobs:
           node tests/bench/interval.mjs "./$ASSET" "$RUNNER_TEMP/jsonl-plan" 1,4 \
             | tee "$RUNNER_TEMP/jsonl.log"
           tail -n 1 "$RUNNER_TEMP/jsonl.log" > "$RUNNER_TEMP/jsonl.json"
+          node tests/bench/fixture.mjs "$RUNNER_TEMP/product-plan" 1 products
+          node tests/bench/interval.mjs "./$ASSET" "$RUNNER_TEMP/product-plan" 1,4 \
+            | tee "$RUNNER_TEMP/products.log"
+          tail -n 1 "$RUNNER_TEMP/products.log" > "$RUNNER_TEMP/products.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: startsWith(github.ref, 'refs/heads/ci/')
         with:
           name: jsonl-${{ matrix.asset }}
-          path: ${{ runner.temp }}/jsonl.json
+          path: |
+            ${{ runner.temp }}/jsonl.json
+            ${{ runner.temp }}/products.json
           if-no-files-found: error
           retention-days: 7
       - name: Measure release matching on the native target
@@ -361,11 +377,17 @@ jobs:
             cargo test --locked --release --features embed-ui --target "$TARGET" --lib \
             matching::tests::benchmark_match -- --ignored --nocapture > "$RUNNER_TEMP/match.log"
           node tests/bench/summary.mjs "$RUNNER_TEMP/match.log" "$RUNNER_TEMP/match.json"
+          CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$home_dir=/build" \
+            cargo test --locked --release --features embed-ui --target "$TARGET" --lib \
+            matching::tests::benchmark_december -- --ignored --nocapture > "$RUNNER_TEMP/nested.log"
+          grep '^B3 ' "$RUNNER_TEMP/nested.log" > "$RUNNER_TEMP/nested.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: startsWith(github.ref, 'refs/heads/ci/')
         with:
           name: match-${{ matrix.asset }}
-          path: ${{ runner.temp }}/match.json
+          path: |
+            ${{ runner.temp }}/match.json
+            ${{ runner.temp }}/nested.txt
           if-no-files-found: error
           retention-days: 7
       - name: Retain the tested binary

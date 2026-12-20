@@ -40,9 +40,15 @@ if (language !== "ts") {
     write(out,"firebase/Tests/OrchardTests/expected.json",JSON.stringify(expected));
   }else{
     write(out,"consumer/src/test/kotlin/FirebaseTest.kt",read("december/FirebaseTest.kt"));
-    execFileSync(binary,["generate","kotlin","--root",join(december,"orchard"),"--target","android",
-      "-o",join(out,"generic/src/main/kotlin/orchard/Analytics.kt")],{env:cliEnv});
-    write(out,"consumer/src/test/kotlin/Orchard.kt",read("december/Consumer.kt")+"\nclass OrchardTest { @org.junit.Test fun orchard() { main() } }\n");
+    // The bare edge-case consumer already owns the default package.
+    const orchard = "com.example.orchard";
+    execFileSync(binary, [
+      "generate", "kotlin", "--root", join(december, "orchard"), "--target", "android",
+      "--package", orchard, "-o", join(out, "generic/src/main/kotlin/orchard/Analytics.kt"),
+    ], { env: cliEnv });
+    const consumer = read("december/Consumer.kt").replaceAll("import opentp.generated.", "import " + orchard + ".");
+    write(out, "consumer/src/test/kotlin/Orchard.kt",
+      "package com.example.orchardtest\n\n" + consumer + "\nclass OrchardTest { @org.junit.Test fun orchard() { main() } }\n");
   }
 }
 

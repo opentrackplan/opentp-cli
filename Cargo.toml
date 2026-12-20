@@ -47,7 +47,7 @@ lto = true
 panic = "abort"
 
 [profile.release]
-lto = "thin"
+lto = true
 strip = true
 codegen-units = 1
 

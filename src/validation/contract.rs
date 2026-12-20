@@ -42,7 +42,9 @@ fn violation(
         || field["items"]["type"] == "object"
         || field["items"]["template"].is_string()
     {
-        return super::structured::violation(value, field, dicts, definitions);
+        // The iterable already comes from this field's own constant or
+        // finite domain. Only an example needs the top-level lookup.
+        return super::structured::violation(value, field, dicts, definitions, !example);
     }
     let issues = if example {
         fields::examples(value, field, dicts)

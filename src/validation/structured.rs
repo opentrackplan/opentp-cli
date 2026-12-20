@@ -52,14 +52,16 @@ pub(crate) fn violation(
     field: &Value,
     domains: &Dictionaries,
     definitions: &Value,
+    known_member: bool,
 ) -> Option<String> {
     let mut sink = Literal(None);
     let eval = Evaluator {
         domains,
+        membership: None,
         checks: None,
         definitions,
     };
-    eval.visit(field, value, true, false, &mut sink);
+    eval.visit(field, value, true, known_member, &mut sink);
     sink.0
 }
 
@@ -74,6 +76,7 @@ pub(crate) fn safe_example(
     let mut sink = Literal(None);
     Evaluator {
         domains,
+        membership: None,
         definitions,
         checks: Some(checks),
     }
@@ -100,6 +103,7 @@ fn extract(pattern: &str, input: &str) -> Option<Value> {
 }
 pub(crate) struct Evaluator<'a> {
     pub domains: &'a Dictionaries,
+    pub membership: Option<&'a HashMap<String, HashSet<Value>>>,
     pub checks: Option<&'a Checks<'a>>,
     pub definitions: &'a Value,
 }
@@ -140,7 +144,12 @@ impl Evaluator<'_> {
             return;
         }
         if !identity
-            && allowed(field, self.domains).is_some_and(|(values, _)| !values.contains(value))
+            && allowed(field, self.domains).is_some_and(|(values, name)| {
+                match name.and_then(|id| self.membership?.get(id)) {
+                    Some(index) => !index.contains(value),
+                    None => !values.contains(value),
+                }
+            })
         {
             out.issue("enum", frag, None, false);
         }

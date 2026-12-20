@@ -60,6 +60,11 @@ try {
   const expected = [validation, comparison].map((cmd) => launch(builds[0].exe, cmd).text)
   for (const [i, cmd] of [validation, comparison].entries())
     assert.equal(launch(builds[1].exe, cmd).text, expected[i])
+  for (const build of builds) {
+    launch(build.exe, ['--version'])
+    launch(build.exe, args)
+    for (const cmd of [validation, comparison]) launch(build.exe, cmd)
+  }
   for (let sample = 0; sample < 9; sample++) {
     for (const build of sample % 2 ? builds.toReversed() : builds) {
       build.versionMs.push(launch(build.exe, ['--version']).ms)
@@ -77,7 +82,8 @@ try {
   rmSync(plan, { recursive: true, force: true })
 }
 const results = builds.map(({ exe, ...data }) => data)
-assert.ok(results[1].bytes - results[0].bytes <= 512 * 1024, 'Executable grew by more than 512 KiB')
+const growth = results[1].bytes - results[0].bytes
+assert.ok(growth <= 512 * 1024, `Executable grew by ${growth} bytes, above 512 KiB`)
 const summary = JSON.stringify({ target, results })
 console.log(summary)
 writeFileSync(output, summary + '\n')

@@ -9,6 +9,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 pub const ABSENT: &str = "\0absent";
 pub const PAIR_LIMIT: usize = 20;
@@ -35,9 +36,35 @@ pub fn field_term(field: &Value, exempt: bool, dicts: &Dictionaries) -> Option<I
     Some(result)
 }
 
+type Terms = Arc<IndexSet<String>>;
+type Domains = HashMap<(String, bool), Terms>;
+
+// A named domain can be used in thousands of versions. Presence changes
+// whether the absent token is admitted. Local subsets and constants have
+// their own terms even when their declaration has a shared base.
+fn shared_term(
+    field: &Value,
+    exempt: bool,
+    dicts: &Dictionaries,
+    domains: &mut Domains,
+) -> Option<Terms> {
+    if field.get("value").is_none()
+        && field["type"] != "array"
+        && let Some((_, Some(id))) = allowed(field, dicts)
+    {
+        let absent = field["required"] != true && presence(field, !exempt).is_none();
+        return Some(Arc::clone(
+            domains.entry((id.to_owned(), absent)).or_insert_with(|| {
+                Arc::new(field_term(field, exempt, dicts).expect("known finite domain"))
+            }),
+        ));
+    }
+    field_term(field, exempt, dicts).map(Arc::new)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Predicate {
-    pub constrained: IndexMap<String, IndexSet<String>>,
+    pub constrained: IndexMap<String, Terms>,
     pub fields: IndexSet<String>,
 }
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -78,10 +105,18 @@ impl Predicate {
         exempt: bool,
         dicts: &Dictionaries,
     ) -> Self {
+        Self::cached(fields, exempt, dicts, &mut Domains::new())
+    }
+    fn cached<'a>(
+        fields: impl IntoIterator<Item = (&'a str, &'a Value)>,
+        exempt: bool,
+        dicts: &Dictionaries,
+        domains: &mut Domains,
+    ) -> Self {
         let mut result = Self::default();
         for (k, v) in fields {
             result.fields.insert(k.to_owned());
-            if let Some(term) = field_term(v, exempt, dicts) {
+            if let Some(term) = shared_term(v, exempt, dicts, domains) {
                 result.constrained.insert(k.to_owned(), term);
             }
         }
@@ -105,6 +140,9 @@ impl Predicate {
                 continue;
             };
             shared += 1;
+            if Arc::ptr_eq(a, b) && !a.is_empty() {
+                continue;
+            }
             let (small, large) = if a.len() < b.len() { (a, b) } else { (b, a) };
             let common = small.iter().filter(|v| large.contains(*v)).count();
             if common == 0 {
@@ -153,16 +191,26 @@ pub fn predicates(
     bases: &Bases,
     dicts: &Dictionaries,
 ) -> IndexMap<String, Vec<VersionPredicate>> {
+    cached_predicates(event, config, bases, dicts, &mut Domains::new())
+}
+fn cached_predicates(
+    event: &Event,
+    config: &Value,
+    bases: &Bases,
+    dicts: &Dictionaries,
+    domains: &mut Domains,
+) -> IndexMap<String, Vec<VersionPredicate>> {
     let mut out = IndexMap::new();
     for (name, target) in &event.resolved(config, dicts).targets {
         let mut versions = vec![];
         for (index, (key, v)) in target.versions.iter().enumerate() {
             let fields = effective(v, &bases[name], dicts);
             let exempt = v.meta.as_ref().is_some_and(deprecated);
-            let predicate = Predicate::new(
+            let predicate = Predicate::cached(
                 fields.iter().map(|(&k, e)| (k, e.field.as_ref())),
                 exempt,
                 dicts,
+                domains,
             );
             if predicate.constrained.values().all(|term| !term.is_empty()) {
                 versions.push(VersionPredicate {
@@ -194,6 +242,7 @@ impl Participant {
         bases: &Bases,
         dicts: &Dictionaries,
         inspect: bool,
+        domains: &mut Domains,
     ) -> Option<Self> {
         let raw = event.raw();
         let ignores = ignores(&raw["ignore"]);
@@ -211,7 +260,7 @@ impl Participant {
                     .filter_map(|a| a["key"].as_str().map(str::to_owned)),
             );
         }
-        let mut by_target = predicates(event, config, bases, dicts);
+        let mut by_target = cached_predicates(event, config, bases, dicts, domains);
         let targets = bases
             .keys()
             .map(|name| by_target.swap_remove(name).unwrap_or_default())
@@ -278,6 +327,9 @@ struct TargetIndex {
     participants: Vec<usize>,
     by_field: HashMap<String, Posting>,
 }
+// A wide term remains in the exact predicate. Index it as a wildcard
+// to avoid once per member per event postings for shared vocabularies.
+const POSTING_LIMIT: usize = 128;
 impl TargetIndex {
     fn build(participants: &[Participant], t: usize) -> Self {
         let mut out = Self::default();
@@ -290,8 +342,11 @@ impl TargetIndex {
             for version in versions {
                 for (field, allowed) in &version.predicate.constrained {
                     let post = out.by_field.entry(field.clone()).or_default();
+                    if allowed.len() > POSTING_LIMIT {
+                        continue;
+                    }
                     post.defined += 1;
-                    for v in allowed {
+                    for v in allowed.iter() {
                         let ids = post.values.entry(v.clone()).or_default();
                         if ids.last() != Some(&id) {
                             ids.push(id)
@@ -307,10 +362,12 @@ impl TargetIndex {
         out.by_field.retain(|_, post| post.defined >= min);
         for (field, post) in &mut out.by_field {
             for &id in &out.participants {
-                if participants[id].targets[t]
-                    .iter()
-                    .any(|v| !v.predicate.constrained.contains_key(field))
-                {
+                if participants[id].targets[t].iter().any(|v| {
+                    v.predicate
+                        .constrained
+                        .get(field)
+                        .is_none_or(|a| a.len() > POSTING_LIMIT)
+                }) {
                     post.free.push(id);
                 }
             }
@@ -369,6 +426,9 @@ impl TargetIndex {
         let mut best = None;
         let mut size = self.participants.len();
         for (field, terms) in &p.constrained {
+            if terms.len() > POSTING_LIMIT {
+                continue;
+            }
             let Some(post) = self.by_field.get(field) else {
                 continue;
             };
@@ -387,7 +447,7 @@ impl TargetIndex {
             |ids: &[usize]| out.extend_from_slice(&ids[ids.partition_point(|&id| id < start)..]);
         if let Some((post, terms)) = best {
             add(&post.free);
-            for term in terms {
+            for term in terms.iter() {
                 if let Some(ids) = post.values.get(term) {
                     add(ids)
                 }
@@ -596,9 +656,10 @@ impl OverlapIndex {
         dicts: &Dictionaries,
         inspect: bool,
     ) -> Self {
+        let mut domains = Domains::new();
         let mut events: Vec<_> = events
             .into_iter()
-            .filter_map(|e| Participant::new(e, config, bases, dicts, inspect))
+            .filter_map(|e| Participant::new(e, config, bases, dicts, inspect, &mut domains))
             .collect();
         events.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
         Self {
@@ -734,7 +795,8 @@ impl OverlapIndex {
         dicts: &Dictionaries,
         error: bool,
     ) -> Vec<Issue> {
-        let Some(draft) = Participant::new(event, config, bases, dicts, false) else {
+        let Some(draft) = Participant::new(event, config, bases, dicts, false, &mut Domains::new())
+        else {
             return vec![];
         };
         let mut attached = Attached::default();

@@ -2,6 +2,9 @@ use super::*;
 use prepared::{Facts, Prepared};
 use std::fs;
 
+#[path = "december_tests.rs"]
+mod december;
+
 fn load(root: &Path) -> Snapshot {
     Snapshot::inspect(
         &Options {

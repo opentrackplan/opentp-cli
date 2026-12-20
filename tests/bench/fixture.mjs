@@ -4,21 +4,25 @@ import { mkdirSync, writeFileSync, openSync, writeSync, closeSync } from 'node:f
 import { join } from 'node:path'
 
 const [root, repeats = '1', profile = 'flat'] = process.argv.slice(2)
-if (!['flat', 'products'].includes(profile)) throw Error('Expected flat or products')
-const records = profile === 'products'
+if (!['flat', 'products', 'inline'].includes(profile)) throw Error('Expected flat, products or inline')
+const records = profile !== 'flat'
 if (!root || !/^[1-9]\d*$/.test(repeats)) throw new Error('Expected NEW_DIRECTORY [CYCLES]')
 mkdirSync(root)
 mkdirSync(join(root, 'events'))
 function yaml(file, data) {
   writeFileSync(join(root, file), JSON.stringify({ opentp: records ? '2026-12' : '2026-11', ...data }) + '\n')
 }
-if (records) {
-  mkdirSync(join(root, 'types'))
-  yaml('types/Product.yaml', { type: 'object', properties: {
+const product = {
+  type: 'object',
+  properties: {
     product_id: { type: 'string', required: true },
     price: { type: 'number', minimum: 0, required: true },
     quantity: { type: 'integer', minimum: 1, required: true },
-  } })
+  },
+}
+if (profile === 'products') {
+  mkdirSync(join(root, 'types'))
+  yaml('types/Product.yaml', product)
 }
 yaml('opentp.yaml', {
   info: { title: 'Synthetic silver stream', version: '1' },
@@ -32,7 +36,7 @@ yaml('opentp.yaml', {
           event_name: { type: 'string', required: true },
           amount: { type: 'integer', minimum: 0 },
           session_id: { type: 'string', minLength: 1 },
-          ...(records && { items: { type: 'array', items: { type: 'Product' }, minItems: 1 } }),
+          ...(records && { items: { type: 'array', items: profile === 'inline' ? product : { type: 'Product' }, minItems: 1 } }),
         },
       },
     },

@@ -13,7 +13,7 @@ if (!binary || !plan) throw new Error('Expected BINARY PLAN [auto,1,2,4]')
 const workers = sizes.split(',')
 assert.ok(workers.every((s) => s === 'auto' || (/^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= 32)))
 const cycle = readFileSync(join(plan, 'cycle.jsonl'))
-const nested = JSON.parse(cycle.toString('utf8',0,2048)).items !== undefined
+const nested = JSON.parse(cycle.toString('utf8', 0, 2048)).items !== undefined
 const repeats = nested ? 10 : 100
 const count = 10_000 * repeats
 assert.equal(cycle.length, 2049 * 10_000, 'Use the default single cycle')
@@ -35,7 +35,7 @@ let expected
 async function measure(name, args, input, bytes) {
   const start = performance.now()
   const child = spawn(resolve(binary), ['coverage', '--root', resolve(plan), '--json', ...args], {
-    stdio: ['pipe', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'], timeout: 240_000,
   })
   let out = '',
     err = '',
@@ -56,8 +56,12 @@ async function measure(name, args, input, bytes) {
   child.stdout.on('data', (data) => {
     first ??= performance.now() - start
     out += data
+    if (out.length > 8 * 1024 * 1024) child.kill()
   })
-  child.stderr.on('data', (data) => (err += data))
+  child.stderr.on('data', (data) => {
+    err += data
+    if (err.length > 1024 * 1024) child.kill()
+  })
   try {
     if (input) await pipeline(input, child.stdin)
     else child.stdin.end()
@@ -89,6 +93,7 @@ async function measure(name, args, input, bytes) {
       peakQueueBytes: report.source.peakQueueBytes,
       count,
       inputBytes: bytes,
+      items: nested ? count * 10 : 0,
       ms: Math.round(ms),
       firstReportMs: Math.round(first),
       rowsPerSecond: Math.round((1000 * count) / ms),

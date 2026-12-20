@@ -131,7 +131,8 @@ impl<'a> Relation<'a> {
             if sensitive {
                 redacted |= !absent;
             } else {
-                let values: [Value; 2] = std::array::from_fn(|i| domain(plan, terms[i], fields[i]));
+                let values: [Value; 2] =
+                    std::array::from_fn(|i| domain(plan, terms[i].map(|v| v.as_ref()), fields[i]));
                 let source = values.iter().find(|v| v.is_array()).ok_or_else(invalid)?;
                 let common: Vec<_> = array(source)
                     .iter()
