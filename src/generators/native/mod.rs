@@ -61,11 +61,15 @@ fn header(ctx: &Context, name: &str, calls: &CallPlan, lang: Language) -> String
         safe(calls.target)
     );
     let generic = calls.mode == Mode::Generic;
+    let firebase = calls.provider == "firebase";
     let app = !calls.app.is_empty();
     match lang {
         Kotlin => {
             writeln!(out, "package {}\n", package(ctx)).unwrap();
-            let callback = if generic {
+            let callback = if firebase {
+                out.push_str("import android.os.Bundle\nimport com.google.firebase.analytics.FirebaseAnalytics\n\n");
+                "(String, Bundle) -> Unit"
+            } else if generic {
                 "(String, Map<String, Any>) -> Unit"
             } else {
                 let event = if calls.mode == Mode::Structured {
@@ -91,7 +95,15 @@ fn header(ctx: &Context, name: &str, calls: &CallPlan, lang: Language) -> String
                 out.push_str("    private val __app = app\n");
             }
             out.push('\n');
-            if !generic {
+            if firebase {
+                let param = if app {
+                    ", app: () -> AppFields = { AppFields() }"
+                } else {
+                    ""
+                };
+                let arg = if app { ", app" } else { "" };
+                writeln!(out,"    public constructor(tracker: FirebaseAnalytics{param}) : this({{ name, params -> tracker.logEvent(name, params) }}{arg})\n").unwrap();
+            } else if !generic {
                 let param = if app {
                     ", app: () -> AppFields = { AppFields() }"
                 } else {
@@ -103,6 +115,9 @@ fn header(ctx: &Context, name: &str, calls: &CallPlan, lang: Language) -> String
         }
         Swift => {
             out.push_str("import Foundation\n");
+            if firebase {
+                out.push_str("#if canImport(FirebaseAnalytics)\nimport FirebaseAnalytics\n#endif\n")
+            }
             let callback = if generic {
                 "(String, [String: Any]) -> Void"
             } else {
@@ -127,7 +142,15 @@ fn header(ctx: &Context, name: &str, calls: &CallPlan, lang: Language) -> String
                 out.push_str("        self.__app = app\n");
             }
             out.push_str("    }\n\n");
-            if !generic {
+            if firebase {
+                let param = if app {
+                    "app: @escaping () -> AppFields = { AppFields() }"
+                } else {
+                    ""
+                };
+                let arg = if app { ", app: app" } else { "" };
+                writeln!(out,"    #if canImport(FirebaseAnalytics)\n    public convenience init({param}) {{\n        self.init(send: {{ FirebaseAnalytics.Analytics.logEvent($0, parameters: $1) }}{arg})\n    }}\n    #endif\n").unwrap();
+            } else if !generic {
                 let arg = if app { ", app: app" } else { "" };
                 writeln!(out,"    public convenience init(tracker: TrackerController{param}) {{\n        self.init(send: {{ _ = tracker.track($0) }}{arg})\n    }}\n").unwrap();
             }
@@ -151,6 +174,13 @@ fn helpers(calls: &CallPlan, lang: Language) -> String {
         out.push('\n');
     }
     let schema = string(lang, text(&calls.binding["event"]));
+    if calls.provider == "firebase" {
+        out.push_str(match lang {
+            Kotlin => include_str!("firebase.kt.txt"),
+            Swift => include_str!("firebase.swift.txt"),
+        });
+        return out;
+    }
     match (lang,calls.mode) {
         (Kotlin,Mode::Generic)=>out.push_str(r#"    private fun __emit(key: String, data: Map<String, Any>): Boolean {
         if (!__valid(data)) return false
@@ -181,7 +211,7 @@ fn helpers(calls: &CallPlan, lang: Language) -> String {
 fn domains(lang: Language, params: &Params) -> Result<String, String> {
     params
         .values()
-        .filter(|p| !p.cases.is_empty())
+        .filter(|p| !p.cases.is_empty() && !p.shared)
         .map(|p| domain::domain(lang, p))
         .collect::<Result<Vec<_>, _>>()
         .map(|s| s.join("\n\n"))
@@ -195,8 +225,9 @@ fn definitions(lang: Language, api: &Api) -> Result<Vec<String>, String> {
         .app
         .values()
         .chain(api.methods.iter().flat_map(|m| m.params.values()))
+        .chain(api.shared.values())
     {
-        scalar |= param.kind == Kind::Scalar && param.cases.is_empty();
+        scalar |= param.record.is_none() && param.kind == Kind::Scalar && param.cases.is_empty();
         if let Some(name) = &param.table
             && tables.insert(name)
         {
@@ -205,6 +236,21 @@ fn definitions(lang: Language, api: &Api) -> Result<Vec<String>, String> {
     }
     if scalar {
         result.push(domain::scalar(lang).to_owned());
+    }
+    if !api.shared.is_empty() {
+        let mut shared = vec![];
+        for p in api.shared.values() {
+            shared.push(if let Some(record) = &p.record {
+                record_definition(lang, &p.domain, record)
+            } else {
+                domain::domain(lang, p)?
+            });
+        }
+        let keyword = if lang == Kotlin { "object" } else { "enum" };
+        result.push(format!(
+            "public {keyword} Types {{\n{}\n}}",
+            indent(&shared.join("\n\n"), 4)
+        ));
     }
     if !api.app.is_empty() {
         let params = api
@@ -395,9 +441,33 @@ fn render_method(
         });
     }
     out.push_str(&body);
+    if calls.provider == "firebase" {
+        for field in &method.fields {
+            let renames = entries(&method.members[field.key]["each"]["children"])
+                .filter_map(|(name, v)| {
+                    let to = string(lang, v["to"].as_str()?);
+                    let from = string(lang, name);
+                    Some(if lang == Kotlin {
+                        format!("{from} to {to}")
+                    } else {
+                        format!("{from}: {to}")
+                    })
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            if !renames.is_empty() {
+                match lang {
+                    Kotlin => {
+                        writeln!(out, "    {owner}.__rename(__data, mapOf({renames}))").unwrap()
+                    }
+                    Swift => writeln!(out, "    {owner}.__rename(&__data, [{renames}])").unwrap(),
+                }
+            }
+        }
+    }
     let list = contexts.join(", ");
     let send = match (lang, calls.mode) {
-        (_, Mode::Generic) => format!("{}, __data", string(lang, key)),
+        (_, Mode::Generic) => format!("{}, __data", string(lang, &method.wire_name)),
         (Kotlin, _) => format!("__data, listOf({list})"),
         (Swift, _) => format!("__data, [{list}]"),
     };
@@ -408,7 +478,7 @@ fn render_method(
 pub(super) fn generate(ctx: &Context, name: &str) -> Result<String, String> {
     let lang = Language::new(name);
     let calls = CallPlan::new(ctx, name)?;
-    let api = Api::new(lang, &calls, &ctx.plan.dicts)?;
+    let api = Api::new(lang, &calls, ctx.plan)?;
     let mut out = header(ctx, name, &calls, lang);
     let mut parts = definitions(lang, &api)?;
     for (i, group) in api.groups.iter().enumerate() {
@@ -459,7 +529,7 @@ pub(super) fn example(
     args: &IndexMap<&str, serde_json::Value>,
 ) -> Result<(Vec<String>, String), String> {
     let lang = Language::new(language);
-    let api = Api::new(lang, calls, &ctx.plan.dicts)?;
+    let api = Api::new(lang, calls, ctx.plan)?;
     let method = &api.methods[index];
     let mut imports = vec![];
     let scope = format!("{}.Analytics.{}", package(ctx), method.scope);
@@ -477,4 +547,66 @@ pub(super) fn example(
     }
     let code = format!("analytics.{}({})", method.path.join("."), params.join(", "));
     Ok((imports, code))
+}
+
+fn record_definition(lang: Language, name: &str, record: &symbols::Record) -> String {
+    let fields = &record.fields;
+    let params = fields
+        .values()
+        .map(|p| p.declaration(lang))
+        .collect::<Vec<_>>();
+    let mut out = String::new();
+    match lang {
+        Kotlin => {
+            if params.is_empty() {
+                writeln!(out, "public class {name} {{").unwrap()
+            } else {
+                writeln!(
+                    out,
+                    "public data class {name}(\n    public val {}\n) {{",
+                    params.join(",\n    public val ")
+                )
+                .unwrap()
+            }
+            out.push_str("    internal val __encoded: Map<String, Any> get() {\n        val __result = linkedMapOf<String, Any>()\n");
+        }
+        Swift => {
+            writeln!(out, "public struct {name} {{").unwrap();
+            for p in fields.values() {
+                writeln!(
+                    out,
+                    "    public let {}: {}{}",
+                    p.name,
+                    p.ty,
+                    if p.required { "" } else { "?" }
+                )
+                .unwrap();
+            }
+            writeln!(out, "    public init({}) {{", params.join(", ")).unwrap();
+            for p in fields.values() {
+                writeln!(out, "        self.{0} = {0}", p.name).unwrap();
+            }
+            out.push_str("    }\n    fileprivate var __encoded: [String: Any] {\n        var __result: [String: Any] = [:]\n");
+        }
+    }
+    for (key, expr) in &record.constants {
+        writeln!(out, "        __result[{}] = {expr}", string(lang, key)).unwrap();
+    }
+    for (key, p) in fields {
+        let expr = p.value(lang, if lang == Kotlin { "this." } else { "self." });
+        let key = string(lang, key);
+        if p.required {
+            writeln!(out, "        __result[{key}] = {expr}").unwrap()
+        } else if lang == Kotlin {
+            writeln!(out, "        {expr}?.let {{ __result[{key}] = it }}").unwrap()
+        } else {
+            writeln!(
+                out,
+                "        if let __item = {expr} {{ __result[{key}] = __item }}"
+            )
+            .unwrap()
+        }
+    }
+    out.push_str("        return __result\n    }\n}");
+    out
 }

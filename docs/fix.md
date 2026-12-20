@@ -35,7 +35,7 @@ Given `keygen` in `opentp.cli.yaml`:
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -53,7 +53,7 @@ and an event with a wrong key:
 
 ```yaml
 # events/auth/login_click.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 event:
   key: wrong_key
@@ -79,7 +79,7 @@ and only the key changes in the event file:
 
 ```yaml
 # events/auth/login_click.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 event:
   key: auth::login_click

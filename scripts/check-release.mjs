@@ -46,11 +46,13 @@ for (const workflow of ["start", "import", "change"]) {
   assert.ok(read(`${skill}/references/${workflow}.md`).includes("opentp "));
 }
 const previous = json("schemas/spec/version.schema.json").const;
-const spec = json("schemas/spec-2026-11/version.schema.json").const;
+const november = json("schemas/spec-2026-11/version.schema.json").const;
+const spec = json("schemas/spec-2026-12/version.schema.json").const;
 assert.equal(previous, "2026-09");
-assert.equal(spec, "2026-11");
+assert.equal(november, "2026-11");
+assert.equal(spec, "2026-12");
 const help = read("src/cli/help.txt");
-assert.ok(help.includes(`Also reads: ${previous}`));
+assert.ok(help.includes(`Also reads: ${november}, ${previous}`));
 assert.doesNotMatch(help, /development build|working draft|draft \d{4}-\d{2}/i);
 assert.ok(read("src/lib.rs").includes(`pub const SPEC_VERSION: &str = "${spec}";`));
 assert.equal(pkg.name, "opentp");
@@ -71,11 +73,16 @@ assert.deepEqual(
   files,
   ["dict", "event", "field", "opentp", "version"].map((name) => `${name}.schema.json`),
 );
-assert.deepEqual(readdirSync(`schemas/spec-${spec}`).sort(), files);
+assert.deepEqual(readdirSync(`schemas/spec-${november}`).sort(), files);
+const current = files.map(name=>name.replace("dict.", "type.")).sort();
+assert.deepEqual(readdirSync(`schemas/spec-${spec}`).sort(), current);
+for (const name of current) {
+  assert.equal(json(`schemas/spec-${spec}/${name}`).$id, `https://opentp.dev/schemas/${spec}/${name}`);
+}
 for (const name of files) {
   assert.equal(
-    json(`schemas/spec-${spec}/${name}`).$id,
-    `https://opentp.dev/schemas/${spec}/${name}`,
+    json(`schemas/spec-${november}/${name}`).$id,
+    `https://opentp.dev/schemas/${november}/${name}`,
   );
   assert.equal(json(`schemas/spec/${name}`).$id, `https://opentp.dev/schemas/${previous}/${name}`);
 }
@@ -89,7 +96,7 @@ if (release) {
 }
 if (binary) {
   const reported = execFileSync(resolve(binary), ["--version"], { encoding: "utf8" });
-  checkBanner(reported, version, spec, previous);
+  checkBanner(reported, version, spec, [november, previous].join(", "));
 }
 if (repo || commit) {
   assert.ok(repo && commit, "Pass both the specification checkout and its reviewed commit");
@@ -108,4 +115,4 @@ if (repo || commit) {
     console.log("Rehearsing the reviewed spec commit before publication", commit);
   }
 }
-console.log("Verified opentp", version, "and specs", spec, previous);
+console.log("Verified opentp", version, "and specs", spec, november, previous);

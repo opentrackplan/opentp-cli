@@ -27,7 +27,10 @@ struct Input {
     opentp: String,
     spec: Value,
     bindings: Value,
+    #[serde(default, skip_serializing_if = "Dictionaries::is_empty")]
     dictionaries: Dictionaries,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    types: std::collections::BTreeMap<String, Value>,
     events: Vec<Definition>,
 }
 
@@ -66,9 +69,19 @@ pub fn project(root: &Path) -> Result<Vec<u8>, String> {
         format: FORMAT,
         cli: VERSION.into(),
         opentp: plan.profile().version().into(),
-        spec: plan.spec().clone(),
+        spec: plan.source_config()["spec"].clone(),
         bindings: bindings.clone(),
-        dictionaries: plan.dicts,
+        dictionaries: if plan.profile() == crate::Spec::December {
+            Default::default()
+        } else {
+            plan.dicts
+        },
+        types: plan
+            .types
+            .declarations
+            .into_iter()
+            .map(|(name, d)| (name, d.source))
+            .collect(),
         events: plan
             .events
             .into_iter()
@@ -99,7 +112,10 @@ impl Engine {
         let input: Input = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         if input.format != FORMAT
             || input.cli != VERSION
-            || !matches!(input.opentp.as_str(), SEPTEMBER_VERSION | SPEC_VERSION)
+            || !matches!(
+                input.opentp.as_str(),
+                SEPTEMBER_VERSION | crate::NOVEMBER_VERSION | SPEC_VERSION
+            )
         {
             return Err("Reference version mismatch");
         }
@@ -118,7 +134,7 @@ impl Engine {
         {
             return Err(INVALID);
         }
-        let config = json!({"opentp":input.opentp,"spec":input.spec});
+        let config = json!({"opentp":input.opentp,"spec":input.spec,"info":{"title":"Reference","version":"1"}});
         let mut plan = Plan::from_documents(
             Path::new(""),
             Document {
@@ -130,7 +146,29 @@ impl Engine {
             None,
             None,
         );
-        plan.dicts = input.dictionaries;
+        if input.opentp == SPEC_VERSION {
+            if !input.dictionaries.is_empty() {
+                return Err(INVALID);
+            }
+            plan.install_types(
+                input
+                    .types
+                    .into_iter()
+                    .map(|(id, v)| {
+                        let name = format!("types/{id}.yaml");
+                        (id, (name, v))
+                    })
+                    .collect(),
+            );
+            if !plan.dict_errors.is_empty() || !plan.walk.issues.is_empty() {
+                return Err(INVALID);
+            }
+        } else {
+            if !input.types.is_empty() {
+                return Err(INVALID);
+            }
+            plan.dicts = input.dictionaries;
+        }
         plan.bases = resolver::bases(&plan.config, &plan.dicts);
         let mut seen = std::collections::HashSet::new();
         let mut paths = std::collections::HashSet::new();
@@ -147,6 +185,17 @@ impl Engine {
             {
                 return Err(INVALID);
             }
+            let resolved = std::sync::OnceLock::new();
+            if input.opentp == SPEC_VERSION {
+                let mut issues = vec![];
+                let payload =
+                    plan.types
+                        .prepare_payload(&row.event["payload"], &plan.dicts, &mut issues);
+                if !issues.is_empty() {
+                    return Err(INVALID);
+                }
+                resolved.get_or_init(|| resolver::resolve(&payload, &plan.config, &plan.dicts));
+            }
             plan.events.push(Event {
                 key: key.into(),
                 file: Default::default(),
@@ -157,7 +206,7 @@ impl Engine {
                 key_error: None,
                 walk: Default::default(),
                 structure: vec![],
-                resolved: Default::default(),
+                resolved,
             });
         }
         Ok(Self {
@@ -207,7 +256,7 @@ mod tests {
     fn both_local_profiles_have_an_offline_round_trip() {
         for (root, version) in [
             ("tests/data/tracker", SEPTEMBER_VERSION),
-            ("tests/data/silver/plan", SPEC_VERSION),
+            ("tests/data/silver/plan", crate::NOVEMBER_VERSION),
         ] {
             let bytes = project(Path::new(root)).unwrap();
             assert_eq!(bytes, project(Path::new(root)).unwrap());
@@ -243,6 +292,37 @@ mod tests {
             assert!(engine.search(&[b'x'; MAX_QUERY + 1]).is_err());
         }
         assert!(project(Path::new("tests/data/application")).is_err());
+    }
+
+    #[test]
+    fn december_portable_validation_matches_native() {
+        for name in ["orchard", "labels"] {
+            let base = Path::new("tests/data/december");
+            let path = base.join(name);
+            let input = project(&path).unwrap();
+            let raw: Value = serde_json::from_slice(&input).unwrap();
+            assert!(raw["types"].is_object() && raw.get("dictionaries").is_none());
+            let engine = Engine::load(&input).unwrap();
+            let snap = Snapshot::inspect(
+                &crate::cli::Options {
+                    root: path,
+                    ..Default::default()
+                },
+                crate::snapshot::quiet(),
+            )
+            .unwrap();
+            let hits: Value =
+                serde_json::from_slice(&std::fs::read(base.join(format!("{name}.json"))).unwrap())
+                    .unwrap();
+            for hit in crate::model::array(&hits) {
+                let want = matching::evaluate(&snap, "web", &hit["input"], false, None);
+                let actual = engine
+                    .evaluate("web", false, &serde_json::to_vec(&hit["input"]).unwrap())
+                    .unwrap();
+                assert_eq!(json!(want), actual, "{}", hit["id"]);
+                assert_eq!(actual["outcome"], hit["outcome"]);
+            }
+        }
     }
 
     #[test]

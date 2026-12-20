@@ -59,7 +59,7 @@ async function exercise(usePowerShell) {
   try {
     copyFileSync(binary, executable);
     chmodSync(executable, 0o700);
-    assert.match(run(init), /opentp v0\.17\./);
+    assert.match(run(init), /opentp v0\.18\./);
     writeFileSync(source, batch);
     const proposed = JSON.parse(run(preview));
     assert.match(proposed.previewId, /^v1-[a-f0-9]{64}$/);

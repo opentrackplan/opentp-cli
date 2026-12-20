@@ -37,10 +37,10 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: opentrackplan/opentp-cli@v0.17.0
+      - uses: opentrackplan/opentp-cli@v0.18.0
         with:
           root: tracking
-          version: '0.17.0'
+          version: '0.18.0'
 ```
 
 The tag shows the matching release. In a protected workflow pin the action to the full reviewed CLI commit and keep the exact binary version. Use the upstream action from trusted workflow configuration. Avoid local actions from a proposed checkout, secrets and `pull_request_target`. Jobs only need read access. The action never posts a comment.
@@ -49,7 +49,7 @@ The action uses the [runner's Node.js 24 runtime](https://docs.github.com/en/act
 
 | Input | Default | Behavior |
 |---|---|---|
-| `version` | `0.17.0` | Exact stable 0.17 patch, optionally prefixed by `v`. |
+| `version` | `0.18.0` | Exact stable 0.18 patch, optionally prefixed by `v`. |
 | `root` | `.` | One plan directory inside the checkout, without parent traversal or symbolic links. |
 | `mode` | `auto` | Compare a pull request against its single merge base. A push or manual invocation only validates. `validate` explicitly validates only. `compare` requires `base`. `install` verifies the binary and adds its temporary directory to `GITHUB_PATH` for subsequent steps. |
 | `base` | Empty | Full local commit ID for `compare` only. |
@@ -62,14 +62,14 @@ The [job summary and annotations](https://docs.github.com/en/actions/reference/w
 
 ## GitLab CI
 
-Use a trusted Linux x64 runner with Git, jq and OpenTP 0.17.0 on PATH outside the checkout. Provision the executable using the [pinned installer example](https://github.com/opentrackplan/opentp-cli/blob/v0.17.0/examples/ci/gitlab/install-linux.sh) with a new directory as its argument. It verifies the release checksum and banner. Keep the [review script](https://github.com/opentrackplan/opentp-cli/blob/v0.17.0/examples/ci/gitlab/review-tracking-plan.sh) at `ci/review-tracking-plan.sh`. Protect changes to CI scripts. A centrally managed, pinned template is another option.
+Use a trusted Linux x64 runner with Git, jq and OpenTP 0.18.0 on PATH outside the checkout. Provision the executable using the [pinned installer example](https://github.com/opentrackplan/opentp-cli/blob/v0.18.0/examples/ci/gitlab/install-linux.sh) with a new directory as its argument. It verifies the release checksum and banner. Keep the [review script](https://github.com/opentrackplan/opentp-cli/blob/v0.18.0/examples/ci/gitlab/review-tracking-plan.sh) at `ci/review-tracking-plan.sh`. Protect changes to CI scripts. A centrally managed, pinned template is another option.
 
 ```yaml
 tracking-plan:
   stage: test
   variables:
     GIT_DEPTH: "0"
-    OPENTP_VERSION: "0.17.0"
+    OPENTP_VERSION: "0.18.0"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

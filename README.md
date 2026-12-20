@@ -19,7 +19,7 @@ opentp serve --root proposed --coverage hits.jsonl --port 0
 
 [Start with one event](#first-event) or [review it with an agent](docs/agents.md). You can also [generate a single offline HTML reference](docs/generate.md#offline-reference) for a teammate.
 
-CLI 0.17.0 reads OpenTrackPlan **2026-11** and **2026-09**.
+CLI 0.18.0 reads OpenTrackPlan **2026-12**, **2026-11** and **2026-09**.
 The [specification](https://github.com/opentrackplan/opentp-spec) defines the
 format. Each file declares the same `opentp` version as the root. Existing
 September plans can stay on September. For January and September copies,
@@ -42,11 +42,11 @@ irm https://opentp.dev/install.ps1 | iex
 The installers download the latest [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release (releases up to 0.7.4 have none and install with a warning). To pin a version, set `OPENTP_VERSION` on the shell that runs the script (not on `curl`):
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.17.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.18.0 bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.17.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.18.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -91,7 +91,7 @@ opentp init --root tracking --target web --event-field event_name
 Save these seven lines as `batch.yaml` beside `tracking/`. The taxonomy chooses the file path. The payload rule decides which hits belong to this event.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: auth::logout
   taxonomy: {area: auth, event: logout}
@@ -143,8 +143,8 @@ The following example adds a field catalog and a fuller taxonomy. Use a separate
 ### 1. Create `opentp.yaml`
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/opentp.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/opentp.schema.json
+opentp: 2026-12
 
 info:
   title: My App Tracking Plan
@@ -155,8 +155,6 @@ spec:
     events:
       root: /events
       template: "{area}/{event}.yaml"
-    dictionaries:
-      root: /dictionaries
 
   events:
     key:
@@ -207,8 +205,8 @@ CLI settings live next to the plan. Key generation, for example, lets `opentp va
 
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
-opentp: 2026-11
-cli: ">=0.17 <0.18"
+opentp: 2026-12
+cli: ">=0.18 <0.19"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -226,8 +224,8 @@ keygen:
 
 ```yaml
 # events/auth/login_click.yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/event.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/event.schema.json
+opentp: 2026-12
 
 event:
   key: auth::login_click
@@ -255,9 +253,9 @@ opentp validate
 # ✓ All events are valid count=1
 ```
 
-The CLI bundles versioned JSON Schemas for `opentp.yaml`, events and dictionaries. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
+The CLI bundles versioned JSON Schemas for `opentp.yaml`, events and types. Both `validate` and `generate` check file structure offline. For example, `required: "true"` is an error. Write `required: true` to make the generated parameter mandatory.
 
-`opentp validate` also checks the plan as a whole. Unreadable event or dictionary files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). If a YAML file under the events root does not match the path template, `validate` and `fix` warn and skip it. Use `--json` to see every skipped path. These warnings, unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
+`opentp validate` also checks the plan as a whole. Unreadable event or type files, unknown fields, failed key generation, checks that throw and configuration problems such as unknown transform steps or target ids produce errors (exit code `1`). If a YAML file under the events root does not match the path template, `validate` and `fix` warn and skip it. Use `--json` to see every skipped path. These warnings, unknown check ids and overlapping events leave the exit code unchanged by default. See [docs/validate.md](docs/validate.md).
 
 ### Upgrading a plan
 
@@ -265,15 +263,15 @@ Preview the November format on a disposable copy of a `2026-01` or `2026-09` pla
 Review skipped paths, `presenceChanges`, `exceptions` and `blockers` before applying it.
 
 ```bash
-opentp migrate --root ./copy --to 2026-11 --dry-run --json
-opentp migrate --root ./copy --to 2026-11
+opentp migrate --root ./copy --to 2026-12 --dry-run --json
+opentp migrate --root ./copy --to 2026-12
 opentp validate --root ./copy
-opentp migrate --root ./copy --to 2026-11 --check
+opentp migrate --root ./copy --to 2026-12 --check
 ```
 
 Use `--accept-required-values` only if every reported optional constant should
 be present on every affected hit. Resolve all other blockers in the source.
-Update the plan and application pins, for example `cli: ">=0.17 <0.18"`,
+Update the plan and application pins, for example `cli: ">=0.18 <0.19"`,
 together with `OPENTP_VERSION`, CI images and editor URLs.
 
 Plain `opentp migrate` keeps the original January to September route.
@@ -322,7 +320,7 @@ counts on `127.0.0.1:9108/metrics` by default.
 | `opentp generate swift --target ios` | Generate a typed Swift client |
 | `opentp generate --check` | Check all configured outputs without changing them. Add `--check -o <path>` to a named generator for a single file |
 | `opentp generate` | Run the `generate.run` entries of `opentp.cli.yaml` |
-| `opentp migrate` | Upgrade `2026-01` to `2026-09` by default. Pass `--to 2026-11` to upgrade January or September. |
+| `opentp migrate` | Upgrade `2026-01` to `2026-09` by default. Pass `--to 2026-12` to upgrade January, September or November. |
 | `opentp mcp` | Serve the plan to AI agents over MCP (stdio, read-only tools) |
 | `opentp import <file>` | Validate YAML documents separated by `---` and write each event to a distinct file. Two documents targeting the same path always fail the batch, even with `--force`. |
 | `opentp --help` | Show help                                           |
@@ -410,8 +408,8 @@ They are intentionally separate for flexibility.
 Define allowed values once, reference everywhere:
 
 ```yaml
-# dictionaries/taxonomy/areas.yaml
-opentp: 2026-11
+# types/taxonomy/areas.yaml
+opentp: 2026-12
 
 dict:
   type: string
@@ -488,7 +486,7 @@ Webhooks are bound in `opentp.cli.yaml` and referred to by id in the plan (`tick
 
 ```yaml
 # opentp.cli.yaml
-opentp: 2026-11
+opentp: 2026-12
 
 checks:
   bindings:
@@ -520,7 +518,7 @@ my-tracking-plan/
 ├── opentp.cli.yaml             # CLI settings (optional)
 ├── events/                     # Event definitions
 │   └── {area}/{event}.yaml
-└── dictionaries/               # Reusable enums
+└── types/               # Reusable types
     ├── taxonomy/
     │   └── areas.yaml
     └── data/
@@ -534,8 +532,8 @@ See `tests/data/coverage-valid/` for a complete working example used by the CLI 
 IDE autocompletion and validation:
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/event.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/event.schema.json
+opentp: 2026-12
 event:
   key: auth::login_click
   taxonomy:
@@ -547,9 +545,9 @@ event:
 ```
 
 Available schemas:
-- `https://opentp.dev/schemas/2026-11/opentp.schema.json`: the plan (`opentp.yaml`)
-- `https://opentp.dev/schemas/2026-11/event.schema.json`: events
-- `https://opentp.dev/schemas/2026-11/dict.schema.json`: dictionaries
+- `https://opentp.dev/schemas/2026-12/opentp.schema.json`: the plan (`opentp.yaml`)
+- `https://opentp.dev/schemas/2026-12/event.schema.json`: events
+- `https://opentp.dev/schemas/2026-12/type.schema.json`: types
 - `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`; this repository's `schemas/opentp.cli.schema.json`)
 
 ## Enterprise Installation

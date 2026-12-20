@@ -32,7 +32,7 @@ const hash = createHash("sha256").update(bytes).digest("hex");
 const download = async (url, options) => {
   assert.equal(options.redirect, "manual");
   assert.equal(url.origin, "https://github.com");
-  assert.ok(url.pathname.startsWith("/opentrackplan/opentp-cli/releases/download/v0.17.0/"));
+  assert.ok(url.pathname.startsWith("/opentrackplan/opentp-cli/releases/download/v0.18.0/"));
   return new Response(url.pathname.endsWith("/SHA256SUMS") ? hash + "  " + file + "\n" : bytes);
 };
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "OpenTP CI ")));
@@ -75,7 +75,7 @@ const input = {
   INPUT_MODE: "auto",
   "INPUT_FAIL-ON": "breaking,new-overlap",
   INPUT_REPORT: "summary",
-  INPUT_VERSION: "0.17.0",
+  INPUT_VERSION: "0.18.0",
 };
 const secret = "PRIVATE_HIT_Z304";
 const payment = (values) => ({
@@ -109,7 +109,7 @@ function lab(expected, head, base, extra = {}) {
   if (process.platform === "win32") return;
   const env = {
     PATH: tools + delimiter + process.env.PATH,
-    OPENTP_VERSION: "0.17.0",
+    OPENTP_VERSION: "0.18.0",
     CI_COMMIT_SHA: head,
     CI_MERGE_REQUEST_DIFF_BASE_SHA: base,
     CI_MERGE_REQUEST_EVENT_TYPE: "detached",
@@ -154,7 +154,7 @@ try {
     hash + " *" + file + ".other",
   ])
     assert.throws(() => digest(invalid, file));
-  for (const value of ["", "latest", "v0.16.1", "0.17", "0.17.0-dev", "0.17.99/foo", "0.17.01", "*"])
+  for (const value of ["", "latest", "v0.16.1", "0.18", "0.18.0-dev", "0.18.99/foo", "0.18.01", "*"])
     assert.throws(() => options({ ...input, INPUT_VERSION: value }));
   for (const override of [
     { INPUT_MODE: "compare" },
@@ -184,12 +184,12 @@ try {
       throw new Error(secret);
     },
   ]) {
-    await assert.rejects(acquire("0.17.0", checkDir, request));
+    await assert.rejects(acquire("0.18.0", checkDir, request));
     assert.deepEqual(readdirSync(checkDir), []);
     await check(2, {}, request);
   }
   writeFileSync(join(checkDir, process.platform === "win32" ? "opentp.exe" : "opentp"), "stale");
-  await assert.rejects(acquire("0.17.0", checkDir, download));
+  await assert.rejects(acquire("0.18.0", checkDir, download));
   const isolated = environment(temp).env;
   assert.equal(isolated.GITHUB_OUTPUT, undefined);
   assert.equal(isolated.OPENTP_WEBHOOK_ENV, undefined);
@@ -446,8 +446,8 @@ try {
   const empty = await check(0, { GITHUB_EVENT_NAME: "push" });
   assert.match(empty.summary, /0 events/);
   assert.deepEqual(readdirSync(runner), []);
-  const mismatch = await check(2, { INPUT_MODE: "install", INPUT_VERSION: "0.17.1" }, async (url, params) =>
-    download(new URL(url.href.replace("v0.17.1", "v0.17.0")), params),
+  const mismatch = await check(2, { INPUT_MODE: "install", INPUT_VERSION: "0.18.1" }, async (url, params) =>
+    download(new URL(url.href.replace("v0.18.1", "v0.18.0")), params),
   );
   assert.match(mismatch.summary, /version mismatch/);
   assert.equal(existsSync(input.GITHUB_PATH), false);

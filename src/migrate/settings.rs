@@ -40,7 +40,7 @@ pub(super) fn pin_warning(file: &File) -> Option<Finding> {
         format!(
             "The existing range '{pin}' allows CLI versions older than {first} that cannot read {}. \
              The range was preserved. Review the plan and application pins, for example '{recommended}'.",
-            crate::SPEC_VERSION
+            crate::NOVEMBER_VERSION
         ),
     ))
 }

@@ -1,0 +1,39 @@
+    private func __rename(_ data: inout [String: Any], _ names: [String: String]) {
+        guard let items = data["items"] as? [[String: Any]] else { return }
+        data["items"] = items.map { item -> [String: Any] in
+            var result: [String: Any] = [:]
+            for (key, value) in item { result[names[key] ?? key] = value }
+            return result
+        }
+    }
+
+    private func __nonempty(_ value: Any?) -> Bool {
+        guard let text = value as? String else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func __validParam(_ value: Any) -> Bool {
+        if let text = value as? String { return text.unicodeScalars.count <= 100 }
+        if let number = value as? Double { return number.isFinite }
+        return value is Int64
+    }
+
+    private func __emit(_ key: String, _ data: [String: Any]) -> Bool {
+        guard data.count <= 25 else { return false }
+        if data["value"] != nil {
+            guard let currency = data["currency"] as? String, currency.utf8.count == 3,
+                  currency.utf8.allSatisfy({ (65...90).contains($0) }) else { return false }
+        }
+        if key == "purchase" && (!__nonempty(data["transaction_id"]) || data["items"] == nil) { return false }
+        for (name, value) in data {
+            if name == "items" {
+                guard let items = value as? [[String: Any]], (1...200).contains(items.count) else { return false }
+                for item in items {
+                    if !__nonempty(item["item_id"]) && !__nonempty(item["item_name"]) { return false }
+                    guard item.values.allSatisfy(__validParam) else { return false }
+                }
+            } else if !__validParam(value) { return false }
+        }
+        __send(key, data)
+        return true
+    }

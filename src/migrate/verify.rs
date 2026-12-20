@@ -330,6 +330,11 @@ pub fn verify(
         let file = match issue.event.as_str() {
             "opentp.yaml" => config.rel.clone(),
             "opentp.cli.yaml" => cli_rel.clone(),
+            path if plan.profile() == crate::Spec::December
+                && root.join(path).starts_with(plan.types_dir()) =>
+            {
+                path.to_owned()
+            }
             path => {
                 if let Some(name) = path.strip_prefix("dictionaries/")
                     && let Some(dir) = &dicts

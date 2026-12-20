@@ -15,6 +15,7 @@ impl Module<'_> {
         &self,
         method: &Method<'e>,
         labels: Labels,
+        registry: &mut super::types::Types,
     ) -> Result<Rendered<'e>, String> {
         let ctx = self.context;
         let event = method.event;
@@ -32,15 +33,35 @@ impl Module<'_> {
             let expr = match &placement.source {
                 Source::App => {
                     uses_app = true;
-                    format!("app{}", property_access(&self.app[field]))
+                    registry
+                        .field(
+                            ctx.plan,
+                            &format!("AppFields.{}", self.app[field]),
+                            def,
+                            format!("app{}", property_access(&self.app[field])),
+                            true,
+                        )?
+                        .expr
                 }
                 Source::Fixed(value) => numbers::literal(value),
                 Source::Param => {
                     let param = &labels.params[field];
                     optional &= !required;
-                    params.push(member(param, def, required, ctx));
-                    format!("params{}", property_access(param))
+                    let f = registry.field(
+                        ctx.plan,
+                        &format!("{}.{param}", capitalize(&labels.name)),
+                        def,
+                        format!("params{}", property_access(param)),
+                        !required,
+                    )?;
+                    params.push(member(param, def, required, &f.ty));
+                    f.expr
                 }
+            };
+            let expr = if let Some(rule) = method.members.get(field) {
+                format!("rename({expr}, {rule})")
+            } else {
+                expr
             };
             values.push(match placement.cast {
                 Cast::Identity => expr,
@@ -96,7 +117,13 @@ impl Module<'_> {
                 .join("\n");
             format!("[\n{lines}\n  ]")
         };
-        let call = if self.generic {
+        let call = if !self.provider.is_empty() {
+            format!(
+                "  deliver(tracker, {}, compact({}) ?? {{}});",
+                json!(method.wire_name),
+                render(&layout.data, &values, "  ")
+            )
+        } else if self.generic {
             format!(
                 "  tracker.send({}, compact({}) ?? {{}});",
                 json!(key),

@@ -1,0 +1,5 @@
+opentp: 2026-12
+tracker:
+  type: amplitude
+  map:
+    event_name: event_type

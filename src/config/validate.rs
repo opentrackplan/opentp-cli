@@ -83,7 +83,7 @@ fn targets(spec: &Value, out: &mut Vec<Issue>, profile: crate::Spec) {
     }
     for (group, members) in entries(targets).filter(|(k, _)| *k != "all") {
         let at = format!("spec.events.payload.targets.{group}");
-        if profile == crate::Spec::November && ids.contains(group) {
+        if profile != crate::Spec::September && ids.contains(group) {
             out.push(
                 Issue::new(
                     &at,
@@ -160,7 +160,7 @@ pub fn validate_config(config: &Value, walk: &Walk) -> Vec<Issue> {
     );
     check_regex(&ev["key"]["pattern"], "spec.events.key.pattern", &mut out);
     taxonomy(&ev["taxonomy"], &mut out);
-    if crate::Spec::of(config) == crate::Spec::November {
+    if crate::Spec::of(config) != crate::Spec::September {
         templates(spec, &mut out);
     }
     targets(spec, &mut out, crate::Spec::of(config));
@@ -178,10 +178,12 @@ pub fn validate_config(config: &Value, walk: &Walk) -> Vec<Issue> {
             .filter(|p| !p.dictionary)
             .map(|p| Issue::new(p.path, p.message)),
     );
-    supplement(
-        &mut out,
-        schema::issues_in(crate::Spec::of(config), File::Plan, config),
-    );
+    if !walk.checked_structure {
+        supplement(
+            &mut out,
+            schema::issues_in(crate::Spec::of(config), File::Plan, config),
+        );
+    }
     out
 }
 /// A composite contributes its fragments to the same flattened lookup used by
@@ -246,7 +248,13 @@ fn templates(spec: &Value, out: &mut Vec<Issue>) {
     );
 }
 
-fn placeholders(value: &Value, defs: &Value, at: &str, filename: bool, out: &mut Vec<Issue>) {
+pub(crate) fn placeholders(
+    value: &Value,
+    defs: &Value,
+    at: &str,
+    filename: bool,
+    out: &mut Vec<Issue>,
+) {
     use template::Part;
     let Some(s) = value.as_str() else { return };
     let Ok(parts) = template::parts(s) else {

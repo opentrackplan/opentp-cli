@@ -27,18 +27,18 @@ irm https://opentp.dev/install.ps1 | iex
 
 The installers download the latest GitHub release into `~/.opentp/bin` and verify it against the `SHA256SUMS` file of the same release. Releases up to 0.7.4 have no `SHA256SUMS` and are installed with a warning; for any later release a missing `SHA256SUMS` or a checksum mismatch aborts the install. Two optional environment variables change what is installed. Set them on the shell that runs the installer, not on `curl`:
 
-- `OPENTP_VERSION` pins a release, e.g. `0.17.0` (`0.9.1` is the last release for `2026-01` plans).
+- `OPENTP_VERSION` pins a release, e.g. `0.18.0` (`0.9.1` is the last release for `2026-01` plans).
 - `OPENTP_DOWNLOAD_BASE` points at an internal mirror of the release assets (its `.../releases/download` URL). A pinned version is downloaded from `$OPENTP_DOWNLOAD_BASE/v<version>/`; the latest release is resolved only when the base ends with `/releases/download` and redirects `latest/download/<asset>` to `<tag>/<asset>` (GitHub and GitHub Enterprise), so set `OPENTP_VERSION` for any other mirror layout.
 
 ```bash
-curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.17.0 bash
+curl -fsSL https://opentp.dev/install | OPENTP_VERSION=0.18.0 bash
 
 curl -fsSL https://opentp.dev/install | \
   OPENTP_DOWNLOAD_BASE="https://github.mycompany.com/<org>/opentp-cli/releases/download" bash
 ```
 
 ```powershell
-$env:OPENTP_VERSION = "0.17.0"; irm https://opentp.dev/install.ps1 | iex
+$env:OPENTP_VERSION = "0.18.0"; irm https://opentp.dev/install.ps1 | iex
 ```
 
 **Manual download:** every [GitHub release](https://github.com/opentrackplan/opentp-cli/releases) has four binaries, `opentp-mac` (macOS arm64), `opentp-mac-intel` (macOS x64), `opentp-linux` (Linux x64) and `opentp.exe` (Windows x64), and a `SHA256SUMS` file. Download the binary for your platform and `SHA256SUMS`, verify the binary, and put it on your `PATH` as `opentp`:
@@ -81,7 +81,7 @@ opentp init --root tracking --target web --event-field event_name
 Save these seven lines as `batch.yaml` beside `tracking/`. The taxonomy chooses the file path. The payload rule decides which hits belong to this event.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: auth::logout
   taxonomy: {area: auth, event: logout}
@@ -130,10 +130,10 @@ Open `tracking/dist/index.html` to browse offline. The last command prints the l
 
 ## Quick Start
 
-CLI 0.17.0 reads `2026-11` and `2026-09`. Use the same `opentp` header in
+CLI 0.18.0 reads `2026-12`, `2026-11` and `2026-09`. Use the same `opentp` header in
 every file of your plan, including tool settings. For an existing `2026-01`
 or `2026-09` plan, [preview the November upgrade](/cli/migrate#november-upgrade)
-on a copy with `opentp migrate --to 2026-11 --dry-run --json`. Plain
+on a copy with `opentp migrate --to 2026-12 --dry-run --json`. Plain
 `opentp migrate` keeps the original January to September route.
 
 Use a separate directory for the following manual example with a field catalog and a fuller taxonomy.
@@ -143,8 +143,8 @@ Use a separate directory for the following manual example with a field catalog a
 Create the plan file in your project root:
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/opentp.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/opentp.schema.json
+opentp: 2026-12
 
 info:
   title: My App Tracking Plan
@@ -155,8 +155,6 @@ spec:
     events:
       root: /events
       template: "{area}/{event}.yaml"
-    dictionaries:
-      root: /dictionaries
 
   events:
     key:
@@ -209,8 +207,8 @@ Settings of the CLI live next to the plan in [`opentp.cli.yaml`](/cli/config). T
 
 ```yaml
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
-opentp: 2026-11
-cli: ">=0.17 <0.18"
+opentp: 2026-12
+cli: ">=0.18 <0.19"
 
 keygen:
   template: "{area | slug}::{event | slug}"
@@ -236,8 +234,8 @@ mkdir -p events/auth
 
 ```yaml
 # events/auth/login_click.yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/event.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/event.schema.json
+opentp: 2026-12
 
 event:
   key: auth::login_click
@@ -294,7 +292,7 @@ my-tracking-plan/
 ├── opentp.cli.yaml             # CLI settings (optional)
 ├── events/                     # Event definitions
 │   └── {area}/{event}.yaml
-└── dictionaries/               # Reusable enums
+└── types/               # Reusable types
     ├── taxonomy/
     │   └── areas.yaml
     └── data/
@@ -306,15 +304,15 @@ my-tracking-plan/
 Add JSON schema references for autocompletion:
 
 ```yaml
-# yaml-language-server: $schema=https://opentp.dev/schemas/2026-11/opentp.schema.json
-opentp: 2026-11
+# yaml-language-server: $schema=https://opentp.dev/schemas/2026-12/opentp.schema.json
+opentp: 2026-12
 ```
 
 Available schemas:
 
-- `https://opentp.dev/schemas/2026-11/opentp.schema.json`: the plan (`opentp.yaml`)
-- `https://opentp.dev/schemas/2026-11/event.schema.json`: events
-- `https://opentp.dev/schemas/2026-11/dict.schema.json`: dictionaries
+- `https://opentp.dev/schemas/2026-12/opentp.schema.json`: the plan (`opentp.yaml`)
+- `https://opentp.dev/schemas/2026-12/event.schema.json`: events
+- `https://opentp.dev/schemas/2026-12/type.schema.json`: types
 - `https://opentp.dev/schemas/cli/opentp.cli.schema.json`: CLI settings (`opentp.cli.yaml`)
 
 For [VS Code YAML](https://github.com/redhat-developer/vscode-yaml) or another compatible client, keep modelines on individual documents. An opt-in editor association for one known directory can also work.
@@ -322,9 +320,9 @@ For [VS Code YAML](https://github.com/redhat-developer/vscode-yaml) or another c
 ```json
 {
   "yaml.schemas": {
-    "https://opentp.dev/schemas/2026-11/opentp.schema.json": "tracking/opentp.yaml",
+    "https://opentp.dev/schemas/2026-12/opentp.schema.json": "tracking/opentp.yaml",
     "https://opentp.dev/schemas/cli/opentp.cli.schema.json": "tracking/opentp.cli.yaml",
-    "https://opentp.dev/schemas/2026-11/event.schema.json": "tracking/events/**/*.yaml"
+    "https://opentp.dev/schemas/2026-12/event.schema.json": "tracking/events/**/*.yaml"
   }
 }
 ```

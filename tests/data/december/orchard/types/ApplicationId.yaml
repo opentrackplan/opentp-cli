@@ -1,0 +1,4 @@
+opentp: 2026-12
+title: Application
+type: string
+enum: [shop, admin-console]

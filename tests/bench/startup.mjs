@@ -11,16 +11,16 @@ import { fileURLToPath } from 'node:url'
 
 const [candidate, baseline, output] = process.argv.slice(2)
 const hashes = {
-  'darwin-arm64': '506d46e853240e143ee206a247e0dc46b9409c6d59db8cd3a3158213dd2bf4b1',
-  'darwin-x64': '6c519dd9de269de155e48997822b095499f8275403b01034733abc8eac56e770',
-  'linux-x64': '0d94a9dd5fe1eae24665eaccfc2ae4ee2a78248247508359b716df96ec12a42b',
-  'win32-x64': 'fe14fdfc1f4143b11504267bafc990a211e8e8d461ea766f75399a4161d2fad8',
+  'darwin-arm64': 'cfe8c7fb6fbd20adf52e2c0e54103ec3390e086d7c7fa7ba5f2616ea07e3cd7d',
+  'darwin-x64': '339baaa905f8a6acf14149f963e87f7f407eb2ab4e19c028e0064adf2b0ec45b',
+  'linux-x64': '34b1b1b6eaf0a9f51815c004bc9121b25458bd9aac9221bb5f28a53a1427ef85',
+  'win32-x64': '1979e11a73ecbffd6712548589de242d6566536df4d3ba3a4b7f65ce7466089a',
 }
 const target = process.platform + '-' + process.arch
 assert.equal(
   createHash('sha256').update(readFileSync(baseline)).digest('hex'),
   hashes[target],
-  'The comparison executable must match the published 0.16.1 checksum',
+  'The comparison executable must match the published 0.17.0 checksum',
 )
 
 const fixture = fileURLToPath(new URL('../data/silver/', import.meta.url))
@@ -46,7 +46,7 @@ const builds = [baseline, candidate].map((path) => {
   assert.match(version, /^v\d+\.\d+\.\d+$/)
   return { exe, version, bytes, versionMs: [], matchMs: [] }
 })
-assert.equal(builds[0].version, 'v0.16.1')
+assert.equal(builds[0].version, 'v0.17.0')
 const control = launch(builds[0].exe, args).text
 assert.equal(JSON.parse(control).outcome, 'matched')
 assert.ok(launch(builds[1].exe, args).text === control, 'The fixture report changed')

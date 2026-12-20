@@ -1,0 +1,4 @@
+opentp: 2026-12
+title: Area
+type: string
+enum: [auth, checkout, profile]

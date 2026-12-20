@@ -1,6 +1,7 @@
 //! Source-preserving migrations. November requires explicit selection on older plans.
 mod analysis;
 mod config;
+mod december;
 mod definitions;
 mod edit;
 mod presence;
@@ -26,7 +27,7 @@ pub fn cli_range(version: &str) -> String {
 }
 mod verify;
 use crate::{
-    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV,
+    JANUARY_VERSION as JAN, NOVEMBER_VERSION as NOV, SEPTEMBER_VERSION as SEP, SPEC_VERSION as DEC,
     config::{TOOL_FILES, files, settings as cli},
 };
 pub use report::{Change, Finding, PresenceChange, Summary};
@@ -72,7 +73,11 @@ pub fn migrate_to(
         cli_config,
         mode,
         accept_required_values,
-        to_november,
+        if to_november {
+            Route::November
+        } else {
+            Route::September
+        },
         definitions::event,
         |changes| {
             if to_november {
@@ -84,6 +89,40 @@ pub fn migrate_to(
     )
 }
 
+#[derive(Clone, Copy)]
+enum Route<'a> {
+    September,
+    November,
+    December(Option<&'a str>),
+}
+
+pub fn migrate_december(
+    root: &Path,
+    cli_config: Option<&Path>,
+    mode: Mode,
+    accept: bool,
+    preview: Option<&str>,
+) -> Outcome {
+    let mut result = execute(
+        root,
+        cli_config,
+        mode,
+        accept,
+        Route::December(preview),
+        definitions::event,
+        |_| unreachable!("December has its own final writer"),
+    );
+    result.summary.to = DEC;
+    if let Some(review) = &mut result.review
+        && result.summary.from != DEC
+    {
+        review.steps.push(serde_json::json!({"from":NOV,"to":DEC}));
+    }
+    for line in &mut result.summary.next_steps {
+        *line = line.replace("--to 2026-11", "--to 2026-12")
+    }
+    result
+}
 type EditFile = fn(
     &File,
     &serde_json::Value,
@@ -105,7 +144,7 @@ fn migrate_with(
         cli_config,
         mode,
         accept_required_values,
-        false,
+        Route::September,
         edit_file,
         write,
     )
@@ -116,7 +155,7 @@ fn execute(
     cli_config: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
-    to_november: bool,
+    route: Route<'_>,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Outcome {
@@ -126,13 +165,15 @@ fn execute(
         cli_config,
         mode,
         accept_required_values,
-        to_november,
+        route,
         edit_file,
         write,
     ) {
         Ok(result) => result,
         Err(Failure::Usage(msg)) => Outcome::usage(mode, msg),
-        Err(Failure::Errors(errors)) if to_november => review::blocked(mode, "unknown", errors),
+        Err(Failure::Errors(errors)) if !matches!(route, Route::September) => {
+            review::blocked(mode, "unknown", errors)
+        }
         Err(Failure::Errors(errors)) => Outcome::failed(mode, errors),
     }
 }
@@ -190,7 +231,7 @@ fn read_config(root: &Path, errors: &mut Vec<Finding>) -> Result<Option<File>, F
         "" => Err(Failure::Usage(format!(
             "{name}: missing required field: opentp"
         ))),
-        JAN | SEP | NOV => Ok(Some(file)),
+        JAN | SEP | NOV | DEC => Ok(Some(file)),
         v => Err(Failure::Usage(format!(
             "This plan uses OpenTrackPlan {v}. Use opentp migrate for {JAN} to {SEP}, or --to {NOV} from {JAN} or {SEP}."
         ))),
@@ -257,7 +298,7 @@ fn run(
     explicit: Option<&Path>,
     mode: Mode,
     accept_required_values: bool,
-    to_november: bool,
+    route: Route<'_>,
     edit_file: EditFile,
     write: impl FnOnce(&[Proposed]) -> Result<(), Finding>,
 ) -> Result<Outcome, Failure> {
@@ -270,7 +311,8 @@ fn run(
     // The header determines whether to reject linked settings before reading
     // them. Give an application's plan: binding priority over a missing root.
     let config = read_config(root, &mut errors);
-    let november = to_november || matches!(&config, Ok(Some(f)) if f.version() == NOV);
+    let november = !matches!(route, Route::September)
+        || matches!(&config, Ok(Some(f)) if matches!(f.version(),NOV|DEC));
     let cli = if november && (scan::linked(root, &cli_path) || scan::multiple_links(&cli_path)) {
         errors.push(Finding::new(
             &cli_rel,
@@ -286,6 +328,7 @@ fn run(
         Some(JAN) => JAN,
         Some(SEP) => SEP,
         Some(NOV) => NOV,
+        Some(DEC) => DEC,
         _ => "unknown",
     };
     let directory = |name: &str| -> Option<PathBuf> {
@@ -313,8 +356,24 @@ fn run(
     let Some(config) = config.filter(|_| errors.is_empty()) else {
         return Err(Failure::Errors(errors));
     };
+    if config.version() == DEC {
+        if matches!(route, Route::November) {
+            return Err(Failure::Usage(
+                "A December plan cannot be downgraded to November".into(),
+            ));
+        }
+        return Ok(december::current(
+            root,
+            &config,
+            cli.as_ref(),
+            &cli_path,
+            mode,
+            route,
+        ));
+    }
     let scan = scan::scan(root, &config, &cli_path, events_dir, dicts_dir, november);
     let inputs = review::Inputs {
+        route,
         root,
         config: &config,
         cli: cli.as_ref(),

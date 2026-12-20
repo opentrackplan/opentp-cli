@@ -72,7 +72,7 @@ fn reserved(plan: &Plan, path: &Path, fold: bool) -> bool {
 pub(super) fn locate(plan: &Plan, file: &str, fold: bool) -> Result<Destination, String> {
     contained(&plan.root, file)?;
     let dest = files::absolute(&plan.root.join(file));
-    let november = plan.profile() == crate::Spec::November;
+    let november = plan.profile() != crate::Spec::September;
     if november && reserved(plan, &dest, fold) {
         return Err(format!(
             "{file} is reserved for dictionaries or project configuration"

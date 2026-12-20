@@ -1,0 +1,202 @@
+{
+  "gtm": [
+    {
+      "method": "dataLayer.push",
+      "args": [
+        {
+          "ecommerce": null
+        }
+      ]
+    },
+    {
+      "method": "dataLayer.push",
+      "args": [
+        {
+          "event": "purchase",
+          "application_id": "shop",
+          "ecommerce": {
+            "transaction_id": "T1",
+            "currency": "USD",
+            "value": 25,
+            "items": [
+              {
+                "item_id": "P42",
+                "price": 10,
+                "quantity": 2,
+                "item_variant": "M"
+              },
+              {
+                "item_id": "P43",
+                "price": 5,
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "ga4": [
+    {
+      "method": "gtag",
+      "args": [
+        "event",
+        "purchase",
+        {
+          "application_id": "shop",
+          "transaction_id": "T1",
+          "currency": "USD",
+          "value": 25,
+          "items": [
+            {
+              "item_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "item_variant": "M"
+            },
+            {
+              "item_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "firebase": [
+    {
+      "method": "logEvent",
+      "args": [
+        "purchase",
+        {
+          "application_id": "shop",
+          "transaction_id": "T1",
+          "currency": "USD",
+          "value": 25,
+          "items": [
+            {
+              "item_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "item_variant": "M"
+            },
+            {
+              "item_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "posthog": [
+    {
+      "method": "posthog.capture",
+      "args": [
+        "purchase",
+        {
+          "application_id": "shop",
+          "transaction_id": "T1",
+          "currency": "USD",
+          "amount": 25,
+          "items": [
+            {
+              "product_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "variant": "M"
+            },
+            {
+              "product_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "amplitude": [
+    {
+      "method": "amplitude.track",
+      "args": [
+        "purchase",
+        {
+          "application_id": "shop",
+          "transaction_id": "T1",
+          "currency": "USD",
+          "amount": 25,
+          "items": [
+            {
+              "product_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "variant": "M"
+            },
+            {
+              "product_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "mixpanel": [
+    {
+      "method": "mixpanel.track",
+      "args": [
+        "purchase",
+        {
+          "application_id": "shop",
+          "transaction_id": "T1",
+          "currency": "USD",
+          "amount": 25,
+          "items": [
+            {
+              "product_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "variant": "M"
+            },
+            {
+              "product_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "segment": [
+    {
+      "method": "analytics.track",
+      "args": [
+        "Order Completed",
+        {
+          "application_id": "shop",
+          "order_id": "T1",
+          "total": 25,
+          "currency": "USD",
+          "products": [
+            {
+              "product_id": "P42",
+              "price": 10,
+              "quantity": 2,
+              "variant": "M"
+            },
+            {
+              "product_id": "P43",
+              "price": 5,
+              "quantity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

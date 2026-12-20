@@ -9,7 +9,7 @@ import { comparison, render, validation } from "./report.mjs";
 const modes = ["auto", "compare", "validate", "install"];
 export function options(env) {
   const input = (key, fallback = "") => (env["INPUT_" + key] ?? fallback).trim();
-  const version = exact(input("VERSION", "0.17.0"));
+  const version = exact(input("VERSION", "0.18.0"));
   const mode = input("MODE", "auto");
   const base = input("BASE");
   const policy = input("FAIL-ON", "breaking,new-overlap")
@@ -63,7 +63,7 @@ export async function review(env, request = fetch) {
     const run = (args, cwd = home) => execute(exe, args, { cwd, env: tools.env });
     const banner = await run(["--version"]);
     requireThat(
-      banner.code === 0 && banner.stdout.split(/\r?\n/)[0] === `opentp v${o.version} (spec 2026-11)`,
+      banner.code === 0 && banner.stdout.split(/\r?\n/)[0] === `opentp v${o.version} (spec 2026-12)`,
       "OpenTP version mismatch.",
     );
     outputs.version = o.version;

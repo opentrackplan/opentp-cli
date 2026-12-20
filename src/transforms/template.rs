@@ -102,7 +102,11 @@ impl Matcher {
     pub fn new(pattern: &str, filename: bool) -> Result<Self, String> {
         Self::compile(pattern, filename, crate::Spec::September)
     }
-    fn compile(pattern: &str, filename: bool, profile: crate::Spec) -> Result<Self, String> {
+    pub(crate) fn compile(
+        pattern: &str,
+        filename: bool,
+        profile: crate::Spec,
+    ) -> Result<Self, String> {
         let parts = parts(pattern)?;
         let mut re = String::from("^");
         let mut variables = vec![];
@@ -125,7 +129,7 @@ impl Matcher {
                     variables.push(name.clone());
                     re.push_str(if filename {
                         "([^/]+?)"
-                    } else if profile == crate::Spec::November {
+                    } else if profile != crate::Spec::September {
                         "((?s:.+?))"
                     } else {
                         "(.+?)"
@@ -160,7 +164,7 @@ pub fn typed(raw: &str, ty: &str) -> Value {
 
 pub(crate) fn capture(raw: &str, ty: &str, profile: crate::Spec) -> Value {
     let s = raw.trim();
-    if profile == crate::Spec::November && matches!(ty, "integer" | "number") {
+    if profile != crate::Spec::September && matches!(ty, "integer" | "number") {
         // Decimal syntax only. A failed conversion remains a string so that
         // validation can report the actual capture and its declared type.
         return s

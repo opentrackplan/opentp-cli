@@ -292,6 +292,11 @@ impl Sources {
             Origin::Document => match issue.event.as_str() {
                 "opentp.yaml" | "opentp.yml" => crate::config::find(&plan.root)?,
                 "opentp.cli.yaml" | "opentp.cli.yml" => plan.settings_path.clone()?,
+                file if plan.profile() == crate::Spec::December
+                    && plan.root.join(file).starts_with(plan.types_dir()) =>
+                {
+                    plan.root.join(file)
+                }
                 _ => return None,
             },
         };

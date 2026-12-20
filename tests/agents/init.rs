@@ -48,7 +48,7 @@ fn init_previews_empty_and_populated_checkouts_without_guessing_an_identity() {
     let (mut store, _) = start(&project);
     let p = &store.current().unwrap().plan;
     assert!(p.settings.get("cli").is_none());
-    assert_eq!(p.settings["opentp"], "2026-11");
+    assert_eq!(p.settings["opentp"], "2026-12");
     assert_eq!(p.settings["keygen"]["template"], "{area}::{event}");
     assert_eq!(p.config["info"]["title"], "Shop: 'go' #1");
     assert_eq!(p.config["info"]["version"], "1");
@@ -60,7 +60,7 @@ fn init_previews_empty_and_populated_checkouts_without_guessing_an_identity() {
         p.spec()["targets"]["all"]["schema"]["hit.name"]["policy"],
         "fixed"
     );
-    let source = event("2026-11", "added", "add").replace("code:", "hit.name:");
+    let source = event("2026-12", "added", "add").replace("code:", "hit.name:");
     fs::write(project.join("batch.yaml"), source).unwrap();
     report(&project, &["import", "batch.yaml"], 0);
     fs::remove_file(project.join("events/.gitkeep")).unwrap();
@@ -186,7 +186,7 @@ fn init_rejects_links_and_dangling_links() {
 
 #[test]
 fn init_never_replaces_a_previous_or_custom_cli_range() {
-    for pin in [">=0.16 <0.17", ">=0.16.1 <0.18", "0.17.0"] {
+    for pin in [">=0.16 <0.17", ">=0.16.1 <0.19", opentp::VERSION] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let args = ["init", "--target", "web"];

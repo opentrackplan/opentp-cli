@@ -1,0 +1,7 @@
+opentp: 2026-12
+type: string
+template: "{verb} - {subject} - {detail}"
+fragments:
+  verb: {type: Verb}
+  subject: {type: Subject}
+  detail: {type: string, required: true}

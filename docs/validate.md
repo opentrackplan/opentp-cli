@@ -92,7 +92,7 @@ This option also works with [diff JSON](/cli/diff#source-locations). It requires
 
 ## November validation
 
-CLI 0.17.0 selects the rules from `opentp.yaml`. It never falls back
+CLI 0.18.0 selects the rules from `opentp.yaml`. It never falls back
 to September after finding a November error. Every included document needs
 its own matching `opentp` header. A key exception can skip naming rules.
 It cannot excuse a missing or blank key, conflicting alias or invalid successor.
@@ -288,7 +288,7 @@ See [Skipped YAML files](#skipped-yaml-files) for paths that do not match `spec.
 `validate` exits with code `2` instead, without a report, when it cannot start: `opentp.yaml` is missing or cannot be loaded (YAML syntax error, an `opentp` version other than `2026-09` or `2026-11`, missing required fields, `opentp.yaml` next to `opentp.yml`), `opentp.cli.yaml` cannot be used (wrong shape, another `opentp` than the plan, a `cli` range this opentp does not satisfy, invalid `checks.bindings`, a `plan:` that cannot be found or fetched), the arguments are invalid, or `OPENTP_LOG_LEVEL` is not a valid level. A `2026-01` plan gets:
 
 ```
-✗ This plan uses OpenTrackPlan 2026-01; opentp 0.17.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
+✗ This plan uses OpenTrackPlan 2026-01; opentp 0.18.0 reads 2026-09 and 2026-11. Run "opentp migrate" for 2026-09 or "opentp migrate --to 2026-11" for 2026-11 (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1). file="opentp.yaml"
 ```
 
 ## Output

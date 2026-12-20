@@ -2,8 +2,8 @@ name: OpenTrackPlan
 description: Validate one tracking plan offline and review breaking changes and newly overlapping events.
 inputs:
   version:
-    description: Exact OpenTP 0.17.x release
-    default: '0.17.0'
+    description: Exact OpenTP 0.18.x release
+    default: '0.18.0'
   root:
     description: Tracking plan directory relative to the workspace
     default: '.'

@@ -55,7 +55,7 @@ fn scaffold(root: &Path, o: &InitOptions) -> Result<([String; 3], Plan), String>
         "spec":{
             "paths":{"events":{"root":"/events","template":"{area}/{event}.yaml"}},
             "events":{
-                "taxonomy":{"area":{"title":"Area","type":"string","required":true},"event":{"title":"Event","type":"string","required":true}},
+                "taxonomy":{"area":{"type":"string","required":true},"event":{"type":"string","required":true}},
                 "payload":{"targets":{"all":o.targets}}
             }
         }

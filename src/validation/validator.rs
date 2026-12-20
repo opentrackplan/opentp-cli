@@ -79,6 +79,14 @@ impl<'a> Validator<'a> {
             .into_iter()
             .map(|e| e.at("opentp.yaml"))
             .collect::<Vec<_>>();
+        for def in p.types.declarations.values() {
+            let mut issues = vec![];
+            self.contract(&def.field, "", &[], &mut issues);
+            for mut issue in issues {
+                issue.path = issue.path.trim_start_matches('.').to_string();
+                out.push(issue.at(&def.file))
+            }
+        }
         out.extend(
             p.keygen_errors
                 .iter()
@@ -162,7 +170,7 @@ impl<'a> Validator<'a> {
         }
     }
     pub fn event(&self, e: &Event) -> Vec<Issue> {
-        let november = self.plan.profile() == crate::Spec::November;
+        let november = self.plan.profile() != crate::Spec::September;
         let ig = Ignores::new(e);
         let mut out = e.walk.issues.clone();
         for r in &e.walk.checks {
@@ -242,7 +250,7 @@ impl<'a> Validator<'a> {
         } else {
             self.configuration_for(events)
         };
-        if self.plan.profile() == crate::Spec::November {
+        if self.plan.profile() != crate::Spec::September {
             let replaced: std::collections::HashSet<_> = events.iter().map(|e| &e.path).collect();
             let all = self
                 .plan

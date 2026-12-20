@@ -54,7 +54,7 @@ fn execute(options: &Options, log: Log) -> Result<u8, String> {
                 .replace("{spec}", SPEC_VERSION),
         )?,
         Command::Version => stdout(&format!(
-            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nAlso reads: {SEPTEMBER_VERSION}\n"
+            "opentp v{VERSION} (spec {SPEC_VERSION})\nSchemas: https://opentp.dev/schemas/{SPEC_VERSION}\nAlso reads: 2026-11, {SEPTEMBER_VERSION}\n"
         ))?,
         Command::Validate | Command::Fix => return validate(options, log),
         Command::Coverage => return crate::coverage::run(options, log),
@@ -139,7 +139,7 @@ fn validate(options: &Options, log: Log) -> Result<u8, String> {
     let mut plan = plan?;
     let mut blocked = Vec::new();
     if options.command == Command::Fix {
-        let november = plan.profile() == crate::Spec::November;
+        let november = plan.profile() != crate::Spec::September;
         if november {
             let mut preflight = Validator::new(&plan, &[], false);
             preflight.key_checks = false;

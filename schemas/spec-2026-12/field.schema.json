@@ -1,0 +1,567 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://opentp.dev/schemas/2026-12/field.schema.json",
+  "title": "OpenTrackPlan Field",
+  "description": "A field declared in a catalog, target, event or object. Use type to select a built-in kind or a local definition.",
+  "type": "object",
+  "allOf": [
+    {
+      "description": "enum and value are mutually exclusive",
+      "not": {"required": ["enum", "value"]}
+    },
+    {
+      "description": "required: false contradicts value (a field with a value is always present)",
+      "not": {"required": ["value", "required"], "properties": {"required": {"const": false}}}
+    },
+    {
+      "description": "required: false contradicts policy restricted or fixed (such a field is always present)",
+      "not": {
+        "required": ["policy", "required"],
+        "properties": {"policy": {"enum": ["restricted", "fixed"]}, "required": {"const": false}}
+      }
+    },
+    {"$ref": "#/definitions/shapeRules"}
+  ],
+  "patternProperties": {"^x-": {}},
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Code-facing field name (for example a generated parameter name). The YAML key remains the canonical payload field key."
+    },
+    "title": {"type": "string", "pattern": "\\S", "description": "Optional nonblank display label."},
+    "description": {"type": "string", "description": "Field description"},
+    "type": {"$ref": "#/definitions/typeName"},
+    "enum": {
+      "type": "array",
+      "description": "Nonempty domain of distinct scalar values.",
+      "minItems": 1,
+      "items": {"$ref": "#/definitions/scalar"},
+      "uniqueItems": true
+    },
+    "value": {
+      "description": "Fixed value: the field is always present and equals this value",
+      "anyOf": [
+        {"$ref": "#/definitions/scalar"},
+        {"type": "array", "items": {"$ref": "#/definitions/scalar"}}
+      ]
+    },
+    "example": {
+      "description": "Example value for documentation, mock data and generators. It must satisfy the field.",
+      "anyOf": [{"$ref": "#/definitions/scalar"}, {"type": "object"}, {"type": "array"}]
+    },
+    "required": {
+      "type": "boolean",
+      "description": "Whether the field is present in every hit. On a catalog or common field, true is a minimum that events cannot weaken."
+    },
+    "policy": {
+      "type": "string",
+      "description": "Require the event to list, narrow or fix a field.",
+      "enum": ["specified", "restricted", "fixed"]
+    },
+    "minLength": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Minimum string length in Unicode code points (type: string)"
+    },
+    "maxLength": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Maximum string length in Unicode code points (type: string)"
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Regular expression (ECMA-262 with Unicode, not anchored) the string must match (type: string)"
+    },
+    "format": {"$ref": "#/definitions/format"},
+    "minimum": {"type": "number", "description": "Minimum numeric value (type: number | integer)"},
+    "maximum": {"type": "number", "description": "Maximum numeric value (type: number | integer)"},
+    "exclusiveMinimum": {
+      "type": "number",
+      "description": "Exclusive minimum numeric value (type: number | integer)"
+    },
+    "exclusiveMaximum": {
+      "type": "number",
+      "description": "Exclusive maximum numeric value (type: number | integer)"
+    },
+    "multipleOf": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Numeric multiple constraint (type: number | integer)"
+    },
+    "items": {"$ref": "#/definitions/arrayItems"},
+    "minItems": {"type": "integer", "minimum": 0, "description": "Minimum array length (type: array)"},
+    "maxItems": {"type": "integer", "minimum": 0, "description": "Maximum array length (type: array)"},
+    "uniqueItems": {"type": "boolean", "description": "Whether array items must be unique (type: array)"},
+    "pii": {
+      "type": "object",
+      "description": "PII metadata: the reserved keys kind and masker, plus the metadata keys defined in spec.events.pii.schema",
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "PII kind identifier (reserved; configured in opentp.yaml)"
+        },
+        "masker": {
+          "type": "string",
+          "description": "Masker implementation id (reserved; configured in opentp.yaml)"
+        }
+      }
+    },
+    "checks": {"$ref": "#/definitions/checks"},
+    "x-opentp": {"not": {}, "description": "Removed in 2026-09; see CHANGELOG.md"},
+    "properties": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "\\S"},
+      "additionalProperties": {"$ref": "#/definitions/eventField"}
+    },
+    "template": {"type": "string", "minLength": 1},
+    "fragments": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "\\S"},
+      "additionalProperties": {"$ref": "#/definitions/fragment"}
+    }
+  },
+  "definitions": {
+    "catalogField": {
+      "description": "A catalog field has a type and supplies the structure of a built-in container.",
+      "allOf": [
+        {"$ref": "#"},
+        {"required": ["type"]},
+        {
+          "description": "an array field in the catalog needs items",
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "array"}}}},
+            {"required": ["items"]}
+          ]
+        },
+        {
+          "description": "an object field in the catalog needs properties",
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "object"}}}},
+            {"required": ["properties"]}
+          ]
+        }
+      ]
+    },
+    "eventField": {
+      "description": "Event field (schema.<field> of a payload version): a Field without policy; the type may be inherited",
+      "allOf": [
+        {"$ref": "#"},
+        {
+          "properties": {
+            "policy": {
+              "not": {},
+              "description": "policy is set on catalog and common fields in opentp.yaml, not in events"
+            }
+          }
+        }
+      ]
+    },
+    "scalar": {
+      "description": "A scalar value: string, number (integers included) or boolean",
+      "anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}]
+    },
+    "format": {
+      "type": "string",
+      "description": "String format (defined in docs/semantics.md): date and date-time per RFC 3339, email, uuid, absolute uri, ipv4, ipv6",
+      "enum": ["date", "date-time", "email", "uuid", "uri", "ipv4", "ipv6"]
+    },
+    "checks": {
+      "type": "object",
+      "description": "Checks by id: { <checkId>: <params> }. An id defined in spec.checks takes true (enable) or false (disable); any other id is tool-defined. false disables a check that an earlier layer set.",
+      "patternProperties": {"^[A-Za-z][A-Za-z0-9_.-]*$": {}},
+      "additionalProperties": false
+    },
+    "arrayItems": {
+      "type": "object",
+      "patternProperties": {"^x-": {}},
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Optional nonblank display label."
+        },
+        "description": {"type": "string", "description": "Field description"},
+        "type": {"$ref": "#/definitions/typeName"},
+        "enum": {
+          "type": "array",
+          "description": "Nonempty domain of distinct scalar values.",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/scalar"},
+          "uniqueItems": true
+        },
+        "example": {
+          "description": "Example value for documentation, mock data and generators. It must satisfy the field.",
+          "anyOf": [{"$ref": "#/definitions/scalar"}, {"type": "object"}, {"type": "array"}]
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minimum string length in Unicode code points (type: string)"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum string length in Unicode code points (type: string)"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regular expression (ECMA-262 with Unicode, not anchored) the string must match (type: string)"
+        },
+        "format": {"$ref": "#/definitions/format"},
+        "minimum": {"type": "number", "description": "Minimum numeric value (type: number | integer)"},
+        "maximum": {"type": "number", "description": "Maximum numeric value (type: number | integer)"},
+        "exclusiveMinimum": {
+          "type": "number",
+          "description": "Exclusive minimum numeric value (type: number | integer)"
+        },
+        "exclusiveMaximum": {
+          "type": "number",
+          "description": "Exclusive maximum numeric value (type: number | integer)"
+        },
+        "multipleOf": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Numeric multiple constraint (type: number | integer)"
+        },
+        "checks": {"$ref": "#/definitions/checks"},
+        "x-opentp": {"not": {}, "description": "Removed in 2026-09; see CHANGELOG.md"},
+        "properties": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "\\S"},
+          "additionalProperties": {"$ref": "#/definitions/eventField"}
+        },
+        "template": {"type": "string", "minLength": 1},
+        "fragments": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "\\S"},
+          "additionalProperties": {"$ref": "#/definitions/fragment"}
+        }
+      },
+      "allOf": [
+        {"$ref": "#/definitions/shapeRules"},
+        {"properties": {"type": {"not": {"const": "array"}}}}
+      ]
+    },
+    "typeName": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "A built-in kind or a case-sensitive ID relative to the type root."
+    },
+    "shapeRules": {
+      "allOf": [
+        {
+          "description": "template and fragments are used together",
+          "oneOf": [
+            {"not": {"anyOf": [{"required": ["template"]}, {"required": ["fragments"]}]}},
+            {"required": ["template", "fragments"]}
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "string"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minimum"]},
+                  {"required": ["maximum"]},
+                  {"required": ["exclusiveMinimum"]},
+                  {"required": ["exclusiveMaximum"]},
+                  {"required": ["multipleOf"]},
+                  {"required": ["minItems"]},
+                  {"required": ["maxItems"]},
+                  {"required": ["items"]},
+                  {"required": ["uniqueItems"]},
+                  {"required": ["properties"]}
+                ]
+              },
+              "properties": {
+                "value": {"type": "string"},
+                "example": {"type": "string"},
+                "enum": {"items": {"type": "string"}}
+              }
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "integer"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minLength"]},
+                  {"required": ["maxLength"]},
+                  {"required": ["format"]},
+                  {"required": ["pattern"]},
+                  {"required": ["template"]},
+                  {"required": ["fragments"]},
+                  {"required": ["minItems"]},
+                  {"required": ["maxItems"]},
+                  {"required": ["items"]},
+                  {"required": ["uniqueItems"]},
+                  {"required": ["properties"]}
+                ]
+              },
+              "properties": {
+                "value": {"type": "integer"},
+                "example": {"type": "integer"},
+                "enum": {"items": {"type": "integer"}}
+              }
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "number"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minLength"]},
+                  {"required": ["maxLength"]},
+                  {"required": ["format"]},
+                  {"required": ["pattern"]},
+                  {"required": ["template"]},
+                  {"required": ["fragments"]},
+                  {"required": ["minItems"]},
+                  {"required": ["maxItems"]},
+                  {"required": ["items"]},
+                  {"required": ["uniqueItems"]},
+                  {"required": ["properties"]}
+                ]
+              },
+              "properties": {
+                "value": {"type": "number"},
+                "example": {"type": "number"},
+                "enum": {"items": {"type": "number"}}
+              }
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "boolean"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minLength"]},
+                  {"required": ["maxLength"]},
+                  {"required": ["format"]},
+                  {"required": ["pattern"]},
+                  {"required": ["template"]},
+                  {"required": ["fragments"]},
+                  {"required": ["minimum"]},
+                  {"required": ["maximum"]},
+                  {"required": ["exclusiveMinimum"]},
+                  {"required": ["exclusiveMaximum"]},
+                  {"required": ["multipleOf"]},
+                  {"required": ["minItems"]},
+                  {"required": ["maxItems"]},
+                  {"required": ["items"]},
+                  {"required": ["uniqueItems"]},
+                  {"required": ["properties"]}
+                ]
+              },
+              "properties": {
+                "value": {"type": "boolean"},
+                "example": {"type": "boolean"},
+                "enum": {"items": {"type": "boolean"}}
+              }
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "object"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minLength"]},
+                  {"required": ["maxLength"]},
+                  {"required": ["format"]},
+                  {"required": ["pattern"]},
+                  {"required": ["template"]},
+                  {"required": ["fragments"]},
+                  {"required": ["minimum"]},
+                  {"required": ["maximum"]},
+                  {"required": ["exclusiveMinimum"]},
+                  {"required": ["exclusiveMaximum"]},
+                  {"required": ["multipleOf"]},
+                  {"required": ["minItems"]},
+                  {"required": ["maxItems"]},
+                  {"required": ["items"]},
+                  {"required": ["uniqueItems"]},
+                  {"required": ["enum"]},
+                  {"required": ["value"]},
+                  {"required": ["checks"]}
+                ]
+              },
+              "properties": {"example": {"type": "object"}, "policy": {"const": "specified"}}
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {"not": {"required": ["type"], "properties": {"type": {"const": "array"}}}},
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["minLength"]},
+                  {"required": ["maxLength"]},
+                  {"required": ["format"]},
+                  {"required": ["pattern"]},
+                  {"required": ["template"]},
+                  {"required": ["fragments"]},
+                  {"required": ["minimum"]},
+                  {"required": ["maximum"]},
+                  {"required": ["exclusiveMinimum"]},
+                  {"required": ["exclusiveMaximum"]},
+                  {"required": ["multipleOf"]},
+                  {"required": ["properties"]},
+                  {"required": ["enum"]}
+                ]
+              },
+              "properties": {"example": {"type": "array"}}
+            }
+          ]
+        }
+      ]
+    },
+    "fragment": {
+      "type": "object",
+      "required": ["type"],
+      "patternProperties": {"^x-": {}},
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Optional nonblank display label."
+        },
+        "description": {"type": "string", "description": "Field description"},
+        "type": {"$ref": "#/definitions/typeName"},
+        "enum": {
+          "type": "array",
+          "description": "Nonempty domain of distinct scalar values.",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/scalar"},
+          "uniqueItems": true
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field is present in every hit. On a catalog or common field, true is a minimum that events cannot weaken."
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minimum string length in Unicode code points (type: string)"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum string length in Unicode code points (type: string)"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regular expression (ECMA-262 with Unicode, not anchored) the string must match (type: string)"
+        },
+        "format": {"$ref": "#/definitions/format"},
+        "minimum": {"type": "number", "description": "Minimum numeric value (type: number | integer)"},
+        "maximum": {"type": "number", "description": "Maximum numeric value (type: number | integer)"},
+        "exclusiveMinimum": {
+          "type": "number",
+          "description": "Exclusive minimum numeric value (type: number | integer)"
+        },
+        "exclusiveMaximum": {
+          "type": "number",
+          "description": "Exclusive maximum numeric value (type: number | integer)"
+        },
+        "multipleOf": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Numeric multiple constraint (type: number | integer)"
+        },
+        "checks": {"$ref": "#/definitions/checks"},
+        "x-opentp": {"not": {}, "description": "Removed in 2026-09; see CHANGELOG.md"}
+      },
+      "allOf": [
+        {"$ref": "#/definitions/shapeRules"},
+        {"properties": {"type": {"not": {"enum": ["array", "object"]}}}}
+      ]
+    },
+    "taxonomy": {
+      "type": "object",
+      "required": ["type"],
+      "patternProperties": {"^x-": {}},
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Optional nonblank display label."
+        },
+        "description": {"type": "string", "description": "Field description"},
+        "type": {"$ref": "#/definitions/typeName"},
+        "enum": {
+          "type": "array",
+          "description": "Nonempty domain of distinct scalar values.",
+          "minItems": 1,
+          "items": {"$ref": "#/definitions/scalar"},
+          "uniqueItems": true
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field is present in every hit. On a catalog or common field, true is a minimum that events cannot weaken."
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minimum string length in Unicode code points (type: string)"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum string length in Unicode code points (type: string)"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regular expression (ECMA-262 with Unicode, not anchored) the string must match (type: string)"
+        },
+        "format": {"$ref": "#/definitions/format"},
+        "minimum": {"type": "number", "description": "Minimum numeric value (type: number | integer)"},
+        "maximum": {"type": "number", "description": "Maximum numeric value (type: number | integer)"},
+        "exclusiveMinimum": {
+          "type": "number",
+          "description": "Exclusive minimum numeric value (type: number | integer)"
+        },
+        "exclusiveMaximum": {
+          "type": "number",
+          "description": "Exclusive maximum numeric value (type: number | integer)"
+        },
+        "multipleOf": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Numeric multiple constraint (type: number | integer)"
+        },
+        "checks": {"$ref": "#/definitions/checks"},
+        "x-opentp": {"not": {}, "description": "Removed in 2026-09; see CHANGELOG.md"},
+        "template": {"type": "string", "minLength": 1},
+        "fragments": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "\\S"},
+          "additionalProperties": {"$ref": "#/definitions/fragment"}
+        }
+      },
+      "allOf": [
+        {"$ref": "#/definitions/shapeRules"},
+        {"properties": {"type": {"not": {"enum": ["array", "object"]}}}}
+      ]
+    }
+  }
+}

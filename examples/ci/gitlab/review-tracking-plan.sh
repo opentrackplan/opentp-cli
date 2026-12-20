@@ -18,7 +18,7 @@ binary=$(realpath "$binary") || fail 'OpenTP is unavailable.'
 case "$binary" in "$workspace"/*) fail 'Install OpenTP outside the checkout.' ;; esac
 PATH=/usr/bin:/bin:/usr/local/bin
 export PATH
-version=0.17.0
+version=0.18.0
 [ "${OPENTP_VERSION:-}" = "$version" ] || fail 'Check the exact runner version.'
 local_run() (
   ulimit -f 65536
@@ -35,7 +35,7 @@ oid() {
   [ "${#1}" = 40 ] || [ "${#1}" = 64 ]
 }
 local_run "$binary" --version >"$tmp/banner" || fail 'The CLI did not start.'
-[ "$(head -n 1 "$tmp/banner")" = "opentp v$version (spec 2026-11)" ] || fail 'OpenTP version mismatch.'
+[ "$(head -n 1 "$tmp/banner")" = "opentp v$version (spec 2026-12)" ] || fail 'OpenTP version mismatch.'
 root=${1:-.}
 case "/$root/" in //*|*/../*|*/.git/*) fail 'Select one plan inside the checkout.' ;; esac
 plan=$(realpath "$workspace/$root") || fail 'Plan root missing.'

@@ -303,6 +303,23 @@ pub fn unknown_keywords(written: &Value) -> Vec<Problem> {
                 continue;
             }
             let item = !prefix.is_empty();
+            // The profile-specific raw document has already gone through its
+            // schema. These members exist only in the resolved December view.
+            if matches!(
+                key.as_str(),
+                "typeId"
+                    | "typeLimits"
+                    | "typeParents"
+                    | "titleFrom"
+                    | "properties"
+                    | "template"
+                    | "fragments"
+                    | "title"
+                    | "description"
+                    | "example"
+            ) {
+                continue;
+            }
             if !field_keywords(item).any(|k| k == key) {
                 result.push(Problem::new(
                     format!("{prefix}.{key}"),

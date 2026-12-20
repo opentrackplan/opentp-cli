@@ -11,3 +11,4 @@ mod taxonomy;
 mod validator;
 mod values;
 pub use validator::Validator;
+pub(crate) mod structured;

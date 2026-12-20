@@ -68,6 +68,15 @@ fn human(out: &Outcome, log: Log, verbose: bool) -> Result<(), String> {
         }
     }
     if let Some(review) = &out.review {
+        if let Some(ref december) = review.december {
+            log.info(format!("Review ID: {}", december.preview_id));
+            for item in &december.files {
+                log.info(format!("{} -> {}", item.source, item.destination))
+            }
+            for item in &december.api_changes {
+                log.warn(format!("{}: {}", item.file, item.message))
+            }
+        }
         for delta in &review.semantic_changes {
             log.warn(format!("{}: {}", place(delta), delta.message));
         }
@@ -201,13 +210,26 @@ pub fn run(o: &Options, log: Log) -> Result<u8, String> {
     } else {
         Mode::Write
     };
-    let out = migrate::migrate_to(
-        &o.root,
-        o.cli_config.as_deref(),
-        mode,
-        o.accept_required_values,
-        o.to_november,
-    );
+    if o.expect_preview.is_some() && !o.to_december {
+        return Err("--expect-preview requires migrate --to 2026-12".into());
+    }
+    let out = if o.to_december {
+        migrate::migrate_december(
+            &o.root,
+            o.cli_config.as_deref(),
+            mode,
+            o.accept_required_values,
+            o.expect_preview.as_deref(),
+        )
+    } else {
+        migrate::migrate_to(
+            &o.root,
+            o.cli_config.as_deref(),
+            mode,
+            o.accept_required_values,
+            o.to_november,
+        )
+    };
     if let Some(message) = &out.usage_error {
         for line in message.lines() {
             log.error(line)

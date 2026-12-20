@@ -1,0 +1,28 @@
+opentp: 2026-12
+info: {title: Labels, version: "1.0"}
+spec:
+  paths:
+    events: {root: /events, template: "{name}.yaml"}
+    types: {root: /types}
+  events:
+    taxonomy:
+      name: {type: DisplayName, required: true}
+    payload:
+      targets:
+        all: [web]
+      schema:
+        event_name: {type: string}
+        label: {type: DisplayName}
+        labels:
+          type: array
+          items: {type: DisplayName}
+        item:
+          type: object
+          properties:
+            code:
+              type: string
+              required: true
+              template: "{zone}-{serial}"
+              fragments:
+                zone: {type: string, enum: [A, B]}
+                serial: {type: integer, minimum: 1}

@@ -238,7 +238,7 @@ impl Issue {
         self
     }
     pub(crate) fn november_rule(self, spec: crate::Spec, id: &str) -> Self {
-        if spec == crate::Spec::November {
+        if spec != crate::Spec::September {
             self.with_rule(id)
         } else {
             self

@@ -53,6 +53,7 @@ pub struct Options {
     pub dry_run: bool,
     pub accept_required_values: bool,
     pub to_november: bool,
+    pub to_december: bool,
     pub force: bool,
     pub expect_preview: Option<String>,
     pub import_file: Option<PathBuf>,
@@ -296,6 +297,10 @@ impl Options {
             return Ok(o);
         }
 
+        if command == Command::Migrate && has("expect-preview") && (has("dry-run") || has("check"))
+        {
+            return Err("--expect-preview requires a December migration apply".into());
+        }
         if has("expect-preview") && has("dry-run") {
             return Err(
                 "Use --expect-preview only when applying an import, without --dry-run".into(),
@@ -363,7 +368,8 @@ impl Options {
                 "check" => matches!(command, Command::Migrate | Command::Generate),
                 "accept-required-values" | "to" => command == Command::Migrate,
                 "dry-run" => matches!(command, Command::Migrate | Command::Import | Command::Init),
-                "force" | "expect-preview" => command == Command::Import,
+                "force" => command == Command::Import,
+                "expect-preview" => matches!(command, Command::Import | Command::Migrate),
                 "fail-on" => matches!(
                     command,
                     Command::Validate | Command::Fix | Command::Mcp | Command::Diff
@@ -434,13 +440,16 @@ impl Options {
                 "check" => o.check = true,
                 "dry-run" => o.dry_run = true,
                 "accept-required-values" => o.accept_required_values = true,
-                "to" if v != crate::SPEC_VERSION => {
+                "to" if v != crate::SPEC_VERSION && v != crate::NOVEMBER_VERSION => {
                     return Err(format!(
-                        "Unsupported migration target '{v}'. Use --to {} or omit --to for the 2026-01 to 2026-09 migration.",
+                        "Unsupported migration target '{v}'. Use --to 2026-11 or --to {} or omit --to for the 2026-01 to 2026-09 migration.",
                         crate::SPEC_VERSION
                     ));
                 }
-                "to" if o.to_november => return Err("Specify --to only once".into()),
+                "to" if o.to_november || o.to_december => {
+                    return Err("Specify --to only once".into());
+                }
+                "to" if v == crate::SPEC_VERSION => o.to_december = true,
                 "to" => o.to_november = true,
                 "force" => o.force = true,
                 "expect-preview" => {

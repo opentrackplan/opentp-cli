@@ -3,6 +3,7 @@
 pub mod layers;
 pub mod origin;
 mod shape;
+pub mod types;
 mod view;
 use crate::{
     diagnostics::Issue,
@@ -130,7 +131,7 @@ struct References<'a> {
 
 fn split<'a>(profile: crate::Spec, selector: &'a str, name: &'a str) -> Option<Id<'a>> {
     if let Some((s, k)) = name.split_once("::") {
-        if profile == crate::Spec::November {
+        if profile != crate::Spec::September {
             return (!s.is_empty() && !k.is_empty() && !k.contains("::")).then_some((s, k));
         }
         let (s, k) = (s.trim(), k.trim());
@@ -141,7 +142,7 @@ fn split<'a>(profile: crate::Spec, selector: &'a str, name: &'a str) -> Option<I
 
 impl<'a> References<'a> {
     fn prefix(&self, selector: &str) -> String {
-        if self.implicit && self.profile == crate::Spec::November {
+        if self.implicit && self.profile != crate::Spec::September {
             "payload".to_string()
         } else {
             format!("payload.{selector}")
@@ -159,7 +160,7 @@ impl<'a> References<'a> {
                 .scopes
                 .get(selector)
                 .ok_or_else(|| format!("Unknown target selector '{selector}'"))?;
-            if self.profile == crate::Spec::November && !scope.versioned {
+            if self.profile != crate::Spec::September && !scope.versioned {
                 return Err(format!(
                     "Payload '{selector}' is unversioned and cannot be referenced"
                 ));
@@ -193,7 +194,7 @@ impl<'a> References<'a> {
             let def = scope.versions[k];
             let own = Arc::new(fields(&def["schema"]));
             let prefix = self.prefix(s);
-            let at = if !scope.versioned && self.profile == crate::Spec::November {
+            let at = if !scope.versioned && self.profile != crate::Spec::September {
                 prefix
             } else {
                 format!("{prefix}.{k}")
@@ -219,7 +220,7 @@ impl<'a> References<'a> {
                 self.issues.push(Issue::new(path, "$ref must be a string"));
                 break Arc::new(Value::Null);
             };
-            if self.profile == crate::Spec::November && !scope.versioned && !r.contains("::") {
+            if self.profile != crate::Spec::September && !scope.versioned && !r.contains("::") {
                 self.issues.push(Issue::new(
                     path,
                     "An unversioned payload can only reference a named version in another payload",
@@ -246,7 +247,7 @@ impl<'a> References<'a> {
                 };
                 if !remote {
                     remote = true;
-                    if self.profile != crate::Spec::November {
+                    if self.profile == crate::Spec::September {
                         seen.clear();
                         stack.clear();
                     }
@@ -260,7 +261,7 @@ impl<'a> References<'a> {
                             &path,
                             format!("Reference '{r}' does not resolve to a version key"),
                         ));
-                        if self.profile != crate::Spec::November {
+                        if self.profile == crate::Spec::September {
                             self.issues
                                 .push(Issue::new(path, format!("Unknown $ref target '{r}'")));
                         }
@@ -269,7 +270,7 @@ impl<'a> References<'a> {
                 }
             };
             if id == next && !seen.is_empty() {
-                if self.profile == crate::Spec::November {
+                if self.profile != crate::Spec::September {
                     self.issues.push(Issue::new(
                         path,
                         format!("Cycle detected in $ref at '{s}::{k}'"),
@@ -285,7 +286,7 @@ impl<'a> References<'a> {
                 result = own
             } else {
                 let mut merged = ref_merge(&result, &own, &at, self.dicts, &mut self.issues);
-                if self.profile == crate::Spec::November {
+                if self.profile != crate::Spec::September {
                     for (name, def) in entries(&own) {
                         crate::validation::contract::prune_example(
                             &mut merged[name],
@@ -315,7 +316,7 @@ impl<'a> References<'a> {
                     aliases.insert(name.to_string(), k.to_string());
                 }
                 Err(e) => {
-                    let path = if self.profile == crate::Spec::November {
+                    let path = if self.profile != crate::Spec::September {
                         format!("{scope_path}.{name}")
                     } else {
                         format!("{scope_path}.aliases.{name}")
@@ -373,7 +374,7 @@ impl<'a> References<'a> {
                     inherited_from: self
                         .origins
                         .get(&(s, k))
-                        .filter(|_| self.profile == crate::Spec::November)
+                        .filter(|_| self.profile != crate::Spec::September)
                         .map(|(selector, version)| {
                             if self.implicit {
                                 format!("payload.{version}.schema")
@@ -464,7 +465,7 @@ pub fn resolve(payload: &Value, config: &Value, dicts: &Dictionaries) -> Resolve
         }
     }
     let mut seen = HashSet::new();
-    if refs.profile == crate::Spec::November {
+    if refs.profile != crate::Spec::September {
         for issue in &mut refs.issues[routing_issues..] {
             issue.rule = Some("reference".into());
         }

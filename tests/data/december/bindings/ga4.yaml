@@ -1,0 +1,14 @@
+opentp: 2026-12
+tracker:
+  type: ga4
+  map:
+    event_name: name
+    auth_method: params.method
+    amount: params.value
+  events:
+    "checkout::purchase":
+      members:
+        - from: [items, {each: true}, product_id]
+          to: item_id
+        - from: [items, {each: true}, variant]
+          to: item_variant

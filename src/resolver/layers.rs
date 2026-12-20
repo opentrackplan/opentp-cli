@@ -121,6 +121,34 @@ pub fn ref_merge(
                     merged[k] = combine(&old[k], new)
                 }
             }
+            if field.get("properties").is_some() && old["properties"].is_object() {
+                merged["properties"] = ref_merge(
+                    &old["properties"],
+                    &field["properties"],
+                    &format!("{at}.schema.{name}.properties"),
+                    dicts,
+                    issues,
+                );
+            }
+            if field["items"]["properties"].is_object() && old["items"].is_object() {
+                let mut item = combine(&old["items"], &field["items"]);
+                item["properties"] = ref_merge(
+                    &old["items"]["properties"],
+                    &field["items"]["properties"],
+                    &format!("{at}.schema.{name}.items.properties"),
+                    dicts,
+                    issues,
+                );
+                merged["items"] = item;
+            }
+            let mut problems = vec![];
+            invariants(old, field, &mut merged, &mut problems);
+            for p in problems {
+                issues.push(
+                    Issue::new(format!("{at}.schema.{name}.{}", p.keyword), p.message)
+                        .with_rule(p.rule),
+                )
+            }
             keep_restriction(&mut merged, field);
             if (restriction(field).is_some() || field.get("items").is_some())
                 && field.get("example").is_none()
@@ -192,6 +220,9 @@ fn check_restriction(
         };
         return Some(Problem::new(&kw, "fixed", reason));
     }
+    if key == "dict" && &base["dict"] == value {
+        return None;
+    }
     let (set, source) = allowed(base, dicts)?;
     let message = if key == "value" {
         if set.contains(value) {
@@ -233,11 +264,95 @@ fn check_restriction(
             )
         }
     };
-    let mut p = Problem::new(&kw, "narrowing", message);
+    let named = base["typeId"].is_string();
+    let message = if named {
+        message
+            .replace("dictionary '", "type '")
+            .replace("Dictionary '", "Type '")
+    } else {
+        message
+    };
+    let mut p = Problem::new(
+        &kw,
+        if named { "typeConflict" } else { "narrowing" },
+        message,
+    );
     p.dictionary = source.is_some() || key == "dict";
     Some(p)
 }
 
+fn invariants(old: &Value, new: &Value, result: &mut Value, problems: &mut Vec<Problem>) {
+    if let Some(id) = old["typeId"].as_str() {
+        if new["type"].is_string()
+            && new["typeId"] != id
+            && !strings(&new["typeParents"]).any(|p| p == id)
+        {
+            problems.push(Problem::new(
+                "type",
+                "typeConflict",
+                format!(
+                    "Type '{}' must explicitly refine '{id}'",
+                    new["typeId"].as_str().unwrap_or(text(&new["type"]))
+                ),
+            ));
+        }
+        if old.get("template").is_some()
+            && new.get("template").is_some()
+            && (old["template"] != new["template"] || old["fragments"] != new["fragments"])
+        {
+            problems.push(Problem::new(
+                "template",
+                "typeConflict",
+                format!("Cannot change the template or captures of '{id}'"),
+            ));
+        }
+    }
+    if new.get("title").is_some() && new.get("titleFrom").is_none() {
+        remove(result, "titleFrom")
+    }
+    if new["titleFrom"].is_string() && old.get("title").is_some() && old.get("titleFrom").is_none()
+    {
+        result["title"] = old["title"].clone();
+        remove(result, "titleFrom");
+    }
+    for (key, limit) in entries(&old["typeLimits"]) {
+        let Some(value) = new.get(key) else { continue };
+        let weaker = match key.as_str() {
+            "minLength" | "minimum" | "exclusiveMinimum" | "minItems" => {
+                value.as_f64() < limit.as_f64()
+            }
+            "maxLength" | "maximum" | "exclusiveMaximum" | "maxItems" => {
+                value.as_f64() > limit.as_f64()
+            }
+            "uniqueItems" => limit == true && value != true,
+            "checks" => {
+                for (id, params) in entries(limit) {
+                    if params != false && value.get(id).is_some_and(|p| p != params) {
+                        problems.push(Problem::new(
+                            &format!("checks.{id}"),
+                            "typeConflict",
+                            format!("Cannot disable or replace the named check '{id}'"),
+                        ));
+                    }
+                }
+                false
+            }
+            _ => {
+                if limit != value {
+                    problems.push(Problem::new(
+                        key,
+                        "typeConflict",
+                        format!("Cannot replace named constraint '{key}'"),
+                    ));
+                }
+                false
+            }
+        };
+        if weaker {
+            result[key] = limit.clone()
+        }
+    }
+}
 fn merge_members(
     old: &Value,
     new: &Value,
@@ -287,9 +402,37 @@ fn merge_members(
                     merged[k] = v.clone()
                 }
             }
+            "properties" if old["properties"].is_object() => {
+                for (name, child) in entries(v) {
+                    let Some(before) = old["properties"].get(name) else {
+                        problems.push(Problem::new(
+                            &format!("properties.{name}"),
+                            "typeConflict",
+                            format!("Unknown property '{name}' in field refinement"),
+                        ));
+                        continue;
+                    };
+                    let result = layer_merge(Some(before), child, event, dicts);
+                    for mut p in result.problems {
+                        p.keyword = format!(
+                            "properties.{name}{}{}",
+                            if p.keyword.is_empty() { "" } else { "." },
+                            p.keyword
+                        );
+                        if p.rule == "narrowing" {
+                            p.rule = "typeConflict"
+                        }
+                        problems.push(p)
+                    }
+                    merged[k][name] = result.field;
+                }
+            }
             "checks" | "pii" => merged[k] = combine(&old[k], v),
             _ => merged[k] = v.clone(),
         }
+    }
+    if old["typeId"].is_string() || old["typeLimits"].is_object() || new["typeId"].is_string() {
+        invariants(old, new, &mut merged, problems);
     }
     let narrowed = if let Some(key) = restriction(new) {
         if let Some(problem) =
@@ -369,7 +512,7 @@ impl Base {
     pub fn new(config: &Value, target: &str, dicts: &Dictionaries) -> Self {
         let spec = &config["spec"];
         let mut base = Self {
-            portable: (crate::Spec::of(config) == crate::Spec::November)
+            portable: (crate::Spec::of(config) != crate::Spec::September)
                 .then(|| spec["checks"].clone()),
             ..Self::default()
         };
@@ -420,7 +563,15 @@ impl Base {
                     entry.restricted_after_policy = false;
                 } else if entry.policy.is_some() {
                     entry.fixed_after_policy |= written.get("value").is_some();
-                    entry.restricted_after_policy |= restriction(written).is_some();
+                    entry.restricted_after_policy |= restriction(written).is_some()
+                        && !(written["dict"].is_string()
+                            && written["typeId"].is_string()
+                            && base
+                                .sites
+                                .iter()
+                                .rev()
+                                .find(|s| s.name == *name)
+                                .is_some_and(|s| s.merged["typeId"] == written["typeId"]));
                 }
                 base.sites.push(Site {
                     path: site,

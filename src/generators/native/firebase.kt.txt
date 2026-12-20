@@ -1,0 +1,42 @@
+    private fun __rename(data: MutableMap<String, Any>, names: Map<String, String>) {
+        val items = data["items"] as? List<*> ?: return
+        data["items"] = items.map { item ->
+            (item as Map<*, *>).mapKeys { entry ->
+                val key = entry.key as String
+                names[key] ?: key
+            }
+        }
+    }
+
+    private fun __bundle(data: Map<*, *>, item: Boolean): Bundle? {
+        val result = Bundle()
+        for ((key, value) in data) {
+            if (key !is String) return null
+            when (value) {
+                is Long -> result.putLong(key, value)
+                is Double -> if (value.isFinite()) result.putDouble(key, value) else return null
+                is String -> if (value.codePointCount(0, value.length) <= 100) result.putString(key, value) else return null
+                is List<*> -> {
+                    if (item || key != "items" || value.size !in 1..200) return null
+                    val items = value.map {
+                        val record = it as? Map<*, *> ?: return null
+                        if ((record["item_id"] as? String).isNullOrBlank() &&
+                            (record["item_name"] as? String).isNullOrBlank()) return null
+                        __bundle(record, true) ?: return null
+                    }
+                    result.putParcelableArray(key, items.toTypedArray())
+                }
+                else -> return null
+            }
+        }
+        return result
+    }
+
+    private fun __emit(key: String, data: Map<String, Any>): Boolean {
+        if (data.size > 25) return false
+        if ("value" in data && !Regex("[A-Z]{3}").matches(data["currency"] as? String ?: "")) return false
+        if (key == "purchase" && ((data["transaction_id"] as? String).isNullOrBlank() || "items" !in data)) return false
+        val params = __bundle(data, false) ?: return false
+        __send(key, params)
+        return true
+    }

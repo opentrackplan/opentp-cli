@@ -1,0 +1,19 @@
+[
+  {"id":"login","input":{"event_name":"login","application_id":"shop","auth_method":"google"},"outcome":"matched","key":"auth::login"},
+  {"id":"signup","input":{"event_name":"sign_up","application_id":"shop","auth_method":"google"},"outcome":"matched","key":"auth::signup"},
+  {"id":"social","input":{"event_name":"social_login","application_id":"shop","auth_method":"apple"},"outcome":"matched","key":"auth::social"},
+  {"id":"outside-subset","input":{"event_name":"social_login","application_id":"shop","auth_method":"email"},"outcome":"unmatched"},
+  {"id":"order","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},{"product_id":"P43","price":5,"quantity":1}]},"outcome":"matched","key":"checkout::purchase"},
+  {"id":"second-price","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},{"product_id":"P43","price":-1,"quantity":1}]},"outcome":"invalid","key":"checkout::purchase","segments":["items",1,"price"],"code":"minimum"},
+  {"id":"missing-id","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},{"price":5,"quantity":1}]},"outcome":"invalid","key":"checkout::purchase","segments":["items",1,"product_id"],"code":"required"},
+  {"id":"empty-list","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":25,"items":[]},"outcome":"invalid","key":"checkout::purchase","segments":["items"],"code":"minItems"},
+  {"id":"null-element","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},null]},"outcome":"invalid","key":"checkout::purchase","segments":["items",1],"code":"type"},
+  {"id":"unknown-currency","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"ZZZ","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},{"product_id":"P43","price":5,"quantity":1}]},"outcome":"unmatched"},
+  {"id":"optional-parent","input":{"application_id":"shop","event_name":"save_preferences"},"outcome":"matched","key":"profile::save"},
+  {"id":"empty-parent","input":{"application_id":"shop","event_name":"save_preferences","preferences":{}},"outcome":"invalid","key":"profile::save","segments":["preferences","locale"],"code":"required"},
+  {"id":"null-parent","input":{"application_id":"shop","event_name":"save_preferences","preferences":null},"outcome":"matched","key":"profile::save"},
+  {"id":"scalar-array","input":{"application_id":"shop","event_name":"save_preferences","preferences":{"locale":"en","tags":["guest",""]}},"outcome":"invalid","key":"profile::save","segments":["preferences","tags",1],"code":"minLength"},
+  {"id":"extra-child","input":{"application_id":"shop","event_name":"save_preferences","preferences":{"locale":"en","extra":true}},"outcome":"matched","key":"profile::save","extra":1},
+  {"id":"wrong-app","input":{"event_name":"purchase","application_id":"admin-console","transaction_id":"T1","currency":"USD","amount":25,"items":[{"product_id":"P42","price":10,"quantity":2,"variant":"M"},{"product_id":"P43","price":5,"quantity":1}]},"outcome":"unmatched"},
+  {"id":"zero-price","input":{"event_name":"purchase","application_id":"shop","transaction_id":"T1","currency":"USD","amount":0,"items":[{"product_id":"P42","price":0,"quantity":1}]},"outcome":"matched","key":"checkout::purchase"}
+]

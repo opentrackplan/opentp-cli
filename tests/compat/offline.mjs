@@ -69,7 +69,7 @@ generate:
     - {generator: json, output: generated.json}
 `,
   );
-  const yaml = `opentp: 2026-11
+  const yaml = `opentp: 2026-12
 event:
   key: cart::add
   payload:

@@ -226,7 +226,7 @@ pub fn propose(
                 continue;
             }
         };
-        if plan.profile() == crate::Spec::November
+        if plan.profile() != crate::Spec::September
             && plan
                 .taxonomy
                 .template

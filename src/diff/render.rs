@@ -43,7 +43,9 @@ fn words(id: &str) -> String {
 fn describe(change: &Value) -> String {
     let details = &change["details"];
     let mut result = words(text(&change["kind"]));
-    for label in ["field", "keyword", "check", "target", "version"] {
+    for label in [
+        "typeId", "field", "segments", "keyword", "check", "target", "version",
+    ] {
         if let Some(value) = details.get(label) {
             let _ = write!(result, "  {label} {}", literal(value));
         }

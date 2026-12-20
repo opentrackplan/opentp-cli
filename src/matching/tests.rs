@@ -446,3 +446,133 @@ fn benchmark_match() {
         );
     }
 }
+
+#[test]
+fn nested_prepared_and_full_evaluation_agree_with_independent_outcomes() {
+    use crate::model::array;
+    for name in ["orchard", "labels"] {
+        let dir = Path::new("tests/data/december");
+        let s = load(&dir.join(name));
+        let p = Prepared::new(&s, &["web".into(), "android".into(), "ios".into()]);
+        let cases: Value =
+            serde_json::from_slice(&fs::read(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+        let mut totals = [0; 3];
+        for target in if name == "orchard" {
+            vec!["web", "ios", "android"]
+        } else {
+            vec!["web"]
+        } {
+            for case in array(&cases) {
+                compare(&s, &p, target, &case["input"], true);
+                let mut facts = Facts::default();
+                p.classify(target, &case["input"], &mut facts);
+                assert_eq!(case["outcome"], facts.outcome);
+                totals[match facts.outcome {
+                    "matched" => 0,
+                    "invalid" => 1,
+                    "unmatched" => 2,
+                    _ => unreachable!(),
+                }] += 1;
+            }
+        }
+        assert_eq!(
+            totals,
+            if name == "orchard" {
+                [24, 18, 9]
+            } else {
+                [2, 5, 1]
+            }
+        );
+    }
+}
+
+#[test]
+#[ignore = "Run explicitly with --release --ignored --nocapture"]
+fn benchmark_december() {
+    use std::{
+        hint::black_box,
+        time::{Duration, Instant},
+    };
+    let s = load(Path::new("tests/data/december/orchard"));
+    let p = Prepared::new(&s, &["web".into()]);
+    let mut facts = Facts::default();
+    let mut workloads = vec![
+        (
+            "enum".into(),
+            json!({"event_name":"login","application_id":"shop","auth_method":"google"}),
+        ),
+        (
+            "optional".into(),
+            json!({"event_name":"save_preferences","application_id":"shop"}),
+        ),
+        (
+            "tags".into(),
+            json!({"event_name":"save_preferences","application_id":"shop","preferences":{"locale":"en","tags":["A","B"]}}),
+        ),
+    ];
+    for size in [1, 10, 50, 200] {
+        let product = json!({"product_id":"P1","price":3,"quantity":1});
+        let mut v = json!({"event_name":"purchase","application_id":"shop","amount":7,"currency":"USD","transaction_id":"T1","items":vec![product;size]});
+        workloads.push((format!("items-{size}"), v.clone()));
+        for index in [0, size - 1] {
+            v["items"][index]["price"] = json!(-1);
+            workloads.push((format!("invalid-{size}-{index}"), v.clone()));
+            v["items"][index]["price"] = json!(3);
+            if size == 1 {
+                break;
+            }
+        }
+    }
+    for (name, row) in &workloads {
+        compare(&s, &p, "web", row, true);
+        let mut good = row.clone();
+        let bad = name.starts_with("invalid");
+        if bad {
+            for product in good["items"].as_array_mut().unwrap() {
+                product["price"] = json!(3)
+            }
+        }
+        for percent in if bad { vec![1, 100] } else { vec![0] } {
+            for parse in [false, true] {
+                let valid = serde_json::to_vec(&good).unwrap();
+                let invalid = serde_json::to_vec(row).unwrap();
+                let mut rates = vec![];
+                for warm in 0..10 {
+                    let start = Instant::now();
+                    let mut n = 0usize;
+                    let duration = Duration::from_millis(if warm == 0 { 10 } else { 50 });
+                    while start.elapsed() < duration {
+                        for _ in 0..10 {
+                            let use_bad = n % 100 < percent;
+                            let hit;
+                            let record = if parse {
+                                hit = input::parse(black_box(if use_bad {
+                                    &invalid
+                                } else {
+                                    &valid
+                                }))
+                                .unwrap();
+                                &hit
+                            } else if use_bad {
+                                row
+                            } else {
+                                &good
+                            };
+                            p.classify("web", black_box(record), &mut facts);
+                            assert_eq!(facts.outcome, if use_bad { "invalid" } else { "matched" });
+                            n += 1;
+                        }
+                    }
+                    if warm > 0 {
+                        rates.push((n as f64 / start.elapsed().as_secs_f64()) as usize)
+                    }
+                }
+                rates.sort_unstable();
+                println!(
+                    "B3 {name} bad={percent}% parse={parse} median={}/s min={}/s max={}/s",
+                    rates[4], rates[0], rates[8]
+                );
+            }
+        }
+    }
+}

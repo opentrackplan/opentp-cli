@@ -1,0 +1,10 @@
+[
+  {"id":"absent","input":{"event_name":"opened"},"outcome":"matched"},
+  {"id":"repeated-separator","input":{"event_name":"opened","label":"Close - Screen - A - B","labels":["Open - Panel - Cart"],"item":{"code":"A-001"}},"outcome":"matched"},
+  {"id":"parent","input":{"event_name":"opened","label":"Open - Panel"},"outcome":"invalid","segments":["label"],"code":"template"},
+  {"id":"verb","input":{"event_name":"opened","label":"Move - Panel - Cart"},"outcome":"invalid","segments":["label"],"fragment":"verb","code":"enum"},
+  {"id":"second","input":{"event_name":"opened","labels":["Close - Screen - A","Open - Pane - B"]},"outcome":"invalid","segments":["labels",1],"fragment":"subject","code":"enum"},
+  {"id":"typed","input":{"event_name":"opened","item":{"code":"A-abc"}},"outcome":"invalid","segments":["item","code"],"fragment":"serial","code":"type"},
+  {"id":"bound","input":{"event_name":"opened","item":{"code":"A-0"}},"outcome":"invalid","segments":["item","code"],"fragment":"serial","code":"minimum"},
+  {"id":"other","input":{"event_name":"closed","label":"Move - Panel - Cart"},"outcome":"unmatched"}
+]

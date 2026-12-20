@@ -1,5 +1,7 @@
 //! Stable native names and domains are shared by files and the reference.
+use super::super::records;
 use super::{Language, Language::*, literal};
+use crate::{config::plan::Plan, model::entries};
 use crate::{
     config::settings::KOTLIN_KEYWORDS,
     generators::{
@@ -87,7 +89,15 @@ type Cases = Rc<[(String, Value)]>;
 // keeps its wire values and labels even when the enclosing enum name changes.
 type DictionariesUsed = HashMap<(String, Kind), Cases>;
 
+pub(super) struct Record {
+    pub fields: Params,
+    pub constants: IndexMap<String, String>,
+}
+
+#[derive(Clone)]
 pub(in crate::generators) struct Param {
+    pub(super) shared: bool,
+    pub(super) record: Option<Rc<Record>>,
     pub name: String,
     pub ty: String,
     pub required: bool,
@@ -138,7 +148,8 @@ impl Param {
             Rc::clone(previous)
         } else {
             let mut cases = Vec::new();
-            if !(kind == Kind::Bool
+            if !(scalar.get("typeId").is_none()
+                && kind == Kind::Bool
                 && allowed.contains(&Value::Bool(true))
                 && allowed.contains(&Value::Bool(false)))
             {
@@ -215,6 +226,8 @@ impl Param {
             (true, Swift) => format!("[{element}]"),
         };
         Ok(Self {
+            shared: false,
+            record: None,
             name,
             ty,
             required,
@@ -242,6 +255,9 @@ impl Param {
                 expr.push('?');
             }
             expr.push_str(match (self.array, lang) {
+                (false, _) if self.record.is_some() => ".__encoded",
+                (true, Kotlin) if self.record.is_some() => ".map { it.__encoded }",
+                (true, Swift) if self.record.is_some() => ".map { $0.__encoded }",
                 (false, _) => ".rawValue",
                 (true, Kotlin) => ".map { it.rawValue }",
                 (true, Swift) => ".map { $0.rawValue }",
@@ -257,7 +273,32 @@ impl Param {
         scope: &str,
         imports: &mut Vec<String>,
     ) -> Result<String, String> {
+        let root = scope.rsplit_once('.').map(|p| p.0).unwrap_or(scope);
+        let shared_scope = format!("{root}.Types");
+        let scope = if self.shared { &shared_scope } else { scope };
         let mut item = |v: &Value| {
+            if let Some(record) = &self.record {
+                let mut args = vec![];
+                for (key, param) in &record.fields {
+                    if let Some(child) = v.get(key).filter(|child| !child.is_null()) {
+                        let rendered = param.sample(lang, child, scope, imports)?;
+                        args.push(match lang {
+                            Kotlin => format!("{} = {rendered}", param.name),
+                            Swift => format!("{}: {rendered}", param.name.trim_matches('`')),
+                        });
+                    }
+                }
+                let constructor = if lang == Kotlin {
+                    let import = format!("import {scope}.{}", self.domain);
+                    if !imports.contains(&import) {
+                        imports.push(import);
+                    }
+                    self.domain.as_str()
+                } else {
+                    ".init"
+                };
+                return Ok(format!("{constructor}({})", args.join(", ")));
+            }
             if !self.cases.is_empty() {
                 let case = self
                     .cases
@@ -311,6 +352,7 @@ pub(super) struct Group {
 }
 #[derive(Default)]
 pub(in crate::generators) struct Api {
+    pub(super) shared: Params,
     pub app: Params,
     pub methods: Vec<Symbols>,
     pub(super) groups: Vec<Group>,
@@ -366,7 +408,8 @@ fn parameters<'p>(
 }
 
 impl Api {
-    pub fn new(lang: Language, calls: &CallPlan, dicts: &Dictionaries) -> Result<Self, String> {
+    pub fn new(lang: Language, calls: &CallPlan, plan: &Plan) -> Result<Self, String> {
+        let dicts = &plan.dicts;
         let mut cache = DictionariesUsed::new();
         let app = parameters(
             lang,
@@ -408,6 +451,9 @@ impl Api {
             "JSONSerialization",
         ] {
             types.insert(reserved.to_owned(), format!("reserved type {reserved}"));
+        }
+        if plan.profile() == crate::Spec::December {
+            types.insert("Types".into(), "reserved type Types".into());
         }
         api.groups.push(Group {
             name: "Analytics".into(),
@@ -512,6 +558,104 @@ impl Api {
                 params,
             });
         }
+        if plan.profile() == crate::Spec::December {
+            let mut registry = Registry {
+                plan,
+                lang,
+                cache,
+                names: records::Names::default(),
+                definitions: &mut api.shared,
+            };
+            for &(field, def) in &calls.app {
+                registry.link(&mut api.app[field], def, "AppFields", field, false)?;
+            }
+            for (method, symbols) in calls.methods.iter().zip(&mut api.methods) {
+                for f in &method.fields {
+                    if let Some(param) = symbols.params.get_mut(f.key) {
+                        registry
+                            .link(param, &f.def, &symbols.scope, f.key, false)
+                            .map_err(|why| {
+                                format!(
+                                    "Event '{}' on target {}: {why}",
+                                    method.event.key, calls.target
+                                )
+                            })?;
+                    }
+                }
+            }
+        }
         Ok(api)
+    }
+}
+
+struct Registry<'a> {
+    plan: &'a Plan,
+    lang: Language,
+    cache: DictionariesUsed,
+    names: records::Names,
+    definitions: &'a mut Params,
+}
+
+impl Registry<'_> {
+    fn link(
+        &mut self,
+        param: &mut Param,
+        def: &Value,
+        scope: &str,
+        key: &str,
+        nested: bool,
+    ) -> Result<(), String> {
+        let def = if param.array { &def["items"] } else { def };
+        let record = def["type"] == "object";
+        if !record && param.cases.is_empty() {
+            return Ok(());
+        }
+        let (symbol, origin) = if let Some(id) = records::shared(self.plan, def) {
+            (records::symbol(id)?, format!("type {id}"))
+        } else if record || nested {
+            (format!("{scope}{}", param.domain), format!("{scope}.{key}"))
+        } else {
+            return Ok(());
+        };
+        param.domain = symbol.clone();
+        param.shared = true;
+        let element = format!("Types.{symbol}");
+        param.ty = match (param.array, self.lang) {
+            (false, _) => element,
+            (true, Kotlin) => format!("List<{element}>"),
+            (true, Swift) => format!("[{element}]"),
+        };
+        if !self.names.reserve(&symbol, &origin)? {
+            let previous = self
+                .definitions
+                .get(&symbol)
+                .ok_or_else(|| format!("Recursive generated type {symbol}"))?;
+            param.record = previous.record.clone();
+            return Ok(());
+        }
+        if record {
+            let properties = &def["properties"];
+            let mut fields = parameters(
+                self.lang,
+                &format!("Types_{symbol}"),
+                &self.plan.dicts,
+                &mut self.cache,
+                entries(properties)
+                    .filter(|(_, v)| v.get("value").is_none())
+                    .map(|(k, f)| (k.as_str(), f, f["required"] == true)),
+            )
+            .map_err(|e| format!("{origin}: {e}"))?;
+            let mut constants = IndexMap::new();
+            for (name, child) in entries(properties) {
+                if let Some(value) = child.get("value") {
+                    constants.insert(name.clone(), super::domain::fixed(self.lang, child, value)?);
+                } else {
+                    self.link(&mut fields[name], child, &symbol, name, true)?;
+                }
+            }
+            param.record = Some(Rc::new(Record { fields, constants }));
+        }
+        self.definitions.insert(symbol, param.clone());
+        Ok(())
     }
 }

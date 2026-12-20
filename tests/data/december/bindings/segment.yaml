@@ -1,0 +1,12 @@
+opentp: 2026-12
+tracker:
+  type: segment
+  map:
+    event_name: event
+  events:
+    "checkout::purchase":
+      wireName: Order Completed
+      map:
+        transaction_id: properties.order_id
+        amount: properties.total
+        items: properties.products

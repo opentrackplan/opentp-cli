@@ -17,6 +17,7 @@ pub enum File {
     Plan,
     Event,
     Dict,
+    Type,
     Field,
     Version,
     Settings,
@@ -103,6 +104,11 @@ impl Bundle {
             (Spec::November, File::Dict) => read!("spec-2026-11/dict"),
             (Spec::November, File::Field) => read!("spec-2026-11/field"),
             (Spec::November, File::Version) => read!("spec-2026-11/version"),
+            (Spec::December, File::Plan) => read!("spec-2026-12/opentp"),
+            (Spec::December, File::Event) => read!("spec-2026-12/event"),
+            (Spec::December, File::Field) => read!("spec-2026-12/field"),
+            (Spec::December, File::Version) => read!("spec-2026-12/version"),
+            (_, File::Type) | (Spec::December, File::Dict) => read!("spec-2026-12/type"),
             (_, File::Settings) => read!("opentp.cli"),
         }
     }

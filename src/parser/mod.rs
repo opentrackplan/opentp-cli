@@ -200,7 +200,7 @@ impl<'a> Reader<'a> {
                 _ => return Err("Invalid YAML: expected a document".into()),
             }
         }
-        if value["opentp"] == crate::SPEC_VERSION
+        if crate::Spec::of(&value) != crate::Spec::September
             && let Some(message) = self.precision_error
         {
             return Err(message);

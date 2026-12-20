@@ -2,6 +2,7 @@
 //! the number of events, targets and versions that inherit them.
 mod compare;
 mod git;
+mod records;
 mod relations;
 mod render;
 

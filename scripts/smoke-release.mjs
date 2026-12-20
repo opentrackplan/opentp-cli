@@ -57,15 +57,18 @@ function specHistory() {
   const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
   const rev = (ref) => git("rev-parse", `${ref}^{commit}`).toString().trim();
   assert.equal(rev("HEAD"), specCommit);
-  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-11")));
+  assert.deepEqual(snapshot(join(repo, "schemas")), snapshot(resolve("schemas/spec-2026-12")));
   assert.ok(
     readFileSync(join(repo, "conformance/cases.json")).equals(
-      readFileSync("tests/data/spec-2026-11.json"),
+      readFileSync("tests/data/spec-2026-12.json"),
     ),
     "The bundled conformance cases differ from the pinned specification",
   );
   report(join(examples, "path-only"), 1);
+  report(join(examples,"orchard"),5);
+  report(join(examples,"labels"),1);
   const tags = {
+    "2026-11":"07a07ce8f05ffd08101141076f1b46b1d5f7480f",
     "2026-01": "27b1a4c6eeb32c8bc8ba07ed6fb0d95d13b5a740",
     "2026-09": "202598b86e87cf3a67d21ae71d46aab3a84fb9d4",
   };
@@ -90,11 +93,31 @@ function specHistory() {
     if (tag === "2026-09") {
       assert.deepEqual(snapshot(join(root, "schemas")), snapshot(resolve("schemas/spec")));
     }
-    for (const name of ["simple", "full", "extensions"]) {
-      upgradeExample(join(root, "examples", name), tag, name);
+    if (tag === "2026-11") {
+      assert.deepEqual(snapshot(join(root, "schemas")), snapshot(resolve("schemas/spec-2026-11")));
+      assert.deepEqual(git("show",commit+":conformance/cases.json"),readFileSync("tests/data/spec-2026-11.json"));
+    }
+    for (const name of readdirSync(join(root,"examples"))) {
+      const source=join(root,"examples",name);
+      if (!existsSync(join(source,"opentp.yaml"))) continue;
+      const direct=join(tmp,`december-${tag}-${name}`);
+      cpSync(source,direct,{recursive:true});
+      const args=["migrate","--json","--to","2026-12"];
+      if(tag==="2026-01"&&name==="full") args.push("--accept-required-values");
+      const prior=snapshot(direct);
+      const review=JSON.parse(run(0,[...args,"--dry-run"],direct).stdout);
+      assert.equal(review.summary.ready,true);
+      assert.deepEqual(snapshot(direct),prior);
+      const apply=JSON.parse(run(0,[...args,"--expect-preview",review.previewId],direct).stdout);
+      assert.equal(apply.summary.written,true);
+      report(direct,name==="full"?5:1,name!=="extensions"?0:tag==="2026-01"?3:2);
+      const migrated=snapshot(direct);
+      assert.equal(JSON.parse(run(0,["migrate","--json","--to","2026-12","--check"],direct).stdout).summary.changed,0);
+      assert.deepEqual(snapshot(direct),migrated);
+      if (tag !== "2026-11") upgradeExample(source, tag, name);
     }
   }
-  console.log("Both bundles, shared cases and six historical upgrades verified");
+  console.log("Three bundles, shared cases and all historical upgrades verified");
 }
 
 function upgradeExample(root, tag, name) {
@@ -150,7 +173,7 @@ function upgradeExample(root, tag, name) {
     );
     if (created) {
       const key = Object.keys(stagedFiles).find((path) => path.endsWith("opentp.cli.yaml"));
-      assert.ok(stagedFiles[key].includes('cli: ">=0.17 <0.18"'));
+      assert.ok(stagedFiles[key].includes('cli: ">=0.18 <0.19"'));
     }
     assert.deepEqual(after, stagedFiles);
   } else {

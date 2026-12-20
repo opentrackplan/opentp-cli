@@ -110,6 +110,19 @@ fn open(root: &Path, file: &Path, log: Log, load: Load, offline: bool) -> Result
         }
     };
     if plan.is_object() {
+        if app["tracker"]["type"] == plan["tracker"]["type"] {
+            for (event, over) in entries(&app["tracker"]["events"]) {
+                for key in ["wireName", "members"] {
+                    if let Some(v) = over.get(key)
+                        && plan["tracker"]["events"][event]
+                            .get(key)
+                            .is_some_and(|other| v != other)
+                    {
+                        errors.push(format!("Conflicting tracker.events.{event}.{key} in application and pinned plan"));
+                    }
+                }
+            }
+        }
         if doc.value.is_object() && plan["opentp"] != version {
             errors.push(format!(
                 "{label}: opentp: '{}' does not match the plan's opentp '{version}' (opentp.yaml)",

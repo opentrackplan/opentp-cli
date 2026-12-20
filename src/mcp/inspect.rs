@@ -131,7 +131,7 @@ fn shown(t: &resolver::Target, v: &str) -> Option<String> {
 pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
     let p = &s.plan;
     let key = text(&args["key"]);
-    if p.profile() == crate::Spec::November
+    if p.profile() != crate::Spec::September
         && s.problems
             .iter()
             .any(|issue| issue.rule.as_deref() == Some("historyAlias"))
@@ -154,7 +154,7 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
             version.unwrap_or_default()
         )
     };
-    if version == Some(UNVERSIONED) && p.profile() != crate::Spec::November {
+    if version == Some(UNVERSIONED) && p.profile() == crate::Spec::September {
         return Err(no_version());
     }
     let view = p.view().event(e);
@@ -183,7 +183,7 @@ pub fn event(s: &Snapshot, args: &Value) -> Result<Value, String> {
         if filter.is_some_and(|k| k != id) {
             continue;
         }
-        if version.is_some() && !t.versioned && p.profile() == crate::Spec::November {
+        if version.is_some() && !t.versioned && p.profile() != crate::Spec::September {
             without.push(id);
             continue;
         }

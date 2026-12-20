@@ -13,9 +13,12 @@ if (!binary || !plan) throw new Error('Expected BINARY PLAN [auto,1,2,4]')
 const workers = sizes.split(',')
 assert.ok(workers.every((s) => s === 'auto' || (/^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= 32)))
 const cycle = readFileSync(join(plan, 'cycle.jsonl'))
-const count = 1_000_000
+const nested = JSON.parse(cycle.toString('utf8',0,2048)).items !== undefined
+const repeats = nested ? 10 : 100
+const count = 10_000 * repeats
 assert.equal(cycle.length, 2049 * 10_000, 'Use the default single cycle')
 const fields = ['seq', 'event_name', 'amount', 'session_id']
+if (nested) fields.push('items')
 const narrow = cycle
   .toString('utf8')
   .trimEnd()
@@ -66,15 +69,15 @@ async function measure(name, args, input, bytes) {
     assert.ok(report.source.peakQueueBytes <= 16 * 1024 * 1024)
     const t = report.traffic
     assert.equal(t.records, count)
-    assert.equal(t.matchedCurrent, 700_000)
-    assert.equal(t.matchedHistoricalOnly, 100_000)
-    assert.equal(t.invalid, 100_000)
-    assert.equal(t.unmatched, 100_000)
+    assert.equal(t.matchedCurrent, count * 7 / 10)
+    assert.equal(t.matchedHistoricalOnly, count / 10)
+    assert.equal(t.invalid, count / 10)
+    assert.equal(t.unmatched, count / 10)
     assert.equal(report.events.length, 1000)
     const rows = report.events.map(({ lastSeenAt, lastCoveredAt, ...row }) => {
-      assert.equal(row.currentHits, 700)
-      assert.equal(row.historicalOnlyHits, 100)
-      assert.equal(row.invalidHits, 100)
+      assert.equal(row.currentHits, 7 * repeats)
+      assert.equal(row.historicalOnlyHits, repeats)
+      assert.equal(row.invalidHits, repeats)
       return row
     })
     const info = { traffic: t, coverage: report.coverage, rows }
@@ -101,12 +104,12 @@ async function measure(name, args, input, bytes) {
 }
 
 try {
-  for (let i = 0; i < 100; i++) appendFileSync(file, narrow)
+  for (let i = 0; i < repeats; i++) appendFileSync(file, narrow)
   for (const n of workers) {
     const flags = n === 'auto' ? [] : ['--workers', n]
-    await measure('file', [file, ...flags], undefined, 100 * Buffer.byteLength(narrow))
-    await measure('pipe', ['-', ...flags], createReadStream(file), 100 * Buffer.byteLength(narrow))
-    await measure('pipe-wide', ['-', ...flags], Readable.from(Array(100).fill(cycle)), 100 * cycle.length)
+    await measure('file', [file, ...flags], undefined, repeats * Buffer.byteLength(narrow))
+    await measure('pipe', ['-', ...flags], createReadStream(file), repeats * Buffer.byteLength(narrow))
+    await measure('pipe-wide', ['-', ...flags], Readable.from(Array(repeats).fill(cycle)), repeats * cycle.length)
   }
   console.log(JSON.stringify({ exact: true, results }))
 } finally {

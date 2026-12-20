@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://opentp.dev/schemas/2026-12/type.schema.json",
+  "title": "OpenTrackPlan Type",
+  "type": "object",
+  "required": ["opentp", "type"],
+  "patternProperties": {"^x-": {}},
+  "additionalProperties": false,
+  "properties": {
+    "opentp": {"$ref": "version.schema.json"},
+    "title": {"type": "string", "pattern": "\\S", "description": "Optional nonblank display label."},
+    "description": {"type": "string", "description": "Field description"},
+    "type": {"$ref": "field.schema.json#/definitions/typeName"},
+    "enum": {
+      "type": "array",
+      "description": "Nonempty domain of distinct scalar values.",
+      "minItems": 1,
+      "items": {"$ref": "field.schema.json#/definitions/scalar"},
+      "uniqueItems": true
+    },
+    "example": {
+      "description": "Example value for documentation, mock data and generators. It must satisfy the field.",
+      "anyOf": [
+        {"$ref": "field.schema.json#/definitions/scalar"},
+        {"type": "object"},
+        {"type": "array"}
+      ]
+    },
+    "minLength": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Minimum string length in Unicode code points (type: string)"
+    },
+    "maxLength": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Maximum string length in Unicode code points (type: string)"
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Regular expression (ECMA-262 with Unicode, not anchored) the string must match (type: string)"
+    },
+    "format": {"$ref": "field.schema.json#/definitions/format"},
+    "minimum": {"type": "number", "description": "Minimum numeric value (type: number | integer)"},
+    "maximum": {"type": "number", "description": "Maximum numeric value (type: number | integer)"},
+    "exclusiveMinimum": {
+      "type": "number",
+      "description": "Exclusive minimum numeric value (type: number | integer)"
+    },
+    "exclusiveMaximum": {
+      "type": "number",
+      "description": "Exclusive maximum numeric value (type: number | integer)"
+    },
+    "multipleOf": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Numeric multiple constraint (type: number | integer)"
+    },
+    "items": {"$ref": "field.schema.json#/definitions/arrayItems"},
+    "minItems": {"type": "integer", "minimum": 0, "description": "Minimum array length (type: array)"},
+    "maxItems": {"type": "integer", "minimum": 0, "description": "Maximum array length (type: array)"},
+    "uniqueItems": {"type": "boolean", "description": "Whether array items must be unique (type: array)"},
+    "checks": {"$ref": "field.schema.json#/definitions/checks"},
+    "x-opentp": {"not": {}, "description": "Removed in 2026-09; see CHANGELOG.md"},
+    "properties": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "\\S"},
+      "additionalProperties": {"$ref": "field.schema.json#/definitions/eventField"}
+    },
+    "template": {"type": "string", "minLength": 1},
+    "fragments": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "\\S"},
+      "additionalProperties": {"$ref": "field.schema.json#/definitions/fragment"}
+    }
+  },
+  "allOf": [
+    {"$ref": "field.schema.json#/definitions/shapeRules"},
+    {
+      "description": "an array field in the catalog needs items",
+      "anyOf": [
+        {"not": {"required": ["type"], "properties": {"type": {"const": "array"}}}},
+        {"required": ["items"]}
+      ]
+    },
+    {
+      "description": "an object field in the catalog needs properties",
+      "anyOf": [
+        {"not": {"required": ["type"], "properties": {"type": {"const": "object"}}}},
+        {"required": ["properties"]}
+      ]
+    }
+  ]
+}

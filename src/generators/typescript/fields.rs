@@ -4,7 +4,7 @@ use crate::model::{Dictionaries, Event, entries, numbers, text};
 use indexmap::IndexSet;
 use serde_json::Value;
 
-fn scalar_type(def: &Value, dicts: &Dictionaries) -> String {
+pub(super) fn scalar_type(def: &Value, dicts: &Dictionaries) -> String {
     if let Some(allowed) = values(def, dicts) {
         return allowed
             .iter()
@@ -21,19 +21,6 @@ fn scalar_type(def: &Value, dicts: &Dictionaries) -> String {
         _ => "string | number | boolean",
     }
     .to_owned()
-}
-
-fn field_type(def: &Value, dicts: &Dictionaries) -> String {
-    if def["type"] == "array" {
-        let item = scalar_type(&def["items"], dicts);
-        if item.contains(" | ") {
-            format!("({item})[]")
-        } else {
-            format!("{item}[]")
-        }
-    } else {
-        scalar_type(def, dicts)
-    }
 }
 
 pub(crate) fn param_name(field: &str, def: &Value) -> String {
@@ -70,7 +57,7 @@ fn jsdoc(mut lines: Vec<String>, indent: &str) -> String {
     }
     result + indent + " */\n"
 }
-pub(super) fn member(name: &str, def: &Value, required: bool, ctx: &Context) -> String {
+pub(super) fn member(name: &str, def: &Value, required: bool, ty: &str) -> String {
     let mut lines = Vec::new();
     for key in ["title", "description", "example"] {
         if key == "example" && crate::inspection::protected(def) {
@@ -88,7 +75,6 @@ pub(super) fn member(name: &str, def: &Value, required: bool, ctx: &Context) -> 
     }
     let doc = jsdoc(lines, "  ");
     let optional = if required { "" } else { "?" };
-    let ty = field_type(def, &ctx.plan.dicts);
     format!("{doc}  {}{optional}: {ty};", property_key(name, false))
 }
 

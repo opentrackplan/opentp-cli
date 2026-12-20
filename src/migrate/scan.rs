@@ -26,6 +26,8 @@ pub fn rel(root: &Path, path: &Path) -> String {
 #[derive(Debug)]
 pub struct File {
     pub abs: PathBuf,
+    pub identity: Option<crate::parser::write::FileId>,
+    pub permissions: Option<fs::Permissions>,
     pub real: PathBuf,
     pub rel: String,
     pub source: String,
@@ -42,6 +44,8 @@ impl File {
         };
         let real = fs::canonicalize(&abs).unwrap_or_else(|_| abs.clone());
         Ok(Self {
+            identity: crate::parser::write::file_id(&abs).ok(),
+            permissions: fs::metadata(&abs).ok().map(|m| m.permissions()),
             abs,
             real,
             rel,

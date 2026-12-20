@@ -2,7 +2,7 @@
 # Run in a trusted provisioning step. Use a fresh, runner-owned directory.
 set -eu
 umask 077
-version=0.17.0
+version=0.18.0
 base=https://github.com/opentrackplan/opentp-cli/releases/download/v$version
 [ "$(uname -sm)" = 'Linux x86_64' ] || exit 2
 [ -n "${1:-}" ] && mkdir -m 700 -- "$1" || exit 2
@@ -15,4 +15,4 @@ sha256sum --strict -c selected
 mv opentp-linux opentp
 chmod 700 opentp
 ./opentp --version > version.txt
-grep -Fx "opentp v$version (spec 2026-11)" version.txt
+grep -Fx "opentp v$version (spec 2026-12)" version.txt

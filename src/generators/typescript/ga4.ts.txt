@@ -1,0 +1,28 @@
+  const params = (data.params ?? {}) as Record<string, unknown>;
+  const nonempty = (v: unknown) => typeof v === "string" && v.trim() !== "";
+  const check = (v: unknown): void => {
+    if (typeof v === "string" ? Array.from(v).length > 100 : typeof v !== "number" || !Number.isFinite(v)) {
+      throw new TypeError("Invalid analytics parameter");
+    }
+  };
+  if (Object.keys(params).length > 25) throw new RangeError("At most 25 parameters");
+  if (params.value !== undefined && !/^[A-Z]{3}$/.test(String(params.currency ?? ""))) {
+    throw new TypeError("Value requires a currency code");
+  }
+  if (name === "purchase" && (!nonempty(params.transaction_id) || !Array.isArray(params.items))) {
+    throw new TypeError("Purchase requires transaction_id and items");
+  }
+  for (const [key, value] of Object.entries(params)) {
+    if (key !== "items") {
+      check(value);
+      continue;
+    }
+    if (!Array.isArray(value) || value.length < 1 || value.length > 200) {
+      throw new RangeError("Expected 1 to 200 items");
+    }
+    for (const item of value) {
+      if (!nonempty(item.item_id) && !nonempty(item.item_name)) throw new TypeError("Missing item identity");
+      Object.values(item).forEach(check);
+    }
+  }
+  tracker("event", name, params);

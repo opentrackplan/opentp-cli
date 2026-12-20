@@ -26,6 +26,9 @@ fn passes(checks: &Checks, def: &Value, value: &Value) -> bool {
 
 fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
     let mut result = Vec::new();
+    if let Some(v) = def.get("value") {
+        return vec![v.clone()];
+    }
     if let Some(v) = def.get("example") {
         result.push(v.clone());
     }
@@ -34,6 +37,38 @@ fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
         return result;
     }
     match text(&def["type"]) {
+        "object" => {
+            let mut item = json!({});
+            for (name, child) in entries(&def["properties"]) {
+                if child["required"] != true && child.get("value").is_none() {
+                    continue;
+                }
+                let Some(v) = candidate(child, p, checks) else {
+                    return result;
+                };
+                item[name] = v;
+            }
+            result.push(item);
+        }
+        "string" if def["template"].is_string() => {
+            use crate::transforms::template::{Part, parts};
+            let Ok(parts) = parts(text(&def["template"])) else {
+                return result;
+            };
+            let mut s = String::new();
+            for part in parts {
+                match part {
+                    Part::Literal(l) => s.push_str(&l),
+                    Part::Variable(key, _) => {
+                        let Some(value) = candidate(&def["fragments"][key], p, checks) else {
+                            return result;
+                        };
+                        s.push_str(&crate::model::display(&value));
+                    }
+                }
+            }
+            result.push(json!(s));
+        }
         "number" | "integer" => {
             result.extend([json!(1), json!(0)]);
             for key in ["minimum", "maximum"] {
@@ -51,10 +86,7 @@ fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
                 let item = &def["items"];
                 let mut items = Vec::new();
                 for candidate in candidates(item, p, checks) {
-                    if !items.contains(&candidate)
-                        && examples(&candidate, item, &p.dicts).is_empty()
-                        && passes(checks, item, &candidate)
-                    {
+                    if !items.contains(&candidate) && acceptable(&candidate, item, p, checks) {
                         items.push(candidate);
                         if items.len() == count as usize || def["uniqueItems"] != true {
                             break;
@@ -82,6 +114,60 @@ fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
     result
 }
 
+fn candidate(def: &Value, p: &Plan, checks: &Checks) -> Option<Value> {
+    candidates(def, p, checks)
+        .into_iter()
+        .find(|v| acceptable(v, def, p, checks))
+}
+
+fn acceptable(v: &Value, def: &Value, p: &Plan, checks: &Checks) -> bool {
+    if numbers::literal(v).len() > LIMIT {
+        return false;
+    }
+    if p.profile() == crate::Spec::December {
+        return crate::validation::structured::safe_example(
+            v,
+            def,
+            &p.dicts,
+            &p.spec()["checks"],
+            checks,
+        );
+    }
+    examples(v, def, &p.dicts).is_empty()
+        && passes(checks, def, v)
+        && array(v).iter().all(|i| passes(checks, &def["items"], i))
+}
+
+fn ts_literal(value: &Value, def: &Value) -> String {
+    if let Some(items) = value.as_array() {
+        return format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|v| ts_literal(v, &def["items"]))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    if value.is_object() {
+        let members = entries(&def["properties"])
+            .filter_map(|(key, f)| {
+                let v = value
+                    .get(key)
+                    .filter(|v| !v.is_null() && f.get("value").is_none())?;
+                let name = typescript::param_name(key, f);
+                Some(format!(
+                    "{}: {}",
+                    typescript::property_key(&name, true),
+                    ts_literal(v, f)
+                ))
+            })
+            .collect::<Vec<_>>();
+        return format!("{{ {} }}", members.join(", "));
+    }
+    numbers::literal(value)
+}
+
 fn example(p: &Plan, checks: &Checks, f: &Placement) -> Option<Value> {
     let def = &f.def;
     let options = if f.required {
@@ -101,10 +187,7 @@ fn example(p: &Plan, checks: &Checks, f: &Placement) -> Option<Value> {
         {
             return false;
         }
-        numbers::literal(v).len() <= LIMIT
-            && examples(v, def, &p.dicts).is_empty()
-            && passes(checks, def, v)
-            && array(v).iter().all(|i| passes(checks, &def["items"], i))
+        acceptable(v, def, p, checks)
     })
 }
 
@@ -155,7 +238,15 @@ pub(crate) fn render(ctx: &Context, key: &str, language: &str) -> Result<Value, 
                 format!(
                     "{}: {}",
                     typescript::property_key(&labels.params[key], true),
-                    numbers::literal(&value)
+                    ts_literal(
+                        &value,
+                        &method
+                            .fields
+                            .iter()
+                            .find(|f| f.key == key)
+                            .expect("planned parameter")
+                            .def
+                    )
                 )
             })
             .collect::<Vec<_>>();

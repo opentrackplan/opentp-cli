@@ -26,6 +26,26 @@ write(
 );
 const edge = join(here, "edge");
 
+if (language !== "ts") {
+  const december=join(here,"../data/december");
+  const firebase = language==="kotlin" ? "library/src/main/kotlin/firebase/Analytics.kt" : "firebase/Sources/OrchardClient/Analytics.swift";
+  const args=["generate",language,"--root",join(december,"orchard"),"--target",src,
+    "--cli-config",join(december,"bindings/firebase.yaml"),"--taxonomy","area=auth","--taxonomy","area=checkout","-o",join(out,firebase)];
+  if(language==="kotlin") args.push("--package","com.example.firebase");
+  for(const extra of [[],["--check"]]) execFileSync(binary,[...args,...extra],{env:cliEnv});
+  const expected=JSON.parse(readFileSync(join(december,"bindings/expected.json"),"utf8")).firebase[0];
+  if(language==="swift"){
+    write(out,"firebase/Package.swift",read("december/apple/Package.swift"));
+    write(out,"firebase/Tests/OrchardTests/FirebaseTests.swift",read("december/apple/FirebaseTests.swift"));
+    write(out,"firebase/Tests/OrchardTests/expected.json",JSON.stringify(expected));
+  }else{
+    write(out,"consumer/src/test/kotlin/FirebaseTest.kt",read("december/FirebaseTest.kt"));
+    execFileSync(binary,["generate","kotlin","--root",join(december,"orchard"),"--target","android",
+      "-o",join(out,"generic/src/main/kotlin/orchard/Analytics.kt")],{env:cliEnv});
+    write(out,"consumer/src/test/kotlin/Orchard.kt",read("december/Consumer.kt")+"\nclass OrchardTest { @org.junit.Test fun orchard() { main() } }\n");
+  }
+}
+
 // The three languages deliberately exercise the same target, even on iOS.
 function generate(mode, config, target = "android") {
   const pkg = mode === "self" ? "analytics" : mode;

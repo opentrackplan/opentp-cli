@@ -1,0 +1,11 @@
+opentp: 2026-12
+event:
+  key: checkout::purchase
+  payload:
+    schema:
+      application_id: {value: shop}
+      event_name: {value: purchase}
+      transaction_id: {required: true}
+      amount: {required: true}
+      currency: {required: true}
+      items: {required: true, minItems: 1}

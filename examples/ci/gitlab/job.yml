@@ -2,7 +2,7 @@ tracking-plan:
   stage: test
   variables:
     GIT_DEPTH: "0"
-    OPENTP_VERSION: "0.17.0"
+    OPENTP_VERSION: "0.18.0"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

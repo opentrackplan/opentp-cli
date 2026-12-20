@@ -1,6 +1,6 @@
 
 OpenTrackPlan CLI v{version} (spec {spec})
-Also reads: 2026-09
+Also reads: 2026-11, 2026-09
 
 Usage: opentp [init | validate | fix | generate [<name>] | match <file> | coverage [<file>] | overlap | diff | serve | mcp | migrate | import <file> | help | version] [options]
 
@@ -17,7 +17,7 @@ Commands:
   diff                   Compare the working plan with HEAD or another local snapshot
   serve                  Browse and test the plan in a read-only local web UI
   mcp                    Serve the tracking plan over MCP (stdio, offline, read-only tools)
-  migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-11 for the latest
+  migrate                Upgrade 2026-01 to 2026-09 by default. Use --to 2026-12 for the latest
                          format (plan repositories only)
   import <file>          Validate a YAML batch (documents separated by ---) before writing any
                          event files. Each document needs a distinct path, even with --force.
@@ -117,6 +117,8 @@ Options (migrate):
   --check                          Write nothing; exit 1 when a file would change
   --dry-run                        Write nothing; show what would change
   --to 2026-11                     Upgrade a 2026-01 or 2026-09 plan after checking all proposed changes
+  --to 2026-12                     Review and migrate shared types from 2026-01, 2026-09 or 2026-11
+  --expect-preview <id>            Apply only the reviewed December migration
   --accept-required-values         Accept making all reported optional constants required
   --json                           Print the result as one JSON document on stdout
 

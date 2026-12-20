@@ -7,7 +7,7 @@ use super::{
     verify,
 };
 use crate::{
-    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV,
+    JANUARY_VERSION as JAN, NOVEMBER_VERSION as NOV, SEPTEMBER_VERSION as SEP,
     config::plan::Plan,
     model::{Event, entries},
     parser::{
@@ -29,8 +29,10 @@ use std::{
 #[derive(Default, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
-    steps: Vec<Value>,
-    inventory: Vec<Input>,
+    pub(super) steps: Vec<Value>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(crate) december: Option<super::december::Review>,
+    pub(super) inventory: Vec<Input>,
     pub semantic_changes: Vec<Finding>,
     pub blockers: Vec<Finding>,
     exceptions: Vec<Value>,
@@ -52,20 +54,21 @@ pub(super) fn blocked(mode: Mode, from: &'static str, errors: Vec<Finding>) -> O
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Input {
-    file: String,
-    status: &'static str,
+pub(super) struct Input {
+    pub(super) file: String,
+    pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    source_sha256: Option<String>,
+    pub(super) source_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    proposed_sha256: Option<String>,
+    pub(super) proposed_sha256: Option<String>,
 }
 
-fn digest(s: &str) -> String {
+pub(super) fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
 }
 
 pub(super) struct Inputs<'a> {
+    pub route: super::Route<'a>,
     pub root: &'a Path,
     pub config: &'a File,
     pub cli: Option<&'a File>,
@@ -74,7 +77,7 @@ pub(super) struct Inputs<'a> {
 }
 
 impl<'a> Inputs<'a> {
-    fn files(&self) -> impl Iterator<Item = &'a File> {
+    pub(super) fn files(&self) -> impl Iterator<Item = &'a File> {
         self.docs
             .iter()
             .chain(self.cli)
@@ -157,7 +160,7 @@ impl<'a> Inputs<'a> {
                     .blockers
                     .push(file.error("", "Expected an event or dictionary document."));
             }
-            if version != NOV
+            if (version != NOV || matches!(self.route, super::Route::December(_)))
                 && file
                     .doc
                     .root
@@ -188,7 +191,8 @@ impl<'a> Inputs<'a> {
                         .trim_start()
                         .starts_with('#')
             }) {
-                if line.contains("$schema=")
+                if !matches!(self.route, super::Route::December(_))
+                    && line.contains("$schema=")
                     && line.contains("opentp.dev/schemas/")
                     && !line.contains("/schemas/cli/")
                     && !line.contains("/schemas/2026-11/")
@@ -305,6 +309,7 @@ impl<'a> Inputs<'a> {
             out.created.clear();
         }
         let review = out.review.as_mut().unwrap();
+        let mut verified = None;
         if (complete || !changes.is_empty())
             && let Some(plan) = self.verify(&changes, &mut findings, review)
         {
@@ -315,6 +320,7 @@ impl<'a> Inputs<'a> {
             if self.config.version() == JAN {
                 review.january(self, &plan);
             }
+            verified = Some(plan);
         }
         out.warnings.extend(findings.warnings);
         review.blockers.extend(findings.blockers);
@@ -354,6 +360,9 @@ impl<'a> Inputs<'a> {
                     "Review inferred slot families in a separate September migration before upgrading.",
                 ));
             }
+        }
+        if let super::Route::December(expected) = self.route {
+            return super::december::finish(self, out, &changes, verified, accept, expected);
         }
         let ready = review.blockers.is_empty();
         out.summary.ready = Some(ready);
@@ -687,7 +696,7 @@ impl Review {
         }
     }
 
-    fn audit(&mut self, plan: &Plan) {
+    pub(super) fn audit(&mut self, plan: &Plan) {
         use crate::checks::{Checks, Kind};
         let checks = Checks::new(
             &plan.spec()["checks"],

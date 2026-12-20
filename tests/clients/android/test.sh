@@ -2,6 +2,7 @@
 # Run after prepare.mjs, from the CLI checkout with JDK 17 and Android SDK 36.
 set -euo pipefail
 export OPENTP_CAPTURE="$PWD/tests/clients/build/kotlin.json"
+export OPENTP_FIREBASE_CAPTURE="$PWD/tests/clients/build/firebase.json"
 (
   cd tests/clients/build/android
   jar=gradle/wrapper/gradle-wrapper.jar
@@ -17,5 +18,16 @@ export OPENTP_CAPTURE="$PWD/tests/clients/build/kotlin.json"
     exit 1
   fi
   node ../../negative.mjs kt negative.log
+  grep -Ei 'Bad.kt:15:.*(AuthMethod|type mismatch)' negative.log
+  grep -Ei 'Bad.kt:16:.*EMAIL' negative.log
+  grep -Ei 'Bad.kt:17:.*(Product|type mismatch)' negative.log
 )
+node --input-type=module -e '
+  import { readFileSync, copyFileSync, mkdirSync } from "node:fs"
+  import assert from "node:assert/strict"
+  const load = path => JSON.parse(readFileSync(path,"utf8"))
+  assert.deepEqual(load(process.env.OPENTP_FIREBASE_CAPTURE),load("tests/data/december/bindings/expected.json").firebase[0])
+  mkdirSync("tests/clients/build/captures",{recursive:true})
+  copyFileSync(process.env.OPENTP_FIREBASE_CAPTURE,"tests/clients/build/captures/firebase.json")
+'
 node tests/clients/verify.mjs kotlin

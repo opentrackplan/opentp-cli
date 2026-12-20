@@ -1,7 +1,7 @@
 //! Public, synthetic cases shared with opentp-spec. Every case is independent.
 //! No checkout, network access, production installation or plan is required.
 use opentp::{
-    SPEC_VERSION as NOV, Spec,
+    NOVEMBER_VERSION as NOV, Spec,
     cli::{self, Options},
     config::plan::Plan,
     diagnostics::Log,
@@ -304,7 +304,7 @@ fn explicit_upgrade_preserves_headers_source_and_exclusions() {
     write(
         root,
         "opentp.cli.yml",
-        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.18\"\n",
+        "opentp: \"2026-09\"\n# keep this pin\ncli: \">=0.12 <0.19\"\n",
     );
     write(root, "events/lost.yml", [0xff, 0x1]);
     let unchanged = migrate(root, &["--check"], 0);
@@ -425,7 +425,7 @@ fn january_uses_one_review_and_matches_the_staged_route() {
             .all(|w| w["path"] != "cli")
     );
     let direct = fs::read_to_string(root.join(setting)).unwrap();
-    assert!(direct.contains("cli: \">=0.17 <0.18\""));
+    assert!(direct.contains("cli: \">=0.18 <0.19\""));
     assert_eq!(snapshot(root), snapshot(other.path()));
     assert_eq!(
         run(root, &["generate", "json"], 0)["info"]["version"],
@@ -859,28 +859,28 @@ fn linked_files_cannot_redirect_a_reviewed_migration() {
 }
 
 #[test]
-fn version_help_and_errors_identify_both_readers() {
+fn version_help_and_errors_identify_all_readers() {
     let dir = fixture("baseline");
     let root = dir.path();
     let (version, _) = output(root, &["--version"], 0);
     assert_eq!(
         version,
         format!(
-            "opentp v{} (spec 2026-11)\nSchemas: https://opentp.dev/schemas/2026-11\nAlso reads: 2026-09\n",
+            "opentp v{} (spec 2026-12)\nSchemas: https://opentp.dev/schemas/2026-12\nAlso reads: 2026-11, 2026-09\n",
             opentp::VERSION
         )
     );
     let (help, _) = output(root, &["--help"], 0);
     for text in [
-        "(spec 2026-11)",
-        "Also reads: 2026-09",
+        "(spec 2026-12)",
+        "Also reads: 2026-11, 2026-09",
         "2026-01 to 2026-09 by default",
         "--to 2026-11",
     ] {
         assert!(help.contains(text), "{text}");
     }
     assert!(!help.contains("draft"));
-    let (_, err) = output(root, &["migrate", "--to", "2026-12"], 2);
+    let (_, err) = output(root, &["migrate", "--to", "2027-01"], 2);
     assert!(err.contains("Use --to 2026-11"), "{err}");
     let file = fs::read_to_string(root.join(EVENT)).unwrap();
     for other in ["2026-01", "2026-09", "2026-12"] {
@@ -894,7 +894,7 @@ fn version_help_and_errors_identify_both_readers() {
         assert_eq!(migrate(root, &TO, 1)["summary"]["written"], false);
         assert_eq!(before, snapshot(root));
     }
-    for other in ["2026-01", "2026-12", "2027-01"] {
+    for other in ["2026-01", "2026-10", "2027-01"] {
         write(root, "opentp.yaml", format!("opentp: {other}\n"));
         let (_, err) = output(root, &["validate"], 2);
         for version in [other, "2026-09", NOV] {
@@ -911,11 +911,11 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
     let settings = "tools/selected.yaml";
     let args = ["--to", NOV, "--cli-config", settings];
     for (pin, warn) in [
-        (">=0.12 <0.18", true),
+        (">=0.12 <0.19", true),
         ("*", true),
-        ("0.11.0 || ^0.17.0", true),
+        ("0.11.0 || ^0.18.0", true),
         (">0.12.1", false),
-        (">=0.12.2 <0.18", false),
+        (">=0.12.2 <0.19", false),
         (opentp::VERSION, false),
         ("", false),
     ] {
@@ -936,7 +936,7 @@ fn existing_ranges_are_reviewed_without_rewriting_them() {
                 let w = &r["warnings"][0];
                 assert_eq!(w["file"], settings);
                 assert_eq!(w["path"], "cli");
-                for part in [pin, "0.12.2", ">=0.17 <0.18", NOV] {
+                for part in [pin, "0.12.2", ">=0.18 <0.19", NOV] {
                     assert!(text(&w["message"]).contains(part), "{w}");
                 }
             }
@@ -976,7 +976,8 @@ fn incompatible_plan_and_application_pins_fail_before_any_write() {
         ">=0.14 <0.15",
         ">=0.15 <0.16",
         ">=0.16 <0.17",
-        ">=0.18",
+        ">=0.17 <0.18",
+        ">=0.19",
     ] {
         let dir = september("baseline");
         let root = dir.path();
@@ -1008,9 +1009,9 @@ fn incompatible_plan_and_application_pins_fail_before_any_write() {
         let root = dir.path();
         let app = root.join("app");
         for (plan_pin, app_pin, status) in [
-            (pin, ">=0.12.2 <0.18", 2),
-            (">=0.12.2 <0.18", pin, 2),
-            (">=0.12 <0.18", ">=0.12.2 <0.18", 0),
+            (pin, ">=0.12.2 <0.19", 2),
+            (">=0.12.2 <0.19", pin, 2),
+            (">=0.12 <0.19", ">=0.12.2 <0.19", 0),
         ] {
             write(
                 root,

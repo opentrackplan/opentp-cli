@@ -6,7 +6,11 @@ use crate::{
     config::plan::Plan,
     model::{array, entries},
     resolver::Shape,
-    validation::{fields::bounded_problems, overlap::Predicate},
+    validation::{
+        fields::bounded_problems,
+        overlap::Predicate,
+        structured::{Evaluator, Sink},
+    },
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -33,6 +37,7 @@ impl Verdict {
 struct Assessment<'a> {
     row: Option<&'a mut Row>,
     verdict: Verdict,
+    path: Vec<Value>,
 }
 impl Assessment<'_> {
     fn record(&mut self, skipped: bool, issue: impl FnOnce() -> Value) {
@@ -83,6 +88,59 @@ impl Assessment<'_> {
     }
 }
 
+impl Sink for Assessment<'_> {
+    fn issue(
+        &mut self,
+        code: &'static str,
+        fragment: Option<&str>,
+        id: Option<&str>,
+        skipped: bool,
+    ) {
+        let path = std::mem::take(&mut self.path);
+        self.record(skipped, || {
+            let mut issue = json!({"segments":path});
+            if !skipped {
+                issue["code"] = json!(code)
+            }
+            if let Some(fragment) = fragment {
+                issue["fragment"] = json!(fragment)
+            }
+            if let Some(id) = id {
+                issue["id"] = json!(id)
+            }
+            issue
+        });
+        self.path = path;
+    }
+    fn key(&mut self, k: &str) {
+        if self.detailed() {
+            self.path.push(json!(k))
+        }
+    }
+    fn index(&mut self, i: usize) {
+        if self.detailed() {
+            self.path.push(json!(i))
+        }
+    }
+    fn pop(&mut self) {
+        self.path.pop();
+    }
+    fn detailed(&self) -> bool {
+        self.row.is_some()
+    }
+    fn done(&self) -> bool {
+        self.row
+            .as_ref()
+            .map_or(self.verdict == Verdict::Invalid, |r| {
+                r.truncated && r.issues.len() == ISSUE_LIMIT
+            })
+    }
+    fn extras(&mut self, count: usize) {
+        if let Some(row) = &mut self.row {
+            row.extra_count += count
+        }
+    }
+}
 pub(crate) fn assess(
     plan: &Plan,
     shape: &Shape<'_>,
@@ -98,6 +156,28 @@ pub(crate) fn assess(
         row,
         ..Default::default()
     };
+    if plan.profile() == crate::Spec::December {
+        let eval = Evaluator {
+            domains: &plan.dicts,
+            checks: Some(&checks),
+            definitions: &plan.spec()["checks"],
+        };
+        for (&name, item) in &shape.fields {
+            result.key(name);
+            eval.visit(
+                &item.field,
+                &hit[name],
+                shape.required(&item.field),
+                true,
+                &mut result,
+            );
+            result.pop();
+            if result.done() {
+                break;
+            }
+        }
+        return result.verdict;
+    }
     for (&name, item) in &shape.fields {
         let field = &item.field;
         let v = &hit[name];
@@ -168,6 +248,17 @@ pub(super) fn detailed(
         ..Row::default()
     };
     let verdict = assess(plan, shape, hit, Some(&mut row));
+    if plan.profile() == crate::Spec::December
+        && (!row.issues.is_empty() || !row.skipped_checks.is_empty())
+        && let Some(e) = plan.events.iter().find(|e| e.key == key)
+    {
+        for issue in row.issues.iter_mut().chain(&mut row.skipped_checks) {
+            if let Some((usage, src)) = crate::resolver::origin::hit_issue(plan, e, shape, issue) {
+                issue["source"] = json!(src);
+                issue["useSource"] = json!(usage);
+            }
+        }
+    }
     row.validation = verdict.label();
     (row, verdict)
 }

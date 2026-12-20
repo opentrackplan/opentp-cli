@@ -92,7 +92,7 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
     if let Some(set) = &rule.choices {
         if !set.contains(v) {
             out.push(if at == "tracker.type" {
-                problem("Expected type snowplow, ga4, amplitude, segment or generic")
+                problem("Expected type snowplow, ga4, amplitude, segment, generic, gtm, firebase, posthog or mixpanel")
             } else {
                 problem(&choices(set))
             })
@@ -165,7 +165,13 @@ fn check(rule: &Schema, value: Option<&Value>, at: &str, out: &mut Vec<String>) 
         for (i, item) in crate::model::array(v).iter().enumerate() {
             check(items, Some(item), &format!("{at}[{i}]"), out)
         }
-        if v.as_array().is_some_and(|a| a.is_empty()) && rule.min_items.is_some() {
+        if let Some(min) = rule.min_items
+            && v.as_array().is_some_and(|a| a.len() < min)
+        {
+            if min > 1 {
+                out.push(problem(&format!("Expected at least {min} path segments")));
+                return;
+            }
             out.push(problem(if at=="mcp.tools"{"List at least one tool group (describe, search, validate, generate), or leave out mcp.tools to serve all"}else{"Too small: expected array to have >=1 items"}))
         }
     }

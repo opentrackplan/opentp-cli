@@ -1,0 +1,8 @@
+opentp: 2026-12
+event:
+  key: auth::login
+  payload:
+    schema:
+      application_id: {value: shop}
+      event_name: {value: login}
+      auth_method: {required: true}

@@ -1,0 +1,11 @@
+  const properties = (data.properties ?? {}) as Record<string, unknown>;
+  const bytes = new TextEncoder();
+  for (const value of Object.values(properties)) {
+    if (typeof value === "string" && bytes.encode(value).length > 255) {
+      throw new RangeError("Mixpanel string exceeds 255 bytes");
+    }
+    if (typeof value === "object" && bytes.encode(JSON.stringify(value)).length > 8192) {
+      throw new RangeError("Mixpanel property exceeds 8 KiB");
+    }
+  }
+  tracker.track(name, properties);

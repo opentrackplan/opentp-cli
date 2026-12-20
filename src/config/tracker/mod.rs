@@ -1,4 +1,5 @@
 //! Resolve global and target maps before considering per-event placements.
+pub(crate) mod members;
 pub mod paths;
 use crate::{
     config::plan::Plan,
@@ -295,6 +296,13 @@ pub fn resolve(tracker: &Value, config: &Value, origin: &Value) -> Resolution {
     }
     let mut out = Problems::default();
     let ty = text(&tracker["type"]);
+    let december = crate::Spec::of(config) == crate::Spec::December;
+    if !december && matches!(ty, "posthog" | "gtm" | "firebase" | "mixpanel") {
+        out.add(
+            "tracker.type",
+            format!("Tracker '{ty}' requires OpenTrackPlan 2026-12"),
+        )
+    }
     let snow = ty == "snowplow";
     let structured = snow && tracker["structured"] == true;
     let targets = target_ids(config);
@@ -500,6 +508,23 @@ pub fn resolve(tracker: &Value, config: &Value, origin: &Value) -> Resolution {
     }
     let mut placed = json!({});
     for (key, section) in entries(&tracker["events"]) {
+        for rule in ["wireName", "members"] {
+            if let Some(value) = section.get(rule) {
+                let at = format!("tracker.events.{key}.{rule}");
+                if !december || matches!(ty, "generic" | "snowplow") {
+                    out.add(
+                        at,
+                        format!("{rule} requires a named event provider and OpenTrackPlan 2026-12"),
+                    );
+                } else if rule == "wireName" && text(value).trim().is_empty() {
+                    out.add(at, "wireName cannot be blank");
+                } else {
+                    for target in binding.as_object_mut().unwrap().values_mut() {
+                        target["routes"][key][rule] = value.clone();
+                    }
+                }
+            }
+        }
         for (name, v) in entries(&section["map"]) {
             let path = text(v);
             let at = format!("tracker.events.{key}.map.{name}");
@@ -603,6 +628,11 @@ pub fn event_problems<'a>(
             continue;
         };
         let mut names = HashSet::new();
+        if let Some(list) = over.get("members")
+            && let Err(why) = members::validate(p, event, list)
+        {
+            problems.add(format!("tracker.events.{key}.members"), why)
+        }
         for (t, target) in &event.resolved(&p.config, &p.dicts).targets {
             for v in target.versions.values() {
                 names.extend(effective_names(&p.bases[t], &v.schema))
@@ -671,7 +701,7 @@ pub fn path_errors(p: &Plan, event: &Event, binding: &Value) -> Vec<Issue> {
                 base.fields.get(s).is_some_and(|b| b.common)
             }) {
                 let prefix = if k == UNVERSIONED
-                    && !(target.versioned && p.profile() == crate::Spec::November)
+                    && !(target.versioned && p.profile() != crate::Spec::September)
                 {
                     format!("payload.{t}.schema")
                 } else {

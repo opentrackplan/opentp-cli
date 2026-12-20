@@ -3,6 +3,7 @@ use crate::{
     diagnostics::{Issue, Log},
     model::{Dictionaries, Event, entries, suggestion, text},
     parser::Document,
+    resolver::types::{Documents, Registry},
     transforms::{
         keygen_problems,
         template::{self, Taxonomy},
@@ -26,6 +27,8 @@ pub struct Plan {
     pub tracker_origin: Value,
     pub plan_webhooks: Vec<String>,
     pub walk: Walk,
+    pub types: Registry,
+    pub original: Option<Value>,
     pub dicts: Dictionaries,
     pub dict_types: std::collections::HashMap<String, String>,
     pub events: Vec<Event>,
@@ -94,6 +97,8 @@ impl Plan {
             tracker_origin: Value::Null,
             plan_webhooks: vec![],
             walk,
+            types: Registry::default(),
+            original: None,
             dicts: Dictionaries::new(),
             dict_types: Default::default(),
             events: vec![],
@@ -140,20 +145,94 @@ impl Plan {
         self.load_dictionaries(log, read)?;
         self.load_events_with(log, Some(read))
     }
+    pub fn source_config(&self) -> &Value {
+        self.original.as_ref().unwrap_or(&self.config)
+    }
+    pub fn types_dir(&self) -> PathBuf {
+        files::join(
+            &self.root,
+            self.spec()["paths"]["types"]["root"]
+                .as_str()
+                .unwrap_or("/types"),
+        )
+    }
+    // The second owned root is the legacy dictionary tree or the type tree.
     pub(crate) fn dictionaries_dir(&self) -> Option<PathBuf> {
+        if self.profile() == crate::Spec::December {
+            return Some(self.types_dir());
+        }
         self.spec()["paths"]["dictionaries"]["root"]
             .as_str()
             .map(|dir| files::join(&self.root, dir))
     }
     fn exclusions(&self, dir: &Path, other: Option<&Path>) -> files::Exclusions {
-        if self.profile() == crate::Spec::November {
+        if self.profile() != crate::Spec::September {
             files::Exclusions::new(dir, other, self.settings_path.as_deref())
         } else {
             files::Exclusions::default()
         }
     }
     fn load_dictionaries(&mut self, log: Log, read: &mut Reader) -> Result<(), String> {
-        if let Some(dir) = self.dictionaries_dir() {
+        if self.profile() == crate::Spec::December {
+            let dir = self.types_dir();
+            if files::absolute(&dir) == files::absolute(&self.events_dir()) {
+                self.dict_errors.push(
+                    Issue::new(
+                        "spec.paths.types.root",
+                        "Event and type roots must be distinct",
+                    )
+                    .at("opentp.yaml")
+                    .with_rule("nameCollision"),
+                );
+            }
+            if self.spec()["paths"].get("types").is_some() && !dir.is_dir() {
+                self.dict_errors.push(
+                    Issue::new(
+                        "spec.paths.types.root",
+                        format!("Type directory not found: {}", dir.display()),
+                    )
+                    .at("opentp.yaml")
+                    .with_rule("typeMissing"),
+                );
+            }
+            let mut docs = Documents::new();
+            for (relative, file) in files::scan_except(
+                &dir,
+                &self.root,
+                &self.exclusions(&dir, Some(&self.events_dir())),
+            )? {
+                let name = files::slash(file.strip_prefix(&self.root).unwrap_or(&file));
+                let Some(id) = relative
+                    .strip_suffix(".yaml")
+                    .or_else(|| relative.strip_suffix(".yml"))
+                else {
+                    self.dict_errors.push(
+                        Issue::new("", "Type files require a lowercase .yaml or .yml suffix")
+                            .at(&name),
+                    );
+                    continue;
+                };
+                if docs.contains_key(id) {
+                    self.dict_errors.push(
+                        Issue::new("type", format!("Duplicate type ID '{id}'"))
+                            .at(&name)
+                            .with_rule("nameCollision"),
+                    );
+                    continue;
+                }
+                match read(&file) {
+                    Err(e) => self.dict_errors.push(Issue::new("", e).at(&name)),
+                    Ok(doc) => {
+                        for at in doc.merges {
+                            self.dict_errors
+                                .push(Issue::new(at, crate::validation::document::MERGE).at(&name));
+                        }
+                        docs.insert(id.to_owned(), (name, doc.value));
+                    }
+                }
+            }
+            self.install_types(docs);
+        } else if let Some(dir) = self.dictionaries_dir() {
             log.debug(format!("Loading dictionaries path={}", files::quoted(&dir)));
             let excluded = self.exclusions(&dir, Some(&self.events_dir()));
             (self.dicts, self.dict_errors) = files::dictionaries_with(
@@ -174,11 +253,44 @@ impl Plan {
         self.bases = crate::resolver::bases(&self.config, &self.dicts);
         Ok(())
     }
+    pub(crate) fn install_types(&mut self, docs: Documents) {
+        if let Some(original) = self.original.take() {
+            self.config = original
+        }
+        self.dicts.clear();
+        self.dict_types.clear();
+        self.types = Registry::from_documents(docs, &mut self.dicts, &mut self.dict_errors);
+        for id in self.dicts.keys() {
+            if let Some(def) = self.types.declarations.get(id) {
+                self.dict_types
+                    .insert(id.clone(), text(&def.field["type"]).into());
+            }
+        }
+        let structural = schema::issues_in(self.profile(), File::Plan, &self.config);
+        self.walk.checked_structure = true;
+        if !structural.is_empty() {
+            self.walk.issues.extend(structural);
+            return;
+        }
+        self.original = Some(self.config.clone());
+        self.types
+            .prepare_config(&mut self.config, &self.dicts, &mut self.dict_errors);
+        self.keygen_errors = keygen_problems(self.keygen(), &self.config);
+        self.taxonomy = Taxonomy::new(
+            &self.config,
+            if self.keygen_errors.is_empty() {
+                self.keygen()
+            } else {
+                &Value::Null
+            },
+        );
+    }
     pub fn load_events(&mut self, log: Log) -> Result<(), String> {
         self.load_events_with(log, None)
     }
     fn loader(&self) -> EventLoader<'_> {
         EventLoader {
+            plan: self,
             profile: self.profile(),
             taxonomy: &self.taxonomy,
             defs: self.defs(),
@@ -254,6 +366,7 @@ struct Batch {
     unmatched: Vec<String>,
 }
 struct EventLoader<'a> {
+    plan: &'a Plan,
     profile: crate::Spec,
     taxonomy: &'a Taxonomy,
     defs: &'a Value,
@@ -345,7 +458,7 @@ impl EventLoader<'_> {
         }
         let ev = &value["event"];
         for (node, at) in [(ev, "event"), (&ev["taxonomy"], "event.taxonomy")] {
-            if self.profile == crate::Spec::November
+            if self.profile != crate::Spec::September
                 && at == "event.taxonomy"
                 && ev.get("taxonomy").is_none()
             {
@@ -404,7 +517,7 @@ impl EventLoader<'_> {
         walk.issues = unknown;
         let structure = schema::issues_in(self.profile, File::Event, value);
         let taxonomy = self.taxonomy.extract(self.defs, vars, &ev["taxonomy"]);
-        if self.profile == crate::Spec::November {
+        if self.profile != crate::Spec::September {
             for (name, value) in entries(&ev["taxonomy"]) {
                 let at = format!("taxonomy.{name}");
                 if self.defs.get(name).is_none() {
@@ -441,6 +554,16 @@ impl EventLoader<'_> {
             None => (None, None),
         };
         let key = text(&ev["key"]).to_owned();
+        let resolved = std::sync::OnceLock::new();
+        if self.profile == crate::Spec::December && structure.is_empty() {
+            let payload =
+                self.plan
+                    .types
+                    .prepare_payload(&ev["payload"], &self.plan.dicts, &mut walk.issues);
+            resolved.get_or_init(|| {
+                crate::resolver::resolve(&payload, &self.plan.config, &self.plan.dicts)
+            });
+        }
         Ok(Event {
             file: file.to_owned(),
             path: rel.into(),
@@ -451,7 +574,7 @@ impl EventLoader<'_> {
             taxonomy,
             walk,
             structure,
-            resolved: Default::default(),
+            resolved,
         })
     }
 }

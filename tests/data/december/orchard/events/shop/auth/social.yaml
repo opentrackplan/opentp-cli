@@ -1,0 +1,8 @@
+opentp: 2026-12
+event:
+  key: auth::social
+  payload:
+    schema:
+      application_id: {value: shop}
+      event_name: {value: social_login}
+      auth_method: {type: SocialAuthMethod, required: true}

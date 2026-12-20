@@ -199,7 +199,11 @@ impl<'a> Relation<'a> {
 }
 
 pub(crate) fn protected(field: &Value) -> bool {
-    field["pii"].is_object() || field["items"]["pii"].is_object()
+    field["pii"].is_object()
+        || field.get("items").is_some_and(protected)
+        || ["properties", "fragments"]
+            .iter()
+            .any(|key| crate::model::entries(&field[*key]).any(|(_, f)| protected(f)))
 }
 fn domain(plan: &Plan, term: Option<&IndexSet<String>>, field: Option<&Value>) -> Value {
     let (Some(term), Some(field)) = (term, field) else {

@@ -28,7 +28,13 @@ fn needs_policy(b: &BaseField, written: Option<&Value>) -> Option<&'static str> 
         return Some("every event must list it");
     };
     match policy {
-        "restricted" if !b.restricted_after_policy && restriction(w).is_none() => {
+        "restricted"
+            if !b.restricted_after_policy
+                && (restriction(w).is_none()
+                    || (w["typeId"].is_string()
+                        && w["typeId"] == b.field["typeId"]
+                        && w["dict"].is_string())) =>
+        {
             Some(if b.field["type"] == "array" {
                 "every event must restrict it with a value (enum and dict are not allowed on arrays)"
             } else {
@@ -120,7 +126,7 @@ impl Validator<'_> {
         let dicts = &self.plan.dicts;
         // The November contract pass already checked all portable constraints,
         // including inherited choices. Run only local handlers here.
-        let november = self.plan.profile() == crate::Spec::November;
+        let november = self.plan.profile() != crate::Spec::September;
         let local = |rules: &Value| {
             if november && rules.is_object() {
                 Some(Value::Object(
@@ -240,7 +246,7 @@ impl Validator<'_> {
                 }
             }
         }
-        if self.plan.profile() == crate::Spec::November {
+        if self.plan.profile() != crate::Spec::September {
             for issue in &mut out[start..] {
                 issue.rule = Some("metadata".into());
             }
@@ -278,7 +284,7 @@ impl Validator<'_> {
                         }
                         continue;
                     }
-                    if p.profile() == crate::Spec::November {
+                    if p.profile() != crate::Spec::September {
                         let mut sources = entry
                             .base
                             .into_iter()
@@ -304,7 +310,10 @@ impl Validator<'_> {
                         } else {
                             format!("{at}.{}", problem.keyword)
                         };
-                        let issue = Issue::new(path, &problem.message);
+                        let mut issue = Issue::new(path, &problem.message);
+                        if p.profile() == crate::Spec::December {
+                            issue = issue.with_rule(problem.rule)
+                        }
                         out.push(if problem.rule == "narrowing" {
                             issue.november_rule(p.profile(), "membership")
                         } else {
@@ -339,7 +348,7 @@ impl Validator<'_> {
                     };
                     if !ignored {
                         self.check_site(site, out);
-                    } else if p.profile() == crate::Spec::November {
+                    } else if p.profile() != crate::Spec::September {
                         self.check_metadata(&site, true, out);
                     }
                     if self.locations && out.len() > first_issue {

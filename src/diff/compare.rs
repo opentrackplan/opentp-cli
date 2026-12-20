@@ -62,6 +62,7 @@ pub(super) fn plans(
 ) -> Result<BTreeMap<String, String>, String> {
     let map = join(base, head)?;
     let (a, b) = (&base.plan, &head.plan);
+    super::records::declarations(out, [a, b]);
     for (name, category) in [("opentp", "review"), ("info", "documentation")] {
         if a.config[name] != b.config[name] {
             out.add(
@@ -344,6 +345,11 @@ fn normalized(field: &Value) -> Value {
     if out["items"].is_object() {
         out["items"] = normalized(&out["items"]);
     }
+    for k in ["properties", "fragments"] {
+        for (name, child) in entries(&field[k]) {
+            out[k][name] = normalized(child)
+        }
+    }
     out
 }
 fn domain(field: &Value) -> Option<BTreeSet<String>> {
@@ -373,8 +379,22 @@ fn placement(s: &Snapshot, e: &Event, t: &str, name: &str) -> Value {
     } else {
         &Value::Null
     };
-    json!({"segments":path,"setBy":binding["setBy"],"type":target["type"],"structured":target["structured"],
-        "event":target["event"],"context":context})
+    let mut placed = json!({"segments":path,"setBy":binding["setBy"],"type":target["type"],"structured":target["structured"],
+        "event":target["event"],"context":context});
+    let route = &target["routes"][&e.key];
+    if array(path).len() == 1
+        && matches!(text(&path[0]), "name" | "event" | "event_type")
+        && let Some(wire) = route.get("wireName")
+    {
+        placed["wireName"] = wire.clone()
+    }
+    if let Some(list) = route.get("members")
+        && let Ok(tree) = crate::config::tracker::members::compile(list)
+        && let Some(rule) = tree.get(name)
+    {
+        placed["members"] = rule.clone()
+    }
+    placed
 }
 fn fields(out: &mut Changes, s: [&Snapshot; 2], events: [&Event; 2], shapes: &[Shape<'_>; 2]) {
     let [old, new] = shapes;
@@ -463,6 +483,20 @@ fn fields(out: &mut Changes, s: [&Snapshot; 2], events: [&Event; 2], shapes: &[S
         let effective: [Value; 2] =
             std::array::from_fn(|i| normalized(&shapes[i].projected(raw[i], &s[i].plan)));
         let [left, right] = &effective;
+        let december = s
+            .iter()
+            .any(|side| side.plan.profile() == crate::Spec::December);
+        if december {
+            super::records::Nested {
+                snapshots: s,
+                events,
+                shapes,
+                field: name,
+                sensitive,
+                impact: &impact,
+            }
+            .compare(out, left, right, &mut vec![]);
+        }
         let sources = |k: &str| std::array::from_fn(|i| Some(source(i, name, k)));
         let values = |k: &str| {
             if sensitive {
@@ -479,6 +513,14 @@ fn fields(out: &mut Changes, s: [&Snapshot; 2], events: [&Event; 2], shapes: &[S
                 && new.current()
                 && left.get("value").is_some() != right.get("value").is_some();
             let mut effects = vec!["recognition", "history"];
+            if december
+                && old.current()
+                && new.current()
+                && !api
+                && (left["typeId"].is_string() || right["typeId"].is_string())
+            {
+                effects.push("generatedApi");
+            }
             if !wider {
                 effects.push("producer");
             }
@@ -525,12 +567,22 @@ fn fields(out: &mut Changes, s: [&Snapshot; 2], events: [&Event; 2], shapes: &[S
             );
         }
         for k in names(left, right) {
-            if left[k] == right[k] || matches!(k, "dict" | "enum" | "value") {
+            if left[k] == right[k]
+                || matches!(k, "dict" | "enum" | "value")
+                || december && matches!(k, "items" | "properties" | "fragments")
+            {
                 continue;
             }
             let mut src = sources(k);
             let (category, effects): (&str, &[&str]) = match k {
                 "type" => ("breaking", &["producer", "generatedApi"]),
+                "typeId" if new.current() && !right["value"].is_null() => ("declaration", &[]),
+                "typeId"
+                    if new.current() && (right["type"] == "object" || right["enum"].is_array()) =>
+                {
+                    ("breaking", &["generatedApi"])
+                }
+                "typeId" => ("declaration", &[]),
                 "required" => {
                     let identity = domain(left).is_some() || domain(right).is_some();
                     (

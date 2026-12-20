@@ -1,0 +1,3 @@
+opentp: 2026-12
+type: AuthMethod
+enum: [google, apple]

@@ -32,5 +32,19 @@ export OPENTP_CAPTURE="$PWD/tests/clients/build/swift.json"
     -derivedDataPath "$PWD/build" -skipPackageUpdates -parallel-testing-enabled NO \
     ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO | tee simulator.log
   grep -Ei 'testTrackerBoundary.*passed' simulator.log
+  # Resolve the independent Firebase application only after the locked Snowplow build.
+  cd firebase
+  xcodebuild -resolvePackageDependencies
+  firebase_scheme="$(xcodebuild -list -json -skipPackageUpdates | node -e '
+    const data=JSON.parse(require("fs").readFileSync(0))
+    const schemes=(data.workspace??data.project).schemes
+    const scheme=["OpenTPFirebase-Package","OpenTPFirebase"].find(k=>schemes.includes(k))
+    if (!scheme) throw Error(schemes.join(", "))
+    console.log(scheme)
+  ')"
+  xcodebuild test -scheme "$firebase_scheme" -configuration Debug -destination "platform=iOS Simulator,id=$device" \
+    -derivedDataPath "$PWD/build" -skipPackageUpdates -parallel-testing-enabled NO \
+    CODE_SIGNING_ALLOWED=NO | tee simulator.log
+  grep -Ei 'testFirebaseDelivery.*passed' simulator.log
 )
 node tests/clients/verify.mjs swift

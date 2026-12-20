@@ -11,3 +11,8 @@ fun invalid(client: Analytics, web: com.example.web.Analytics, large: com.exampl
     web.onboarding.stepView(1)
     large.auth.login(com.example.limits.Analytics.OnboardingStepView.Methods.EMAIL)
 }
+fun invalidFirebase(client: com.example.firebase.Analytics) {
+    client.auth.social(com.example.firebase.Analytics.Types.AuthMethod.GOOGLE)
+    client.auth.social(com.example.firebase.Analytics.Types.SocialAuthMethod.EMAIL)
+    client.checkout.purchase("T", 25.0, com.example.firebase.Analytics.Types.Currency.USD, listOf("P"))
+}

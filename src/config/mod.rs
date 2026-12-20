@@ -1,5 +1,6 @@
 use crate::{
-    JANUARY_VERSION as JAN, SEPTEMBER_VERSION as SEP, SPEC_VERSION as NOV, VERSION,
+    JANUARY_VERSION as JAN, NOVEMBER_VERSION as NOV, SEPTEMBER_VERSION as SEP, SPEC_VERSION as DEC,
+    VERSION,
     diagnostics::Log,
     model::text,
     parser::{self, Document},
@@ -24,6 +25,8 @@ pub fn file_version(version: &str, pinned: bool, expected: &str) -> String {
         " Pin a plan ref whose files are all on 2026-09."
     } else if pinned {
         " Pin a plan ref whose files are all on the same version."
+    } else if expected == DEC {
+        " Restore a consistent plan snapshot before running \"opentp migrate --to 2026-12\"."
     } else if expected == NOV {
         " Restore a consistent plan snapshot before running \"opentp migrate --to 2026-11\"."
     } else {
@@ -86,15 +89,15 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
         JAN => {
             return Err(if let Some(p) = pinned {
                 format!(
-                    "The pinned plan {p} uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP} and {NOV}. Pin a plan ref that is on {SEP} or {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                    "The pinned plan {p} uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP}, {NOV} and {DEC}. Pin a plan ref that is on {SEP}, {NOV} or {DEC} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
                 )
             } else {
                 format!(
-                    "This plan uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP} and {NOV}. Run \"opentp migrate\" for {SEP} or \"opentp migrate --to {NOV}\" for {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
+                    "This plan uses OpenTrackPlan {JAN}; opentp {VERSION} reads {SEP}, {NOV} and {DEC}. Run \"opentp migrate\" for {SEP} or \"opentp migrate --to {NOV}\" for {NOV} (or keep opentp 0.9.1: OPENTP_VERSION=0.9.1)."
                 )
             });
         }
-        SEP | NOV => (),
+        SEP | NOV | DEC => (),
         v if !valid_version(v) => {
             return Err(format!(
                 "Invalid spec version '{v}'. Expected format YYYY-MM (e.g., {NOV})"
@@ -102,7 +105,7 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
         }
         v => {
             return Err(format!(
-                "Unsupported OpenTrackPlan schema version '{v}'. This CLI supports '{SEP}' and '{NOV}'."
+                "Unsupported OpenTrackPlan schema version '{v}'. This CLI supports '{SEP}', '{NOV}' and '{DEC}'."
             ));
         }
     }
@@ -127,7 +130,7 @@ pub(crate) fn check_plan(config: &serde_json::Value, pinned: Option<&str>) -> Re
         }
     }
     let paths = &config["spec"]["paths"];
-    for key in ["events", "dictionaries"] {
+    for key in ["events", "dictionaries", "types"] {
         if paths.get(key).is_some() && !paths[key]["root"].is_string() {
             return Err(format!(
                 "Invalid field: spec.paths.{key}.root must be a string"

@@ -26,6 +26,8 @@ fn grammar(ty: &str) -> &'static [(&'static str, &'static str)] {
             ("event", "path"),
             ("contexts", "alias"),
         ],
+        "posthog" | "mixpanel" => &[("event", "exact"), ("properties", "name")],
+        "firebase" => &[("name", "exact"), ("params", "name")],
         "ga4" => &[
             ("params", "name"),
             ("user_properties", "name"),
@@ -56,13 +58,16 @@ fn grammar(ty: &str) -> &'static [(&'static str, &'static str)] {
 pub fn default_container(ty: &str) -> Option<&'static str> {
     match ty {
         "snowplow" => Some("event"),
-        "ga4" => Some("params"),
+        "ga4" | "firebase" => Some("params"),
         "amplitude" => Some("event_properties"),
-        "segment" => Some("properties"),
+        "segment" | "posthog" | "mixpanel" => Some("properties"),
         _ => None,
     }
 }
 pub fn forms(ty: &str) -> Vec<String> {
+    if ty == "gtm" {
+        return vec!["a root key".into(), "ecommerce.<key>".into()];
+    }
     if ty == "generic" {
         return vec!["any dot path".into()];
     }
@@ -105,6 +110,18 @@ pub fn analyze(ty: &str, path: &str) -> Result<Shape, String> {
     };
     if ty == "generic" {
         return Ok(shape);
+    }
+    if ty == "gtm" {
+        return match parts.as_slice() {
+            ["ecommerce"] => Ok(Shape {
+                container: true,
+                alias: None,
+            }),
+            [_] | ["ecommerce", _] => Ok(shape),
+            _ => Err(format!(
+                "Invalid GTM path '{path}': expected a root key or ecommerce.<key>"
+            )),
+        };
     }
     let count = parts.len();
     let kind = grammar(ty)

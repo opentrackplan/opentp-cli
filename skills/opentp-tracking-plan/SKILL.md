@@ -5,7 +5,7 @@ description: Create or review an OpenTrackPlan analytics tracking plan with open
 
 # OpenTrackPlan
 
-Use the local `opentp` CLI for evidence. Read just the relevant workflow below. MCP is optional. This skill targets CLI 0.17.x.
+Use the local `opentp` CLI for evidence. Read just the relevant workflow below. MCP is optional. This skill targets CLI 0.18.x.
 
 ## Establish scope
 

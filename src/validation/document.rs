@@ -37,6 +37,7 @@ pub struct DictRef {
 }
 #[derive(Default, Debug, Clone)]
 pub struct Walk {
+    pub(crate) checked_structure: bool,
     pub issues: Vec<Issue>,
     pub checks: Vec<CheckRef>,
     pub dicts: Vec<DictRef>,

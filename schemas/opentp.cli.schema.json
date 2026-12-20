@@ -11,7 +11,7 @@
       "description": "Must equal the plan's opentp"
     },
     "cli": {
-      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.17 <0.18' for OpenTrackPlan 2026-11",
+      "description": "npm semver range of opentp versions that may run this plan, e.g. '>=0.18 <0.19' for OpenTrackPlan 2026-12",
       "type": "string",
       "minLength": 1
     },
@@ -209,7 +209,11 @@
             "ga4",
             "amplitude",
             "segment",
-            "generic"
+            "generic",
+            "gtm",
+            "firebase",
+            "posthog",
+            "mixpanel"
           ]
         },
         "event": {
@@ -321,6 +325,54 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "wireName": {
+                "description": "Override the fixed event name for this destination only (December and later).",
+                "type": "string",
+                "minLength": 1
+              },
+              "members": {
+                "description": "Rename a record member after root placement. Strings are literal keys. Use { each: true } to enter an array.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "each": {
+                                "const": true
+                              }
+                            },
+                            "required": [
+                              "each"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "to": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
               }
             },
             "additionalProperties": false
@@ -410,15 +462,39 @@
             "not": {
               "anyOf": [
                 {
-                  "required": ["package"],
-                  "properties": { "generator": { "not": { "const": "kotlin" } } }
+                  "required": [
+                    "package"
+                  ],
+                  "properties": {
+                    "generator": {
+                      "not": {
+                        "const": "kotlin"
+                      }
+                    }
+                  }
                 },
                 {
-                  "properties": { "generator": { "const": "site" } },
+                  "properties": {
+                    "generator": {
+                      "const": "site"
+                    }
+                  },
                   "anyOf": [
-                    { "required": ["file"] },
-                    { "required": ["pretty"] },
-                    { "required": ["full"] }
+                    {
+                      "required": [
+                        "file"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "pretty"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "full"
+                      ]
+                    }
                   ]
                 }
               ]

@@ -1,0 +1,5 @@
+opentp: 2026-12
+tracker:
+  type: posthog
+  map:
+    event_name: event

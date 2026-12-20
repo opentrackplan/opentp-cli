@@ -1,0 +1,17 @@
+opentp: 2026-12
+info: {title: Orchard, version: "1.0"}
+spec:
+  paths:
+    events: {root: /events, template: "{application}/{action}.yaml"}
+    types: {root: /types}
+  events:
+    taxonomy:
+      application: {title: Application, type: ApplicationId}
+      action: {title: Action, type: string}
+    payload:
+      targets:
+        all: [android]
+      schema:
+        event_name: {type: string}
+        application_id: {type: ApplicationId}
+        auth_method: {type: AuthMethod}

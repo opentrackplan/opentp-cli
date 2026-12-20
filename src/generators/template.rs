@@ -87,7 +87,7 @@ pub(super) fn generate(ctx: &Context) -> Result<String, String> {
     let template = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut data = ctx.export();
     data["tracker"] = ctx.tracker.clone();
-    data["config"] = ctx.plan.config.clone();
+    data["config"] = ctx.plan.source_config().clone();
     Ok(Scope {
         root: &data,
         item: None,

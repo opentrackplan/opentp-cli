@@ -1,0 +1,8 @@
+opentp: 2026-12
+event:
+  key: profile::save
+  payload:
+    schema:
+      application_id: {value: shop}
+      event_name: {value: save_preferences}
+      preferences: {}

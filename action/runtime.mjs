@@ -21,7 +21,7 @@ export function asset(os = platform, cpu = arch) {
   return name;
 }
 export function exact(version) {
-  requireThat(/^v?0\.17\.(?:0|[1-9]\d{0,7})$/.test(version), "Pin an exact supported OpenTP 0.17.x release.");
+  requireThat(/^v?0\.18\.(?:0|[1-9]\d{0,7})$/.test(version), "Pin an exact supported OpenTP 0.18.x release.");
   return version.replace(/^v/, "");
 }
 export function digest(manifest, name) {

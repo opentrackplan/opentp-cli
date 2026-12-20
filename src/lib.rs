@@ -4,7 +4,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 // should use the current specification as its destination.
 pub const JANUARY_VERSION: &str = "2026-01";
 pub const SEPTEMBER_VERSION: &str = "2026-09";
-pub const SPEC_VERSION: &str = "2026-11";
+pub const NOVEMBER_VERSION: &str = "2026-11";
+pub const SPEC_VERSION: &str = "2026-12";
 
 /// Only the plan root selects a profile. A child document must match it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -12,11 +13,14 @@ pub enum Spec {
     #[default]
     September,
     November,
+    December,
 }
 
 impl Spec {
     pub fn of(config: &serde_json::Value) -> Self {
         if config["opentp"] == SPEC_VERSION {
+            Self::December
+        } else if config["opentp"] == NOVEMBER_VERSION {
             Self::November
         } else {
             Self::September
@@ -26,7 +30,8 @@ impl Spec {
     pub fn version(self) -> &'static str {
         match self {
             Self::September => SEPTEMBER_VERSION,
-            Self::November => SPEC_VERSION,
+            Self::November => NOVEMBER_VERSION,
+            Self::December => SPEC_VERSION,
         }
     }
 }

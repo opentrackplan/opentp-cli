@@ -37,6 +37,13 @@ fn violation(
     definitions: &Value,
     example: bool,
 ) -> Option<String> {
+    if field["type"] == "object"
+        || field["template"].is_string()
+        || field["items"]["type"] == "object"
+        || field["items"]["template"].is_string()
+    {
+        return super::structured::violation(value, field, dicts, definitions);
+    }
     let issues = if example {
         fields::examples(value, field, dicts)
     } else {
@@ -217,7 +224,11 @@ fn analyze(field: &Value, parent: &Value, plan: &Plan) -> Vec<Failure> {
 
 impl Validator<'_> {
     pub(super) fn contract(&self, field: &Value, at: &str, origins: &[&str], out: &mut Vec<Issue>) {
-        if self.plan.profile() != crate::Spec::November {
+        if self.plan.profile() == crate::Spec::September {
+            return;
+        }
+        if self.plan.profile() == crate::Spec::December {
+            self.structured_contract(field, at, origins, out);
             return;
         }
         for (rule, parent, suffix) in [
@@ -249,14 +260,151 @@ impl Validator<'_> {
         }
     }
 
+    fn structured_contract(&self, field: &Value, at: &str, origins: &[&str], out: &mut Vec<Issue>) {
+        self.node_contract(field, at, origins, &Value::Null, out)
+    }
+    fn node_contract(
+        &self,
+        field: &Value,
+        at: &str,
+        origins: &[&str],
+        parent: &Value,
+        out: &mut Vec<Issue>,
+    ) {
+        use super::document::check_regex;
+        use crate::resolver::types::builtin;
+        let ty = text(&field["type"]);
+        if !builtin(ty) {
+            out.push(
+                Issue::new(at, "Missing or unresolved effective type").with_rule("typeConflict"),
+            );
+            return;
+        }
+        let mut bad = |msg: &str| out.push(Issue::new(at, msg).with_rule("typeConflict"));
+        if (ty == "object") != field["properties"].is_object() {
+            bad("Only an object must define properties")
+        }
+        if (ty == "array") != field["items"].is_object() {
+            bad("Only an array must define items")
+        }
+        if ty == "array" && field["items"]["type"] == "array" {
+            bad("Direct arrays of arrays are not supported")
+        }
+        if ty != "string" && field.get("template").is_some() {
+            bad("A composite must resolve to a string")
+        }
+        if (ty == "object" || field["items"]["type"] == "object")
+            && (["value", "enum", "dict", "checks"]
+                .iter()
+                .any(|k| field.get(*k).is_some())
+                || matches!(text(&field["policy"]), "fixed" | "restricted"))
+        {
+            bad(
+                "Objects and arrays of objects cannot have constants, finite choices, scalar checks or fixed/restricted policies",
+            )
+        }
+        check_regex(&field["pattern"], &format!("{at}.pattern"), out);
+        for p in fields::typed_keywords(at, field, field) {
+            out.push(Issue::new(format!("{at}{}", p.suffix), p.message).with_rule("typeConflict"))
+        }
+        if let Some(t) = field.get("template") {
+            for msg in crate::transforms::template::problems(t) {
+                out.push(Issue::new(format!("{at}.template"), msg).with_rule("template"))
+            }
+            crate::config::validate::placeholders(
+                t,
+                &field["fragments"],
+                &format!("{at}.template"),
+                false,
+                out,
+            );
+            let placeholders = crate::transforms::template::parts(text(t)).unwrap_or_default();
+            for (name, def) in entries(&field["fragments"]) {
+                let place = format!("{at}.fragments.{name}");
+                if !placeholders.iter().any(
+                    |p| matches!(p,crate::transforms::template::Part::Variable(k,_) if k==name),
+                ) {
+                    out.push(
+                        Issue::new(&place, format!("Unused fragment '{name}'"))
+                            .with_rule("template"),
+                    )
+                }
+                if def.get("template").is_some() || matches!(text(&def["type"]), "array" | "object")
+                {
+                    out.push(
+                        Issue::new(&place, "Expected a plain scalar fragment")
+                            .with_rule("typeConflict"),
+                    );
+                } else {
+                    self.node_contract(def, &place, origins, &Value::Null, out)
+                }
+            }
+        }
+        if let Some(item) = field.get("items") {
+            self.node_contract(item, &format!("{at}.items"), origins, &field["checks"], out);
+        }
+        let mut names = HashMap::new();
+        for (name, def) in entries(&field["properties"]) {
+            let path = format!("{at}.properties.{name}");
+            let key = fields::code_name(name, def);
+            if let Some(prev) = names.insert(key, name) {
+                out.push(
+                    Issue::new(&path, fields::code_conflict(key, prev, name))
+                        .with_rule("nameCollision"),
+                )
+            }
+            if def.get("pii").is_some() {
+                for p in fields::pii_problems(
+                    &def["pii"],
+                    &self.plan.spec()["events"]["pii"],
+                    true,
+                    Some(&def["pii"]),
+                    &self.plan.dicts,
+                ) {
+                    out.push(
+                        Issue::new(format!("{path}{}", p.suffix), p.message).with_rule("metadata"),
+                    );
+                }
+            }
+            self.node_contract(def, &path, origins, &Value::Null, out)
+        }
+        let errors = if field["dict"].is_string() {
+            self.contracts
+                .0
+                .borrow_mut()
+                .entry((field.clone(), parent.clone()))
+                .or_insert_with(|| analyze(field, parent, self.plan))
+                .clone()
+        } else {
+            analyze(field, parent, self.plan)
+        };
+        for e in errors {
+            let at = format!("{at}{}", e.suffix.replace(".dict", ".type"));
+            let mut message = e
+                .message
+                .replace("Dictionary '", "Type '")
+                .replace("dict.values[", "enum[")
+                .replace("dictionary '", "type '");
+            if let Some(decl) = self.plan.types.declarations.get(text(&field["typeId"])) {
+                message.push_str(&format!(" (from {})", decl.file))
+            } else if !origins.is_empty() {
+                message.push_str(&format!(" (from {})", origins.join(", ")))
+            }
+            out.push(Issue::new(at, message).with_rule(e.rule))
+        }
+    }
+
     pub(super) fn declarations(&self, out: &mut Vec<Issue>) {
-        if self.plan.profile() != crate::Spec::November {
+        if self.plan.profile() == crate::Spec::September {
             return;
         }
         let ev = &self.plan.spec()["events"];
         for (name, def) in entries(&ev["taxonomy"]) {
             let at = format!("spec.events.taxonomy.{name}");
             self.contract(def, &at, &[], out);
+            if self.plan.profile() == crate::Spec::December {
+                continue;
+            }
             for (frag, rule) in entries(&def["fragments"]) {
                 self.contract(rule, &format!("{at}.fragments.{frag}"), &[], out);
             }

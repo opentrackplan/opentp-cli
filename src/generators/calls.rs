@@ -81,11 +81,14 @@ pub(super) struct Placement<'a> {
 
 pub(super) struct Method<'a> {
     pub event: &'a Event,
+    pub wire_name: String,
+    pub members: Value,
     pub fields: Vec<Placement<'a>>,
     pub layout: Layout<'a>,
 }
 
 pub(super) struct CallPlan<'a> {
+    pub provider: &'a str,
     pub target: &'a str,
     pub binding: &'a Value,
     pub mode: Mode,
@@ -145,7 +148,8 @@ impl<'a> CallPlan<'a> {
         let target = pick_target(ctx)?;
         let base = &ctx.plan.bases[target].fields;
         let binding = &ctx.tracker[target];
-        let mode = if binding.is_null() || binding["type"] == "generic" {
+        let provider = super::providers::select(binding, ctx.plan.profile(), language, target)?;
+        let mode = if binding.is_null() || binding["type"] == "generic" || !provider.is_empty() {
             Mode::Generic
         } else if binding["type"] != "snowplow" {
             return Err(format!(
@@ -173,6 +177,7 @@ impl<'a> CallPlan<'a> {
             }
         }
         let mut plan = Self {
+            provider,
             target,
             binding,
             mode,
@@ -181,11 +186,27 @@ impl<'a> CallPlan<'a> {
         };
         for &event in ctx.events {
             if let Some(view) = ctx.plan.view().event(event).target(target) {
-                let fields = plan.place(event, view.current()?, &ctx.plan.dicts)?;
+                let mut fields = plan.place(event, view.current()?, &ctx.plan.dicts)?;
+                let route = &binding["routes"][&event.key];
+                let members = crate::config::tracker::members::compile(&route["members"])?;
+                let wire_name = if provider.is_empty() {
+                    event.key.clone()
+                } else {
+                    super::providers::prepare(provider, &mut fields, route, &members).map_err(
+                        |why| {
+                            format!(
+                                "{provider} {language} event '{}' on target {target}: {why}",
+                                event.key
+                            )
+                        },
+                    )?
+                };
                 let layout = Layout::new(&fields)
                     .map_err(|why| format!("Event '{}' on target {target}: {why}", event.key))?;
                 plan.methods.push(Method {
                     event,
+                    wire_name,
+                    members,
                     fields,
                     layout,
                 });
@@ -248,6 +269,15 @@ impl<'a> CallPlan<'a> {
                 }
             };
             let def = item.field;
+            if matches!(dest, Destination::Column(_))
+                && matches!(text(&def["type"]), "object" | "array")
+                && def.get("properties").is_some()
+                || matches!(dest, Destination::Column(_)) && def["items"]["type"] == "object"
+            {
+                return Err(format!(
+                    "{at}: structured Snowplow column '{key}' requires a scalar"
+                ));
+            }
             let source = if app {
                 Source::App
             } else if let Some(v) = def.get("value") {

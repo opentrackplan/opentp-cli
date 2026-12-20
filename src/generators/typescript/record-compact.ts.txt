@@ -1,0 +1,22 @@
+/** Compact routing containers but retain explicitly supplied records and arrays. */
+function compact(value: Record<string, unknown>): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item == null) continue;
+    const kept = checked(item);
+    if (kept !== undefined) __STORE__
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function checked(value: unknown): unknown {
+  if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Non-finite number");
+  if (Array.isArray(value)) return value.map(item => {
+    if (item == null) throw new TypeError("Null array element");
+    return checked(item);
+  });
+  if (value !== null && typeof value === "object") {
+    return Object.keys(value).length === 0 ? {} : compact(value as Record<string, unknown>);
+  }
+  return value;
+}

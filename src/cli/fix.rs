@@ -9,7 +9,13 @@ use crate::{
 use std::{cell::LazyCell, collections::HashMap, fs, io};
 
 pub fn run(plan: &mut Plan, log: Log) {
-    if !validate_config(&plan.config, &plan.walk).is_empty() {
+    if !validate_config(&plan.config, &plan.walk).is_empty()
+        || (plan.profile() == crate::Spec::December
+            && plan
+                .dict_errors
+                .iter()
+                .any(crate::diagnostics::Issue::is_error))
+    {
         log.error("Event keys were not fixed: opentp.yaml has configuration errors");
         return;
     }

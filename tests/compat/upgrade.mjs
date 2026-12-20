@@ -1,4 +1,4 @@
-// Run only after startup.mjs has verified the published 0.16.1 asset.
+// Run only after startup.mjs has verified the published 0.17.0 asset.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -51,12 +51,12 @@ try {
     }
     for (const [pin, old, next] of [
       ["", 0, 0],
-      ["0.16.1", 0, 2],
-      ["^0.16.1", 0, 2],
-      [">=0.16 <0.17", 0, 2],
-      ["0.17.0", 2, 0],
-      [">=0.16.1 <0.18", 0, 0],
-      ["0.16.1 || 0.17.0", 0, 0],
+      ["0.17.0", 0, 2],
+      ["^0.17.0", 0, 2],
+      [">=0.17 <0.18", 0, 2],
+      ["0.18.0", 2, 0],
+      [">=0.17.0 <0.19", 0, 0],
+      ["0.17.0 || 0.18.0", 0, 0],
       ["^0.15.0", 2, 2],
     ]) {
       settings(head, pin);
@@ -66,9 +66,9 @@ try {
       run(candidate, head, validate, next);
       assert.equal(readFileSync(file, "utf8"), prior);
     }
-    const original = ">=0.16 <0.17",
-      bridge = "0.16.1 || 0.17.0",
-      latest = ">=0.17 <0.18";
+    const original = ">=0.17 <0.18",
+      bridge = "0.17.0 || 0.18.0",
+      latest = ">=0.18 <0.19";
     settings(base, original);
     settings(head, bridge);
     run(control, head, diff);

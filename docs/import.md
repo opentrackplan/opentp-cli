@@ -24,7 +24,7 @@ Each event is a complete YAML document. Start a new document with `---` at the b
 Start with the plan and key generation settings from [Getting Started](/cli/getting-started). Save this batch as `task.yaml` in the plan root.
 
 ```yaml
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: catalog::apply_filters
   taxonomy:
@@ -33,7 +33,7 @@ event:
     schema:
       event_name: { value: apply_filters }
 ---
-opentp: 2026-11
+opentp: 2026-12
 event:
   key: crm::open
   taxonomy:

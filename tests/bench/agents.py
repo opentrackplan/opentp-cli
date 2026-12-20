@@ -222,13 +222,13 @@ def bench(exe, work, size, spec, mode, old, quick):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('candidate', type=Path)
-    parser.add_argument('control', type=Path, help='verified published v0.16.1 binary')
+    parser.add_argument('control', type=Path, help='verified published v0.17.0 binary')
     parser.add_argument('--quick', action='store_true', help='one untimed qualification pass')
     parser.add_argument('--sizes', nargs='+', type=int, default=[100, 1000, 10000])
     options = parser.parse_args()
     for path in (options.candidate, options.control):
         version = subprocess.check_output([path.resolve(), '--version'], text=True).split()[1]
-        assert version == ('v0.16.1' if path == options.control else 'v0.17.0')
+        assert version == ('v0.17.0' if path == options.control else 'v0.18.0')
         emit(version=version, bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     profiles = [(n,'2026-11','sparse') for n in options.sizes]
     profiles += [(100,'2026-11','broad'),(1000,'2026-09','legacy'),(1000,'2026-11','pin')]

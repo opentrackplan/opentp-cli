@@ -1,0 +1,8 @@
+opentp: 2026-12
+event:
+  key: auth::signup
+  payload:
+    schema:
+      application_id: {value: shop}
+      event_name: {value: sign_up}
+      auth_method: {required: true}

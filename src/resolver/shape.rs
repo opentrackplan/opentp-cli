@@ -49,11 +49,40 @@ impl<'a> Shape<'a> {
                 out[k] = v.clone();
             }
         }
+        if plan.profile() == crate::Spec::December {
+            project_children(&mut out, plan);
+            return out;
+        }
         expand_dictionary(&mut out, plan);
         if out["items"].is_object() {
             expand_dictionary(&mut out["items"], plan);
         }
         out
+    }
+}
+/// Strip private merge metadata at the boundary, leaving only the effective
+/// kind, nominal ID, visible metadata and concrete constraints.
+pub(crate) fn project_children(field: &mut Value, plan: &Plan) {
+    if !field.is_object() {
+        return;
+    }
+    expand_dictionary(field, plan);
+    let obj = field.as_object_mut().unwrap();
+    for key in ["typeLimits", "typeParents", "titleFrom"] {
+        obj.shift_remove(key);
+    }
+    if let Some(item) = obj.get_mut("items") {
+        project_children(item, plan)
+    }
+    for k in ["properties", "fragments"] {
+        if let Some(props) = obj.get_mut(k).and_then(Value::as_object_mut) {
+            for (_, v) in props {
+                if k == "properties" {
+                    v["required"] = json!(v["required"] == true || v.get("value").is_some())
+                }
+                project_children(v, plan);
+            }
+        }
     }
 }
 fn expand_dictionary(field: &mut Value, plan: &Plan) {

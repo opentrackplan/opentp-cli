@@ -1,0 +1,9 @@
+opentp: 2026-12
+event:
+  key: cart::open
+  payload:
+    schema:
+      event_name: {value: opened}
+      label: {}
+      labels: {}
+      item: {}

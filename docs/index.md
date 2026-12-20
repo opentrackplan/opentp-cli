@@ -10,7 +10,7 @@ sidebar:
 
 The `opentp` command-line interface validates, repairs, exports and compares tracking plans. You can also test hits, open a local reference or use MCP. [Generate typed clients](/cli/generate#kotlin-and-swift) for TypeScript, Kotlin and Swift and run `opentp generate --check` to check for stale files in CI.
 
-opentp 0.17.0 reads **2026-11** and **2026-09**. Every included document
+opentp 0.18.0 reads **2026-11** and **2026-09**. Every included document
 declares the same `opentp` version as the root. To upgrade a January or
 September plan, [preview the November upgrade](/cli/migrate#november-upgrade)
 on a copy. For a plan that stays on `2026-01`, keep `OPENTP_VERSION=0.9.1`.

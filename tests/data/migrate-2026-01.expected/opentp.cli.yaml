@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://opentp.dev/schemas/cli/opentp.cli.schema.json
 opentp: 2026-09
-cli: ">=0.17 <0.18"
+cli: ">=0.18 <0.19"
 
 keygen:
   template: '{area | slug}::{event | slug}'

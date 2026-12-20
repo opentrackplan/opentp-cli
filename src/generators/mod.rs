@@ -4,6 +4,8 @@ pub(crate) mod example;
 mod layout;
 mod names;
 mod native;
+mod providers;
+mod records;
 mod resolved;
 pub mod select;
 mod site;
@@ -32,7 +34,7 @@ pub fn load_errors(p: &Plan, tracker: &tracker::Resolution) -> Vec<Issue> {
 }
 
 pub(crate) fn export_errors(p: &Plan, tracker: &tracker::Resolution, resolved: bool) -> Vec<Issue> {
-    if resolved || p.profile() == crate::Spec::November {
+    if resolved || p.profile() != crate::Spec::September {
         let mut validator = crate::validation::Validator::new(p, &[], false);
         if p.profile() == crate::Spec::September {
             // Validate effective fields without changing the historical
@@ -81,10 +83,10 @@ pub fn run_options(entry: &Value, dir: &Path, output: bool) -> Value {
 }
 
 pub fn payload(plan: &Plan, event: &Event) -> Value {
-    authoring_payload(plan.view().event(event))
+    authoring_payload(plan, plan.view().event(event))
 }
 
-fn authoring_payload(event: EventView<'_>) -> Value {
+fn authoring_payload(plan: &Plan, event: EventView<'_>) -> Value {
     let mut out = json!({});
     for target in event.targets() {
         let id = target.id();
@@ -94,8 +96,17 @@ fn authoring_payload(event: EventView<'_>) -> Value {
             let key = &shape.version.key;
             let fields = shape
                 .fields
-                .into_iter()
-                .map(|(name, item)| (name.to_owned(), item.field.into_owned()))
+                .iter()
+                .map(|(name, item)| {
+                    (
+                        (*name).to_owned(),
+                        if plan.profile() == crate::Spec::December {
+                            shape.projected(&item.field, plan)
+                        } else {
+                            item.field.as_ref().clone()
+                        },
+                    )
+                })
                 .collect();
             let mut version = json!({});
             version["fields"] = Value::Object(fields);
@@ -143,7 +154,7 @@ pub struct Context<'a> {
 impl Context<'_> {
     pub fn export(&self) -> Value {
         let p = self.plan;
-        let spec = p.spec();
+        let spec = &p.source_config()["spec"];
         let mut data = json!({});
         for k in ["opentp", "info"] {
             if let Some(value) = p.config.get(k) {
@@ -171,6 +182,32 @@ impl Context<'_> {
                 })
                 .collect(),
         );
+        if p.profile() == crate::Spec::December {
+            data["types"] = Value::Object(
+                p.view()
+                    .types()
+                    .map(|(id, def)| {
+                        let mut field = p.view().project(&def.field);
+                        field.as_object_mut().unwrap().shift_remove("typeId");
+                        if let Some(parent) = def.source["type"]
+                            .as_str()
+                            .filter(|s| p.types.declarations.contains_key(*s))
+                        {
+                            field["typeId"] = json!(parent)
+                        }
+                        (id.to_owned(), field)
+                    })
+                    .collect(),
+            );
+            data["typeSources"] = Value::Object(
+                p.view()
+                    .types()
+                    .map(|(id, def)| (id.to_owned(), def.source.clone()))
+                    .collect(),
+            );
+            js_order(&mut data);
+            return data;
+        }
         let mut dicts: Vec<_> = p.dicts.iter().collect();
         dicts.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
         data["dictionaries"] = Value::Object(
@@ -183,6 +220,11 @@ impl Context<'_> {
         data
     }
     pub fn generate(&self, name: &str) -> Result<Output, String> {
+        if self.plan.profile() == crate::Spec::December
+            && matches!(name, "json" | "yaml" | "template")
+        {
+            self.check_expansion(name == "template" || self.options["full"] == true)?;
+        }
         let content = match name {
             "json" => {
                 let data = self.document()?;

@@ -1,0 +1,34 @@
+opentp: 2026-12
+info: {title: Orchard, version: "1.0"}
+spec:
+  paths:
+    events: {root: /events, template: "{application}/{area}/{action}.yaml"}
+    types: {root: /types}
+  targets:
+    all:
+      schema:
+        application_id: {type: ApplicationId, policy: fixed}
+        event_name: {type: string, policy: fixed}
+  events:
+    taxonomy:
+      application: {type: ApplicationId, required: true}
+      area: {type: Area, title: Feature}
+      action: {type: string}
+    payload:
+      targets:
+        all: [web, android, ios]
+      schema:
+        auth_method: {type: AuthMethod}
+        transaction_id: {type: string, minLength: 1}
+        amount: {type: Amount}
+        currency: {type: Currency}
+        items:
+          type: array
+          items: {type: Product}
+        preferences:
+          type: object
+          properties:
+            locale: {type: string, minLength: 2, required: true}
+            tags:
+              type: array
+              items: {type: string, minLength: 1}

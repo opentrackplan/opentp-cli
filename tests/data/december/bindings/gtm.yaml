@@ -1,0 +1,18 @@
+opentp: 2026-12
+tracker:
+  type: gtm
+  map:
+    event_name: event
+    auth_method: method
+  events:
+    "checkout::purchase":
+      map:
+        amount: ecommerce.value
+        currency: ecommerce.currency
+        items: ecommerce.items
+        transaction_id: ecommerce.transaction_id
+      members:
+        - from: [items, {each: true}, product_id]
+          to: item_id
+        - from: [items, {each: true}, variant]
+          to: item_variant

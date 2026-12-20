@@ -116,7 +116,7 @@ jobs:
       OPENTP_UI_DIGEST: ${{ needs.frontend.outputs.digest }}
       TARGET: ${{ matrix.target }}
       ASSET: ${{ matrix.asset }}
-      SPEC_COMMIT: 07a07ce8f05ffd08101141076f1b46b1d5f7480f
+      SPEC_COMMIT: 98762fd76533327a4c9c2054d0517f180eca1ca7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -177,7 +177,7 @@ jobs:
       - name: Test live JSONL, rolling windows, the UI feed and Prometheus
         timeout-minutes: 3
         run: node tests/services/live.mjs "./$ASSET"
-      - name: Check out the reviewed November spec and historical tags
+      - name: Check out the reviewed December spec and historical tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentrackplan/opentp-spec
@@ -192,12 +192,10 @@ jobs:
         run: |
           set -euo pipefail
           tag=-
-          if [[ "$GITHUB_REF" == refs/heads/ci/* ]]; then
-            tag="v$(node -p "require('./ui/package.json').version" | tr -d '\r')"
-          fi
+          # A branch can rehearse a reviewed pre-tag specification. Tagged builds still require its annotated tag.
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; fi
           node scripts/check-release.mjs "$tag" "./$ASSET" opentp-spec "$SPEC_COMMIT"
-      - name: Smoke test the binary, both schema bundles and both migration routes
+      - name: Smoke test the binary, three schema bundles and direct migrations
         run: node scripts/smoke-release.mjs "./$ASSET" opentp-spec/examples "$SPEC_COMMIT"
       - name: Verify the portable Rust engine against the native reference
         if: runner.os == 'Linux'
@@ -214,6 +212,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefix tests/clients/web --ignore-scripts --no-fund --no-audit
+          node tests/clients/december/web.mjs "./$ASSET"
           tsc=./tests/clients/web/node_modules/.bin/tsc
           node tests/compat/generated.mjs "./$ASSET" opentp-spec/examples "$tsc"
           node tests/clients/prepare.mjs "./$ASSET" ts
@@ -239,6 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           node tests/clients/prepare.mjs "./$ASSET" swift
+          bash tests/clients/december/native.sh "./$ASSET" swift
           bash tests/clients/ios/test.sh
           node tests/clients/match.mjs "./$ASSET" swift
       - name: Retain the verified client payloads
@@ -321,7 +321,7 @@ jobs:
           set -euo pipefail
           previous="$RUNNER_TEMP/previous-$ASSET"
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
-            "https://github.com/opentrackplan/opentp-cli/releases/download/v0.16.1/$ASSET" -o "$previous"
+            "https://github.com/opentrackplan/opentp-cli/releases/download/v0.17.0/$ASSET" -o "$previous"
           chmod +x "$previous"
           node tests/bench/startup.mjs "./$ASSET" "$previous" "$RUNNER_TEMP/startup.json"
           node tests/compat/upgrade.mjs "./$ASSET" "$previous"

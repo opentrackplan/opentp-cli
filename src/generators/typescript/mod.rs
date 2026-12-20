@@ -3,7 +3,9 @@
 mod event;
 mod fields;
 mod names;
+mod provider;
 mod tree;
+mod types;
 
 use super::{
     Context,
@@ -30,6 +32,8 @@ struct Rendered<'a> {
     code: String,
 }
 struct Module<'a> {
+    provider: &'a str,
+    rename: bool,
     context: &'a Context<'a>,
     target: &'a str,
     binding: &'a Value,
@@ -40,7 +44,9 @@ struct Module<'a> {
 }
 impl Module<'_> {
     fn interface(&self) -> &'static str {
-        if self.generic {
+        if !self.provider.is_empty() {
+            provider::interface(self.provider)
+        } else if self.generic {
             include_str!("generic.ts.txt")
         } else if self.structured {
             include_str!("structured.ts.txt")
@@ -55,8 +61,21 @@ impl Module<'_> {
         } else {
             "out[key] = kept;"
         };
-        let compact = include_str!("helper-compact.ts.txt").replace("__STORE__", store);
+        let compact = if self.context.plan.profile() == crate::Spec::December {
+            include_str!("record-compact.ts.txt")
+        } else {
+            include_str!("helper-compact.ts.txt")
+        }
+        .replace("__STORE__", store);
         let mut sections = vec![compact.as_str()];
+        let adapter;
+        if !self.provider.is_empty() {
+            if self.rename {
+                sections.push(include_str!("rename.ts.txt"))
+            }
+            adapter = provider::adapter(self.provider);
+            sections.push(&adapter);
+        }
         if !self.generic {
             sections.push(include_str!("helper-contexts.ts.txt"));
             sections.push(if self.structured {
@@ -221,11 +240,27 @@ pub fn generate(ctx: &Context) -> Result<String, String> {
     let binding = calls.binding;
     let generic = calls.mode == Mode::Generic;
     let structured = calls.mode == Mode::Structured;
-    let members = calls
-        .app
-        .iter()
-        .map(|(field, def)| member(&app[field], def, false, ctx))
-        .collect::<Vec<_>>();
+    let mut registry = types::Types::default();
+    for method in &methods {
+        if !method.params.is_empty() {
+            registry.names.reserve(
+                &format!("{}Params", capitalize(&method.name)),
+                &format!("event {}", method.name),
+            )?;
+        }
+    }
+    let mut members = vec![];
+    for (field, def) in &calls.app {
+        let name = &app[field];
+        let f = registry.field(
+            ctx.plan,
+            &format!("AppFields.{name}"),
+            def,
+            String::new(),
+            true,
+        )?;
+        members.push(member(name, def, false, &f.ty));
+    }
     let app_type = if members.is_empty() {
         String::new()
     } else {
@@ -242,28 +277,42 @@ export type AppFields = {{
         )
     };
     let module = Module {
+        provider: calls.provider,
+        rename: calls
+            .methods
+            .iter()
+            .any(|m| m.fields.iter().any(|f| m.members.get(f.key).is_some())),
         context: ctx,
         target,
         binding,
         generic,
         structured,
-        has_proto_key: calls
-            .methods
-            .iter()
-            .flat_map(|m| &m.fields)
-            .any(|p| match &p.dest {
-                Destination::Data(path) | Destination::Entity(_, path) => {
-                    path.contains(&"__proto__")
-                }
-                Destination::Column(_) => false,
-            }),
+        has_proto_key: ctx.plan.profile() == crate::Spec::December
+            || calls
+                .methods
+                .iter()
+                .flat_map(|m| &m.fields)
+                .any(|p| match &p.dest {
+                    Destination::Data(path) | Destination::Entity(_, path) => {
+                        path.contains(&"__proto__")
+                    }
+                    Destination::Column(_) => false,
+                }),
         app,
     };
     let rendered = calls
         .methods
         .iter()
         .zip(methods)
-        .map(|(event, name)| module.render_event(event, name))
+        .map(|(event, name)| module.render_event(event, name, &mut registry))
         .collect::<Result<Vec<_>, _>>()?;
+    let app_type = if registry.definitions.is_empty() {
+        app_type
+    } else {
+        if !app_type.is_empty() {
+            registry.definitions.push(app_type)
+        }
+        registry.definitions.join("\n")
+    };
     module.render(app_type, &rendered)
 }

@@ -1,0 +1,19 @@
+interface Rename { children?: Record<string, Rename>; each?: Rename; to?: string }
+
+/** Resolve all sibling names from the original record before creating a new one. */
+function rename(value: unknown, rule: Rename): unknown {
+  if (value == null) return undefined;
+  if (rule.each) {
+    const each = rule.each;
+    if (!Array.isArray(value)) throw new TypeError("Expected an array");
+    return value.map(item => rename(item, each));
+  }
+  const children = rule.children;
+  if (!children) return value;
+  const entries = Object.entries(value).map(([key, child]) => {
+    if (!Object.prototype.hasOwnProperty.call(children, key)) return [key, child];
+    const next = children[key];
+    return [next.to ?? key, rename(child, next)];
+  });
+  return Object.fromEntries(entries);
+}

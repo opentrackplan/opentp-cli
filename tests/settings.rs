@@ -112,7 +112,7 @@ fn invalid_settings() {
         ),
         (
             "tracker: {type: unknown}",
-            "tracker.type: Expected type snowplow, ga4, amplitude, segment or generic",
+            "tracker.type: Expected type snowplow, ga4, amplitude, segment, generic, gtm, firebase, posthog or mixpanel",
         ),
     ] {
         let prefix =
@@ -220,12 +220,12 @@ fn tracker_shape() {
     }
     for (yaml, err) in [
         (
-            "type: mixpanel",
-            "tracker.type: Expected type snowplow, ga4, amplitude, segment or generic",
+            "type: imaginary",
+            "tracker.type: Expected type snowplow, ga4, amplitude, segment, generic, gtm, firebase, posthog or mixpanel",
         ),
         (
             "map: {}",
-            "tracker.type: Expected type snowplow, ga4, amplitude, segment or generic",
+            "tracker.type: Expected type snowplow, ga4, amplitude, segment, generic, gtm, firebase, posthog or mixpanel",
         ),
         (
             "type: generic\n  mapping: {}",

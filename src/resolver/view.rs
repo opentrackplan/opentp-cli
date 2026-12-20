@@ -29,6 +29,22 @@ impl Plan {
 }
 
 impl<'p> PlanView<'p> {
+    pub fn types(self) -> impl Iterator<Item = (&'p str, &'p super::types::Definition)> {
+        self.plan
+            .types
+            .declarations
+            .iter()
+            .map(|(id, def)| (id.as_str(), def))
+    }
+
+    pub fn project(self, field: &serde_json::Value) -> serde_json::Value {
+        let mut f = field.clone();
+        if self.plan.profile() == crate::Spec::December {
+            super::shape::project_children(&mut f, self.plan)
+        }
+        f
+    }
+
     pub fn event(self, event: &'p Event) -> EventView<'p> {
         EventView {
             event,
