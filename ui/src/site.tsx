@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { FileText, LockKeyhole, Menu, Moon, Search, Sun } from 'lucide-react'
 import { Logo, Device, Modal } from './common'
-import { label, useHash } from './api'
+import { label, memberPath, useHash } from './api'
 import './site.css'
 
 type Field = {
   name: string
+  typeId?: string
+  title?: string
+  members?: { path: string[]; kind: string; typeId: string | null; title: string | null; required: boolean }[]
   kind: string
   item: string | null
   required: boolean
@@ -44,6 +47,9 @@ const index = events.map(({ entry, payload }) => ({
           ...v.fields.flatMap((f) => [
             f.name,
             f.kind,
+            f.typeId,
+            f.title,
+            ...(f.members ?? []).flatMap((m) => [m.typeId, m.title, m.kind, f.name + memberPath(m.path)]),
             f.item,
             f.required ? 'required' : 'optional',
             f.protected ? 'protected' : '',
@@ -240,6 +246,7 @@ function Reference() {
                       <div className="field" key={f.name}>
                         <strong>
                           {f.name}
+                          {f.title && f.title !== f.name && <small className="field-title">{f.title}</small>}
                           {f.protected && (
                             <span className="locked">
                               <LockKeyhole size={12} />
@@ -248,6 +255,7 @@ function Reference() {
                           )}
                         </strong>
                         <code>
+                          {f.typeId && <strong>{f.typeId} · </strong>}
                           {f.kind}
                           {f.item ? ' <' + f.item + '>' : ''}
                         </code>
@@ -263,6 +271,28 @@ function Reference() {
                             </>
                           )}
                         </span>
+                        {!!f.members?.length && (
+                          <details className="nested" open={query.length > 0}>
+                            <summary>
+                              {f.members.length} nested {f.members.length === 1 ? 'field' : 'fields'}
+                            </summary>
+                            {f.members.map((member) => (
+                              <div key={JSON.stringify(member.path)}>
+                                <strong>
+                                  {f.name}
+                                  {memberPath(member.path)}
+                                </strong>{' '}
+                                <code>
+                                  {member.typeId && member.typeId + ' · '}
+                                  {member.kind}
+                                </code>{' '}
+                                {member.path.at(-1) !== 'items' &&
+                                  (member.required ? 'Required' : 'Optional')}
+                                {member.title && <small className="field-title">{member.title}</small>}
+                              </div>
+                            ))}
+                          </details>
+                        )}
                       </div>
                     ))}
                   </div>

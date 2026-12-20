@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Play, Trash2 } from 'lucide-react'
-import { ApiError, useSource, eventLink, type Plan, type Report, type Trial } from './api'
-import { Modal } from './common'
+import { ApiError, useSource, eventLink, issuePath, type Plan, type Report, type Trial } from './api'
+import { Modal, Source } from './common'
 
 export function Results({ report, close }: { report: Report; close: () => void }) {
   const Valid = report.outcome === 'matched' ? CircleCheck : CircleAlert
@@ -33,13 +33,29 @@ export function Results({ report, close }: { report: Report; close: () => void }
           {m.unconstrained && <p>Recognizes every hit on this target.</p>}
           {[...m.issues, ...m.skippedChecks].map((issue, j) => (
             <p key={j}>
-              <a onClick={close} href={eventLink(m.key, report.target, m.version, String(issue.segments[0]))}>
-                <code>
-                  {String(issue.segments[0])}
-                  {issue.segments.length > 1 && `[${issue.segments[1]}]`}
-                </code>
+              <a
+                onClick={close}
+                href={eventLink(m.key, report.target, m.version, String(issue.segments[0]), issue.segments)}
+              >
+                <code className="issue-path">{issuePath(issue.segments)}</code>
               </a>{' '}
               {issue.code === 'required' ? 'is required' : (issue.code ?? 'skipped check')} {issue.id}
+              {issue.fragment && (
+                <span>
+                  {' '}
+                  · fragment <code>{issue.fragment}</code>
+                </span>
+              )}
+              {issue.source && (
+                <span className="issue-origin">
+                  Rule <Source data={issue.source} />
+                </span>
+              )}
+              {issue.useSource && (
+                <span className="issue-origin">
+                  Use <Source data={issue.useSource} />
+                </span>
+              )}
             </p>
           ))}
           {m.truncated && <p>More issues omitted.</p>}

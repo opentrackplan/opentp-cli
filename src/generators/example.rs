@@ -114,7 +114,7 @@ fn candidates(def: &Value, p: &Plan, checks: &Checks) -> Vec<Value> {
     result
 }
 
-fn candidate(def: &Value, p: &Plan, checks: &Checks) -> Option<Value> {
+pub(crate) fn candidate(def: &Value, p: &Plan, checks: &Checks) -> Option<Value> {
     candidates(def, p, checks)
         .into_iter()
         .find(|v| acceptable(v, def, p, checks))

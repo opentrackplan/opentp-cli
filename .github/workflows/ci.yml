@@ -270,6 +270,7 @@ jobs:
           node tests/compat/reload.mjs "./$ASSET"
           node tests/compat/install.mjs "./$ASSET"
           node tests/compat/serve.mjs "./$ASSET"
+          node tests/compat/december.mjs "./$ASSET"
       - name: Verify offline HTML
         run: node tests/compat/site.mjs "./$ASSET" "$RUNNER_TEMP/site.sha256"
       - name: Verify first use in the documented shells
@@ -282,6 +283,7 @@ jobs:
           tar -xzf browser-tools.tar.gz
           node ui/node_modules/playwright/cli.js install chromium --only-shell
           node ui/browser.mjs "./$ASSET"
+          node ui/types-browser.mjs "./$ASSET"
           node ui/coverage-browser.mjs "./$ASSET"
           node ui/site-browser.mjs "./$ASSET"
       - name: Measure HTML builds, filtering and source annotations
@@ -305,6 +307,8 @@ jobs:
           node ui/node_modules/playwright/cli.js install firefox webkit
           OPENTP_BROWSER=firefox node ui/browser.mjs "./$ASSET"
           OPENTP_BROWSER=webkit node ui/browser.mjs "./$ASSET"
+          OPENTP_BROWSER=firefox node ui/types-browser.mjs "./$ASSET"
+          OPENTP_BROWSER=webkit node ui/types-browser.mjs "./$ASSET"
           OPENTP_BROWSER=firefox node ui/coverage-browser.mjs "./$ASSET"
           OPENTP_BROWSER=webkit node ui/coverage-browser.mjs "./$ASSET"
           OPENTP_BROWSER=firefox node ui/site-browser.mjs "./$ASSET"

@@ -11,6 +11,35 @@ export type Entry = {
   targets: string[]
 }
 export type Dictionary = { name: string; type: string; count: number }
+export type TypeSummary = {
+  id: string
+  title: string
+  kind: string
+  parent?: string
+  memberCount: number
+  useCount: number
+}
+export type TypeUse = Origin & { key?: string; typeId?: string; inherited: boolean }
+export type TypeShape = {
+  type: string
+  typeId?: string
+  title?: string
+  description?: string
+  required?: boolean
+  items?: TypeShape
+  [key: string]: unknown
+}
+export type TypeMember = { name: string; effective: TypeShape; declaration?: TypeShape; inherited?: boolean }
+export type TypeDetail = TypeSummary & {
+  file: string
+  declaration: TypeShape
+  effective: TypeShape
+  count: number
+  nextCursor?: string
+  memberKind?: 'enum' | 'properties' | 'fragments'
+  members?: (TypeMember | number | string | boolean)[]
+  uses?: TypeUse[]
+}
 export type Problem = { file: string; path: string; rule?: string }
 export type Plan = {
   coverageEnabled?: boolean
@@ -18,10 +47,11 @@ export type Plan = {
   info: { title: string; description?: string; version: string }
   opentp: string
   cli: string
-  taxonomy: { name: string; title: string }[]
+  taxonomy: { name: string; title: string; typeId?: string }[]
   events: Entry[]
   targets: string[]
   dictionaries: Dictionary[]
+  types?: TypeSummary[]
   warnings: Problem[]
 }
 export type Origin = { file: string; segments: string[] }
@@ -37,6 +67,9 @@ export type Field = {
   constraints: Record<string, unknown>
   example: unknown
   dictionary: string | null
+  typeId?: string | null
+  nested?: (Omit<Field, 'layers' | 'nested'> & { path: string[] })[]
+  omitted?: number
 }
 export type Version = {
   id: string | null
@@ -67,7 +100,7 @@ export type Snippet = {
 )
 export type Detail = Entry & { payload: { target: string; versions: Version[] }[] }
 export type DictionaryDetail = Dictionary & { values: unknown[]; source: Origin }
-export type SearchResults = { keys: string[]; dictionaries: string[] }
+export type SearchResults = { keys: string[]; dictionaries: string[]; types?: string[] }
 export type Relation = {
   target: string
   versions: (string | null)[]
@@ -89,7 +122,14 @@ export type Relation = {
 export type Overlaps = {
   pairs: { keys: string[]; files: string[]; suppressedBy: string[]; relations: Relation[] }[]
 }
-type Issue = { segments: (string | number)[]; code?: string; id?: string }
+type Issue = {
+  segments: (string | number)[]
+  code?: string
+  id?: string
+  fragment?: string
+  source?: Origin
+  useSource?: Origin
+}
 type Row = {
   key: string
   version: string | null
@@ -124,6 +164,7 @@ export class ApiError extends Error {
   }
 }
 export type Resources = {
+  type: TypeDetail
   event: Detail
   dictionary: DictionaryDetail
   overlap: Overlaps
@@ -213,15 +254,66 @@ export function usePlan(): State {
   return source.kind === 'snapshot' ? { plan: source.plan } : state
 }
 
-export function eventLink(key: string, target?: string, version?: string | null, field?: string) {
+export function eventLink(
+  key: string,
+  target?: string,
+  version?: string | null,
+  field?: string,
+  segments?: (string | number)[],
+) {
   const params = new URLSearchParams({ event: key })
   if (target) params.set('target', target)
   if (version != null) params.set('version', version)
   if (field) params.set('field', field)
+  if (segments && segments.length > 1)
+    params.set(
+      'member',
+      String(segments[0]) +
+        segments
+          .slice(1)
+          .map((s) =>
+            typeof s === 'number'
+              ? '[]'
+              : /^[a-zA-Z_$][\w$]*$/.test(s)
+                ? '.' + s
+                : '[' + JSON.stringify(s) + ']',
+          )
+          .join(''),
+    )
   return '#' + params.toString()
 }
 export function dictionaryLink(name: string) {
   return '#' + new URLSearchParams({ dictionary: name }).toString()
+}
+export function typeLink(id: string) {
+  return '#' + new URLSearchParams({ type: id }).toString()
+}
+export function issuePath(parts: (string | number)[]) {
+  return parts
+    .map((value, i) =>
+      typeof value === 'number'
+        ? '[' + value + ']'
+        : /^[a-zA-Z_$][\w$]*$/.test(value)
+          ? (i ? '.' : '') + value
+          : '[' + JSON.stringify(value) + ']',
+    )
+    .join('')
+}
+export function memberPath(segments: string[]) {
+  let path = ''
+  for (let i = 0; i < segments.length; i++) {
+    const part = segments[i]
+    if (part === 'items') path += '[]'
+    else if (part === 'properties' || part === 'fragments') {
+      const name = segments[++i]
+      path +=
+        (part === 'fragments' ? ' · ' : '') +
+        (/^[a-zA-Z_$][\w$]*$/.test(name)
+          ? (part === 'properties' ? '.' : '') + name
+          : '[' + JSON.stringify(name) + ']')
+    }
+  }
+  return path
 }
 export function label(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value) ?? '')

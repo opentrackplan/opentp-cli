@@ -115,9 +115,9 @@ it('preserves the original JSON bytes, shows every match and invalidates without
   expect(results).toHaveTextContent('1 extra field')
   expect(results).not.toHaveTextContent('1 extra fields')
   expect(results).toHaveTextContent('2 extra fields')
-  expect(within(results).getByText('a.b[1]').closest('a')).toHaveAttribute(
+  expect(within(results).getByText('["a.b"][1]').closest('a')).toHaveAttribute(
     'href',
-    eventLink('auth::login', 'web', null, 'a.b'),
+    eventLink('auth::login', 'web', null, 'a.b', ['a.b', 1]),
   )
   view.rerender(<TryHit plan={{ ...plan, generation: 12 }} trial={trial} close={vi.fn()} />)
   expect(screen.queryByText('ambiguous')).not.toBeInTheDocument()

@@ -15,6 +15,8 @@ import {
   eventLink,
   groupName,
   label,
+  memberPath,
+  typeLink,
   useRemote,
   type Detail,
   type Field,
@@ -204,20 +206,21 @@ function Values({ value, limit = 5 }: { value: unknown; limit?: number }) {
   )
 }
 
-function FieldRow({ f, selected }: { f: Field; selected: boolean }) {
+function FieldRow({ f, selected, focus }: { f: Field; selected: boolean; focus?: string | null }) {
   const row = useRef<HTMLDetailsElement>(null)
+  const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     if (selected && row.current) {
       row.current.open = true
       row.current.scrollIntoView?.({ block: 'center' })
       row.current.querySelector('summary')?.focus({ preventScroll: true })
     }
-  }, [selected])
+  }, [selected, focus])
   const limits = Object.entries(f.constraints)
   const [k, v] = limits[0] ?? []
   const description = f.description || f.title
   return (
-    <details ref={row} className="field">
+    <details ref={row} className="field" onToggle={(e) => setExpanded(e.currentTarget.open)}>
       <summary>
         <ChevronRight className="caret" size={15} />
         <div className="field-content">
@@ -230,6 +233,10 @@ function FieldRow({ f, selected }: { f: Field; selected: boolean }) {
               </span>
             )}
             <span className={'type ' + f.type}>{f.type}</span>
+            {f.typeId && <span className="nominal">{f.typeId}</span>}
+            {!!f.nested?.length && (
+              <span className="nominal">{f.nested.length + (f.omitted ?? 0)} nested</span>
+            )}
             <span className={'presence ' + (f.required ? 'required' : '')}>
               {f.required ? 'Required' : 'Optional'}
             </span>
@@ -244,6 +251,56 @@ function FieldRow({ f, selected }: { f: Field; selected: boolean }) {
         </div>
       </summary>
       <div className="field-body">
+        {f.typeId && (
+          <a className="text-link" href={typeLink(f.typeId)}>
+            Type · {f.typeId}
+          </a>
+        )}
+        {(expanded || selected) && !!f.nested?.length && (
+          <section className="members" aria-label={f.name + ' nested fields'}>
+            {f.nested.map((child) => {
+              const path = f.name + memberPath(child.path)
+              const selectedChild = selected && focus === path
+              return (
+                <details
+                  key={JSON.stringify(child.path)}
+                  className="member"
+                  open={selectedChild}
+                  data-selected={selectedChild || undefined}
+                >
+                  <summary className="field-line">
+                    <ChevronRight className="caret" size={14} />
+                    <code className="field-name">{path}</code>
+                    <span className="type">{child.type}</span>
+                    {child.typeId && <span className="nominal">{child.typeId}</span>}
+                    {child.path.at(-1) !== 'items' && (
+                      <span className="presence">{child.required ? 'Required' : 'Optional'}</span>
+                    )}
+                  </summary>
+                  {child.typeId && (
+                    <a className="text-link" href={typeLink(child.typeId)}>
+                      Type · {child.typeId}
+                    </a>
+                  )}
+                  {(child.description || child.title) && <p>{child.description || child.title}</p>}
+                  {Object.entries(child.constraints).map(([k, v]) => (
+                    <div key={k} className="constraint">
+                      <span>{k}</span>
+                      <Values value={v} />
+                    </div>
+                  ))}
+                  {Object.entries(child.origins).map(([k, source]) => (
+                    <div className="origin" key={k}>
+                      <span>{k}</span>
+                      <Source data={source} />
+                    </div>
+                  ))}
+                </details>
+              )
+            })}
+            {!!f.omitted && <p>{f.omitted} more fields in the source definition.</p>}
+          </section>
+        )}
         {f.title && f.description && <p>{f.title}</p>}
         {f.dictionary && (
           <a className="text-link" href={dictionaryLink(f.dictionary)}>
@@ -352,12 +409,22 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
               <ChevronDown size={15} />
             </summary>
             <dl>
-              {Object.entries(e.taxonomy).map(([k, value]) => (
-                <div key={k}>
-                  <dt title={plan.taxonomy.find((t) => t.name === k)?.title}>{k}</dt>
-                  <dd>{label(value)}</dd>
-                </div>
-              ))}
+              {Object.entries(e.taxonomy).map(([k, value]) => {
+                const definition = plan.taxonomy.find((t) => t.name === k)
+                return (
+                  <div key={k}>
+                    <dt title={definition?.title}>{k}</dt>
+                    <dd>
+                      {label(value)}{' '}
+                      {definition?.typeId && (
+                        <a className="text-link" href={typeLink(definition.typeId)}>
+                          {definition.typeId}
+                        </a>
+                      )}
+                    </dd>
+                  </div>
+                )
+              })}
             </dl>
           </details>
         )}
@@ -406,7 +473,12 @@ export function Reference({ plan, route, onTry, eventKey }: Props) {
         {v.deprecated && <p className="notice">This version is deprecated.</p>}
         <div className="fields" key={JSON.stringify([e.key, target, v.id])}>
           {v.fields.map((f) => (
-            <FieldRow key={f.name} f={f} selected={route.get('field') === f.name} />
+            <FieldRow
+              key={f.name}
+              f={f}
+              selected={route.get('field') === f.name}
+              focus={route.get('member')}
+            />
           ))}
           {!v.fields.length && <p className="empty">No fields declared.</p>}
         </div>

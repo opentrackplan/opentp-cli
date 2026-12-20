@@ -7,6 +7,7 @@
       "fileMatch": ["opentp.yaml", "opentp.yml"],
       "url": "https://opentp.dev/schemas/cli/editor/opentp.schema.json",
       "versions": {
+        "2026-12": "https://opentp.dev/schemas/2026-12/opentp.schema.json",
         "2026-11": "https://opentp.dev/schemas/2026-11/opentp.schema.json",
         "2026-09": "https://opentp.dev/schemas/2026-09/opentp.schema.json"
       }

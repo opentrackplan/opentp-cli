@@ -74,12 +74,28 @@ mod html {
     #[derive(Serialize)]
     struct Field<'a> {
         name: &'a str,
+        #[serde(rename = "typeId", skip_serializing_if = "Option::is_none")]
+        type_id: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        title: Option<&'a str>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        members: Vec<Member<'a>>,
         kind: &'a str,
         item: Option<&'a str>,
         required: bool,
         protected: bool,
         constraints: Vec<&'static str>,
         dictionary: Option<Dictionary<'a>>,
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Member<'a> {
+        path: Vec<String>,
+        kind: &'a str,
+        type_id: Option<&'a str>,
+        title: Option<&'a str>,
+        required: bool,
     }
 
     #[derive(Serialize)]
@@ -95,11 +111,30 @@ mod html {
             .map(|(&name, effective)| {
                 let field = &*effective.field;
                 let item = &field["items"];
+                let december = plan.profile() == crate::Spec::December;
+                let private = protected(field)
+                    || effective.base.is_some_and(|b| protected(&b.field))
+                    || effective.event.is_some_and(protected);
+                let mut members = Vec::new();
+                if december {
+                    crate::type_info::children(field, &mut vec![], &mut |child, path| {
+                        if !path.is_empty() {
+                            members.push(Member {
+                                path: path.to_vec(),
+                                kind: text(&child["type"]),
+                                type_id: child["typeId"].as_str(),
+                                title: child["title"].as_str().filter(|_| !private),
+                                required: child["required"] == true || child.get("value").is_some(),
+                            })
+                        }
+                    });
+                }
                 let mut constraints = Vec::new();
                 for (key, label) in [
                     ("value", "fixed"),
                     ("enum", "enum"),
-                    ("dict", "dictionary"),
+                    ("dict", if december { "enum" } else { "dictionary" }),
+                    ("template", "template"),
                     ("pattern", "pattern"),
                     ("format", "format"),
                     ("minimum", "minimum"),
@@ -117,18 +152,20 @@ mod html {
                 let dictionary = field["dict"]
                     .as_str()
                     .or_else(|| item["dict"].as_str())
+                    .filter(|_| !december)
                     .map(|name| Dictionary {
                         name,
                         kind: plan.dict_types.get(name).map_or("", String::as_str),
                     });
                 Field {
                     name,
+                    type_id: field["typeId"].as_str(),
+                    title: field["title"].as_str().filter(|_| december && !private),
+                    members,
                     kind: text(&field["type"]),
                     item: item["type"].as_str(),
                     required: shape.required(field),
-                    protected: protected(field)
-                        || effective.base.is_some_and(|b| protected(&b.field))
-                        || effective.event.is_some_and(protected),
+                    protected: private,
                     constraints,
                     dictionary,
                 }

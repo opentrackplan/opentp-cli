@@ -4,6 +4,7 @@
   "title": "OpenTrackPlan editor selector",
   "description": "Use the declared format of a tracking plan. A versioned modeline can select a single schema directly.",
   "oneOf": [
+    { "$ref": "https://opentp.dev/schemas/2026-12/opentp.schema.json" },
     { "$ref": "https://opentp.dev/schemas/2026-11/opentp.schema.json" },
     { "$ref": "https://opentp.dev/schemas/2026-09/opentp.schema.json" }
   ]

@@ -12,7 +12,7 @@ import { createMessageConnection, StreamMessageReader, StreamMessageWriter } fro
 
 const catalog = JSON.parse(readFileSync("catalog.json", "utf8"));
 const docs = new Map();
-for (const path of ["spec", "spec-2026-11", "editor", "."]) {
+for (const path of ["spec", "spec-2026-11", "spec-2026-12", "editor", "."]) {
   const dir = resolve("../../schemas", path);
   for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
     const value = readFileSync(join(dir, name), "utf8");
@@ -126,7 +126,8 @@ async function inspect(file, text, pattern, completion = false) {
       position: { line: text.split("\n").length - 1, character: 0 },
     });
     const labels = (result.items ?? result).map((item) => item.label);
-    assert.ok(labels.includes("spec") || labels.includes("info"), JSON.stringify(labels));
+    const wanted = typeof completion === "string" ? [completion] : ["spec", "info"];
+    assert.ok(wanted.some(k => labels.includes(k)), file + " " + JSON.stringify(labels));
   }
   const closing = new Promise((ok) => pending.set(uri, ok));
   await client.sendNotification("textDocument/didClose", { textDocument: { uri } });
@@ -169,7 +170,23 @@ try {
     }
   }
   await inspect("override/opentp.yaml", pin(root.versions["2026-09"]) + plan("2026-09"));
-  await inspect("opentp.yaml", plan("2026-01"), /2026-(09|11)|constant/i);
+  await inspect("opentp.yaml", plan("2026-01"), /2026-(09|11|12)|constant/i);
+  const december = "https://opentp.dev/schemas/2026-12/";
+  const orchard = name => readFileSync("../data/december/orchard/" + name, "utf8");
+  await inspect("dec/opentp.yml", orchard("opentp.yaml"));
+  await inspect("dec/opentp.yaml", pin(root.versions["2026-12"]) + "opentp: 2026-12\n", /info|spec|missing|required/i, "spec");
+  const type = pin(december + "type.schema.json");
+  const event = pin(december + "event.schema.json");
+  await inspect("dec/types/Product.yaml", type + orchard("types/Product.yaml"));
+  await inspect("dec/types/Country.yml", type + "opentp: 2026-12\ntype: string\n", undefined, "enum");
+  await inspect("dec/types/Area.yaml", type + "opentp: 2026-12\ntype: string\nenum: []\n", /fewer|empty|short|least|items/i);
+  await inspect("dec/types/Bad.yaml", type + "opentp: 2026-12\ntype: string\ndict: old\n", /dict|additional/i);
+  await inspect("dec/events/purchase.yaml", event + orchard("events/shop/checkout/purchase.yaml"));
+  await inspect("dec/events/draft.yml", event + "opentp: 2026-12\n", /event|missing|required/i, "event");
+  await inspect("dec/opentp.cli.yaml", pin(cli.url) + "opentp: 2026-12\n", undefined, "tracker");
+  await inspect("dec/opentp.cli.yml", pin(cli.url) + orchard("../bindings/ga4.yaml"));
+  for (const file of ["dec/types/Product.yml","dec/events/auth.yml","other/my-opentp.yaml","other/opentp.yaml.bak"])
+    await inspect(file, "unrelated: true\n");
   await inspect(
     "opentp.yaml",
     pin(root.versions["2026-11"]) + "opentp: 2026-11\n",
@@ -191,6 +208,8 @@ try {
     loaded.has(root.url) && loaded.has(cli.url) && Object.values(root.versions).every((v) => loaded.has(v)),
   );
   online = false;
+  await inspect("reopen/opentp.yml", plan("2026-12"));
+  await inspect("reopen/types/Product.yaml", type + orchard("types/Product.yaml"));
   await inspect("reopen/opentp.yml", plan("2026-09"));
   await inspect("reopen/opentp.yml", plan("2026-11") + "bogus: true\n", /bogus|additional properties/i);
   assert.deepEqual(providerErrors, []);

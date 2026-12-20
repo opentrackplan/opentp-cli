@@ -188,7 +188,7 @@ fn member_key(d: &Definition) -> &'static str {
 fn count(p: &Plan, d: &Definition) -> usize {
     domain(p, d).map_or_else(|| entries(&d.field[member_key(d)]).count(), <[Value]>::len)
 }
-fn summary(s: &Snapshot, id: &str, d: &Definition) -> Value {
+pub(crate) fn summary(s: &Snapshot, id: &str, d: &Definition) -> Value {
     let mut row = json!({"id":id,"title":label(id,&d.field),"kind":d.field["type"],
         "memberCount":count(&s.plan,d),"useCount":s.type_index().uses.get(id).map_or(0,Vec::len)});
     if let Some(parent) = d.source["type"].as_str().filter(|t| !builtin(t)) {

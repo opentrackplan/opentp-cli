@@ -40,6 +40,7 @@ fn plan(s: &Snapshot) -> Value {
     let mut dicts: Vec<_> = p
         .dicts
         .iter()
+        .filter(|_| p.profile() != crate::Spec::December)
         .map(|(name, values)| json!({"name":name,"type":p.dict_types[name],"count":values.len()}))
         .collect();
     dicts.sort_by(|a, b| text(&a["name"]).cmp(text(&b["name"])));
@@ -48,13 +49,32 @@ fn plan(s: &Snapshot) -> Value {
         .iter()
         .map(|w| json!({"file":w.event,"path":w.path,"rule":w.rule}))
         .collect::<Vec<_>>();
-    json!({
+    let mut plan = json!({
         "info":select(&p.config["info"],&["title","description","version"]),
         "opentp":p.config["opentp"],"cli":crate::VERSION,"targets":p.bases.keys().collect::<Vec<_>>(),
         "taxonomy":entries(p.defs()).map(|(k,f)|json!({"name":k,"title":f["title"]})).collect::<Vec<_>>(),
         "warnings":warnings,"events":p.view().events().map(|e|summary(p,e)).collect::<Vec<_>>(),
         "dictionaries":dicts
-    })
+    });
+    if p.profile() == crate::Spec::December {
+        let mut types = p
+            .view()
+            .types()
+            .map(|(id, d)| crate::type_info::summary(s, id, d))
+            .collect::<Vec<_>>();
+        types.sort_by(|a, b| text(&a["id"]).cmp(text(&b["id"])));
+        plan["types"] = Value::Array(types);
+        for field in plan["taxonomy"].as_array_mut().unwrap() {
+            let f = &p.defs()[text(&field["name"])];
+            if let Some(id) = f.get("typeId") {
+                field["typeId"] = id.clone();
+            }
+            if field["title"].is_null() {
+                field["title"] = field["name"].clone();
+            }
+        }
+    }
+    plan
 }
 fn sample(f: &Value) -> Option<Value> {
     if let Some(value) = f.get("value").or_else(|| f.get("example")) {
@@ -86,6 +106,8 @@ fn event(p: &Plan, e: &Event) -> Value {
     let view = p.view().event(e);
     let mut out = summary(p, view);
     let mut payload = vec![];
+    let december =
+        (p.profile() == crate::Spec::December).then(|| super::december::Project::new(p, e));
     for target in view.targets() {
         let t = target.target;
         let name = target.id();
@@ -97,6 +119,21 @@ fn event(p: &Plan, e: &Event) -> Value {
             let mut withheld = false;
             for (&key, item) in &shape.fields {
                 let def = &item.field;
+                if let Some(december) = &december {
+                    if protected(def) {
+                        withheld = true;
+                    } else if shape.required(def) || def.get("example").is_some() {
+                        if let Some(v) = december.sample(def) {
+                            example[key] = v;
+                        } else if shape.required(def) {
+                            withheld = true;
+                        }
+                    }
+                    let mut row = december.field(&shape, key, def);
+                    row["layers"] = json!(item.layers());
+                    fields.push(row);
+                    continue;
+                }
                 let sensitive = protected(def);
                 let mut projected = shape.projected(def, p);
                 let dict = def["dict"]
@@ -166,6 +203,7 @@ pub(super) fn request(
                 | "/api/event"
                 | "/api/snippet"
                 | "/api/dictionary"
+                | "/api/type"
                 | "/api/search"
                 | "/api/overlap"
                 | "/api/match"
@@ -180,7 +218,7 @@ pub(super) fn request(
     let Ok(s) = snapshot else {
         return Ok((
             422,
-            json!({"error":"Cannot load opentp.yaml or the CLI configuration. Run opentp validate for details, then save your changes."}),
+            json!({"error":"Cannot load opentp.yaml, types or the CLI configuration. Run opentp validate for details, then save your changes."}),
         ));
     };
     if !s.problems.is_empty() {
@@ -233,7 +271,11 @@ pub(super) fn request(
                 .filter(|q| !q.trim().is_empty() && q.len() <= 1024)
                 .ok_or((400, "Invalid search query"))?,
         ),
+        "/api/type" => super::december::detail(s, q)?,
         "/api/dictionary" => {
+            if s.plan.profile() == crate::Spec::December {
+                return Err((404, "This plan uses named types"));
+            }
             let name = get("name").ok_or((400, "Specify a dictionary"))?;
             let values = s.plan.dicts.get(name).ok_or((404, "Unknown dictionary"))?;
             json!({"name":name,"type":s.plan.dict_types.get(name),"source":Source::dictionary(&s.plan,name),"values":values})

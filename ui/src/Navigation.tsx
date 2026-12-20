@@ -13,7 +13,8 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { dictionaryLink, eventLink, label, useRemote, type Entry, type Plan } from './api'
+import { dictionaryLink, typeLink, eventLink, label, useRemote, type Entry, type Plan } from './api'
+import { TypeNav } from './Types'
 import { Modal, Problems } from './common'
 
 type NavProps = {
@@ -21,6 +22,7 @@ type NavProps = {
   coverage?: boolean
   active: string
   dictionary: string | null
+  typeId?: string
   close: () => void
 }
 type Tree = { children: Map<string, Tree>; entries: Entry[]; count: number }
@@ -97,7 +99,7 @@ function TreeItems({
   )
 }
 
-export function Navigation({ plan, active, dictionary, close, coverage }: NavProps) {
+export function Navigation({ plan, active, dictionary, typeId, close, coverage }: NavProps) {
   const [target, setTarget] = useState('')
   const [status, setStatus] = useState('')
   const statuses = [...new Set(plan.events.map((e) => e.lifecycle.status || 'Unspecified'))]
@@ -122,7 +124,7 @@ export function Navigation({ plan, active, dictionary, close, coverage }: NavPro
       parent = parent.parentElement?.closest('details') || null
     }
     row?.scrollIntoView?.({ block: 'nearest' })
-  }, [active, dictionary, coverage])
+  }, [active, dictionary, typeId, coverage])
   return (
     <nav ref={nav} aria-label="Plan navigation" className="navigation">
       <div className="nav-scroll">
@@ -185,27 +187,31 @@ export function Navigation({ plan, active, dictionary, close, coverage }: NavPro
             )}
           </div>
         )}
-        <details className="dictionaries" open>
-          <summary className="nav-title">
-            <BookOpen size={16} />
-            Dictionaries<span>{plan.dictionaries.length}</span>
-            <ChevronRight size={14} className="caret" />
-          </summary>
-          {plan.dictionaries.map((d) => (
-            <a
-              key={d.name}
-              title={d.name}
-              className="nav-row"
-              onClick={close}
-              href={dictionaryLink(d.name)}
-              aria-current={dictionary === d.name ? 'page' : undefined}
-            >
-              <FileJson2 size={15} />
-              <span className="truncate">{d.name}</span>
-            </a>
-          ))}
-          {!plan.dictionaries.length && <small className="nav-empty">No dictionaries</small>}
-        </details>
+        {plan.types ? (
+          <TypeNav entries={plan.types} close={close} active={typeId} />
+        ) : (
+          <details className="dictionaries" open>
+            <summary className="nav-title">
+              <BookOpen size={16} />
+              Dictionaries<span>{plan.dictionaries.length}</span>
+              <ChevronRight size={14} className="caret" />
+            </summary>
+            {plan.dictionaries.map((d) => (
+              <a
+                key={d.name}
+                title={d.name}
+                className="nav-row"
+                onClick={close}
+                href={dictionaryLink(d.name)}
+                aria-current={dictionary === d.name ? 'page' : undefined}
+              >
+                <FileJson2 size={15} />
+                <span className="truncate">{d.name}</span>
+              </a>
+            ))}
+            {!plan.dictionaries.length && <small className="nav-empty">No dictionaries</small>}
+          </details>
+        )}
       </div>
       <footer>
         {!!plan.warnings.length && (
@@ -237,6 +243,7 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
   const results = useMemo(() => {
     const events = search ? (response?.data?.keys ?? []) : plan.events.map((e) => e.key)
     const dicts = search ? (response?.data?.dictionaries ?? []) : plan.dictionaries.map((e) => e.name)
+    const types = search ? (response?.data?.types ?? []) : (plan.types ?? []).map((t) => t.id)
     const rows = [
       ...events.map((key) => ({
         key,
@@ -245,6 +252,7 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
         sub: label(entries.get(key)?.taxonomy.action ?? ''),
       })),
       ...dicts.map((key) => ({ key, href: dictionaryLink(key), kind: 'Dictionary', sub: '' })),
+      ...types.map((key) => ({ key, href: typeLink(key), kind: 'Type', sub: '' })),
     ]
     if (search) rows.sort((a, b) => Number(b.key === search) - Number(a.key === search))
     return rows
@@ -297,7 +305,11 @@ export function SearchPanel({ plan, close }: { plan: Plan; close: () => void }) 
               close()
             }
           }}
-          placeholder="Search events, fields, values or dictionaries"
+          placeholder={
+            plan.types
+              ? 'Search events, fields, values or types'
+              : 'Search events, fields, values or dictionaries'
+          }
         />
         {search && (
           <button

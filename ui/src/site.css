@@ -351,3 +351,28 @@ footer {
     gap: 10px;
   }
 }
+
+.field-title {
+  display: block;
+  color: var(--sub);
+  font:
+    12px/1.6 system-ui,
+    sans-serif;
+}
+.nested {
+  grid-column: 1/-1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nested summary {
+  color: var(--link);
+  cursor: pointer;
+  padding: 6px 0;
+}
+.nested div {
+  border-left: 2px solid var(--border);
+  padding: 4px 10px;
+}
+.nested code {
+  margin: 0 6px;
+}

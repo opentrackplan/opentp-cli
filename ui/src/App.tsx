@@ -4,6 +4,7 @@ import { useHash, usePlan, useSource, type Trial } from './api'
 import { Logo, Modal, Problems } from './common'
 import { Navigation, SearchPanel } from './Navigation'
 import { DictionaryView, Reference } from './Reference'
+import { TypeView } from './Types'
 import TryHit from './TryHit'
 import { Coverage } from './Coverage'
 
@@ -21,6 +22,7 @@ export default function App() {
   const main = useRef<HTMLElement>(null)
   const active = route.get('event') ?? plan?.events[0]?.key ?? ''
   const dictionary = route.get('dictionary') ?? (!active ? plan?.dictionaries[0]?.name : null) ?? null
+  const typeId = route.get('type') ?? (!active ? plan?.types?.[0]?.id : undefined)
   const showCoverage = !!plan?.coverageEnabled && route.has('coverage')
   const selectedTarget = route.get('target')
   const target =
@@ -50,14 +52,15 @@ export default function App() {
   }, [plan, trial])
   useEffect(() => {
     if (main.current) main.current.scrollTop = 0
-    document.title = `${showCoverage ? 'Coverage' : dictionary || active || 'Reference'} · OpenTrackPlan`
-  }, [active, dictionary, showCoverage])
+    document.title = `${showCoverage ? 'Coverage' : typeId || dictionary || active || 'Reference'} · OpenTrackPlan`
+  }, [active, typeId, dictionary, showCoverage])
   const closeNav = () => setMenu(false)
   const nav = plan && (
     <Navigation
       plan={plan}
       coverage={showCoverage}
-      active={dictionary || showCoverage ? '' : active}
+      active={dictionary || typeId || showCoverage ? '' : active}
+      typeId={typeId}
       dictionary={dictionary}
       close={closeNav}
     />
@@ -136,6 +139,8 @@ export default function App() {
             </p>
           ) : showCoverage ? (
             <Coverage key={plan.generation} plan={plan} />
+          ) : typeId ? (
+            <TypeView key={JSON.stringify([plan.generation, typeId])} id={typeId} plan={plan} />
           ) : dictionary ? (
             <DictionaryView key={dictionary} name={dictionary} plan={plan} />
           ) : active ? (

@@ -125,9 +125,11 @@ event:
       await send("resources/read", { uri: "opentp://events/cart%3A%3Aadd" });
       await call("search_events", { query: "cart" });
       await call("get_event", { key: "cart::add" });
-      await call("list_dictionaries");
+      const { tools } = await send("tools/list", {});
+      assert(tools.some(t => t.name === "get_type") && !tools.some(t => t.name === "get_dictionary"));
+      assert.deepEqual((await call("list_types")).types, []);
       assert.equal(
-        (await send("tools/call", { name: "get_dictionary", arguments: { name: "missing" } }))
+        (await send("tools/call", { name: "get_type", arguments: { id: "missing" } }))
           .isError,
         true,
       );
